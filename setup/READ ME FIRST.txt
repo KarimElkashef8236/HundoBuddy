@@ -1,0 +1,55 @@
+SUBNAUTICA VR CO-OP SETUP
+=========================
+
+1. Extract this whole zip first (right-click it, Extract All).
+2. Close Subnautica and Nitrox if they're open.
+3. Double-click Install.bat and follow what it says. It takes a minute or two.
+   If Windows SmartScreen warns about the file, choose More info, then Run anyway.
+
+What it installs
+----------------
+- Nitrox 1.8.1 (multiplayer), with a "Nitrox (Subnautica VR)" desktop shortcut
+- BepInEx mod loader for Subnautica (Tobey's pack 5.4.23 pack 3.1.1)
+- SubmersedVR 0.2.1 (VR motion controls)
+- HundoBuddy @VERSION@ (lets Nitrox and SubmersedVR work together, smooths the other
+  player's movement and shows their real VR hand and finger movements)
+- The .NET 9 runtime from Microsoft, only if it's missing (Nitrox needs it)
+
+It also sets Nitrox's launch option to -vrmode openvr. Your saves and your own Nitrox
+worlds are backed up first (anything over 500 MB is skipped, and it tells you).
+Every package is checked against a fixed checksum before anything is installed.
+
+Before you play
+---------------
+@HOST@
+- Start Steam, then connect your headset to SteamVR (Virtual Desktop or Steam Link).
+- Open "Nitrox (Subnautica VR)" from the desktop and press Play.
+- In the game: Multiplayer, then Add server, then enter the address and port.
+
+Updating
+--------
+Always start with the "Nitrox (Subnautica VR)" desktop shortcut. It checks for a new
+HundoBuddy version first and installs it, so you and your friends stay on the same one.
+Updates come from https://github.com/KarimElkashef8236/HundoBuddy
+
+Playing without VR
+------------------
+Open doorstop_config.ini in your Subnautica folder and set enabled = false. In Nitrox's
+options, change the Subnautica launch arguments to -vrmode none.
+For VR, change them back to true and -vrmode openvr.
+
+Undo everything
+---------------
+Double-click Uninstall.bat. It removes what was installed and puts back anything it
+replaced. Your saves are never touched.
+
+Logs
+----
+Setup and update logs:  %LOCALAPPDATA%\HundoBuddySetup\logs
+Game log:               <Subnautica folder>\BepInEx\LogOutput.log
+If something breaks, send both to the host.
+
+Nitrox is GPL-3.0, with source at https://github.com/SubnauticaNitrox/Nitrox .
+SubmersedVR is MIT, BepInEx is LGPL-2.1 (source at https://github.com/BepInEx/BepInEx ),
+and HundoBuddy is GPL-3.0. The licenses for SubmersedVR and BepInEx are in the licenses
+folder. Nitrox and HundoBuddy include their own.

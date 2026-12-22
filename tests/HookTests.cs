@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using BepInEx.Logging;
+using HarmonyLib;
+using HundoBuddy;
+using static HundoBuddyTests.Program;
+
+namespace HundoBuddyTests;
+
+/// <summary>
+/// Installs every hook on the real Nitrox, SubmersedVR and game code, the way the plugin does at startup.
+///
+/// Outside Unity, Windows' .NET refuses to prepare a few of those methods because they call into the engine. Those
+/// can't be installed here, so for every hook this also checks the target and that each patch parameter fits it.
+/// </summary>
+internal static class HookTests
+{
+    private sealed class Listener : ILogListener
+    {
+        public readonly List<string> Lines = new(), Problems = new();
+
+        public void LogEvent(object sender, LogEventArgs e)
+        {
+            Lines.Add(e.Data?.ToString());
+            if ((e.Level & (LogLevel.Error | LogLevel.Fatal)) != 0) Problems.Add(e.Data?.ToString());
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    public static void Run(bool submersedVr)
+    {
+        var listener = new Listener();
+        Plugin.Log = new ManualLogSource("HundoBuddy");
+        Plugin.Log.LogEvent += listener.LogEvent;
+
+        // The order they load in the game: SubmersedVR is a plugin, Nitrox's patcher comes next, its client last.
+        Assembly.Load("Assembly-CSharp");
+        if (submersedVr)
+        {
+            Assembly.LoadFrom(Path.Combine(GameDir, @"BepInEx\plugins\SubmersedVR.dll"));
+        }
+        ForceSubmersedVr(submersedVr);
+        Hooks.Initialize(new Harmony("hundobuddy.tests"));
+        int expected = Hooks.Total;
+        Check("hooks: nothing is installed before Nitrox loads", !Hooks.NitroxLoaded && listener.Lines.Count == 0, string.Join(" | ", listener.Lines));
+
+        foreach (string name in new[] { "NitroxPatcher", "Nitrox.Model", "Nitrox.Model.Subnautica", "NitroxClient" })
+        {
+            Assembly.Load(name);
+        }
+        Hooks.Poll();
+
+        const string EngineOnly = "ECall methods must be packaged into a system module";
+        int installed = listener.Lines.Count(l => l != null && l.StartsWith("Hooked "));
+        string[] engineOnly = listener.Problems.Where(p => p.StartsWith("Could not hook ") && p.Contains(EngineOnly)).ToArray();
+        string[] real = listener.Problems.Except(engineOnly).ToArray();
+        Check("hooks: every one installed, or only stopped by Unity not running", installed + engineOnly.Length == expected,
+            $"{installed} installed + {engineOnly.Length} need Unity = {expected}");
+        Check("hooks: the number in the README is right", expected == (submersedVr ? 26 : 16), expected.ToString());
+        Check("hooks: no other errors", real.Length == 0, string.Join(" | ", real));
+
+        var problems = new List<string>();
+        int patches = 0;
+        foreach (object hook in (System.Collections.IEnumerable)typeof(Hooks).GetField("Pending", Any).GetValue(null))
+        {
+            string Text(string name) => (string)hook.GetType().GetField(name).GetValue(hook);
+            string label = $"{Text("Type")}.{Text("Method")}";
+            MethodInfo target = Hooks.FindType(Text("Assembly"), Text("Type"))?.GetMethod(Text("Method"), Any | BindingFlags.DeclaredOnly);
+            if (target == null)
+            {
+                problems.Add($"{label}: not found");
+                continue;
+            }
+            var owner = (Type)hook.GetType().GetField("Owner").GetValue(hook);
+            foreach (string kind in new[] { "Prefix", "Postfix", "Finalizer" })
+            {
+                if (Text(kind) == null) continue;
+                patches++;
+                MethodInfo patch = owner.GetMethod(Text(kind), Any);
+                string problem = patch == null ? "patch method not found" : Mismatch(target, patch, kind);
+                if (problem != null) problems.Add($"{label} {kind}: {problem}");
+            }
+        }
+        Check("hooks: every patch fits its target", problems.Count == 0, problems.Count == 0 ? $"{patches} patches" : string.Join(" | ", problems));
+
+        bool labels = Has("BeaconLabel", "SetLabel") && Has("SubmersedVR.VirtualKeyboard", "OnKeyboardClosed");
+        Check("hooks: typed names only with SubmersedVR", labels == submersedVr);
+    }
+
+    private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+
+    private static bool Has(string type, string method) =>
+        ((System.Collections.IEnumerable)typeof(Hooks).GetField("Pending", Any).GetValue(null)).Cast<object>()
+        .Any(h => (string)h.GetType().GetField("Type").GetValue(h) == type && (string)h.GetType().GetField("Method").GetValue(h) == method);
+
+    /// <summary>Harmony's rules for what a patch method may ask for, as far as HundoBuddy uses them. Null when it fits.</summary>
+    private static string Mismatch(MethodInfo target, MethodInfo patch, string kind)
+    {
+        if (!patch.IsStatic) return "not static";
+        if (kind == "Prefix" && patch.ReturnType != typeof(void) && patch.ReturnType != typeof(bool)) return "a prefix returns bool or nothing";
+        if (kind == "Finalizer" && patch.ReturnType != typeof(void) && patch.ReturnType != typeof(Exception)) return "a finalizer returns Exception or nothing";
+        ParameterInfo[] args = target.GetParameters();
+        foreach (ParameterInfo p in patch.GetParameters())
+        {
+            Type wanted = p.ParameterType.IsByRef ? p.ParameterType.GetElementType() : p.ParameterType;
+            Type given;
+            if (p.Name == "__state" || p.Name == "__originalMethod" || p.Name == "__exception" || p.Name == "__runOriginal") continue;
+            if (p.Name == "__instance") given = target.IsStatic ? null : target.DeclaringType;
+            else if (p.Name == "__result") given = target.ReturnType == typeof(void) ? null : target.ReturnType;
+            else if (p.Name.StartsWith("__") && int.TryParse(p.Name.Substring(2), out int index)) given = index < args.Length ? args[index].ParameterType : null;
+            else given = args.FirstOrDefault(a => a.Name == p.Name)?.ParameterType;
+            if (given == null) return $"the target has no {p.Name}";
+            if (given.IsByRef) given = given.GetElementType();
+            if (!wanted.IsAssignableFrom(given)) return $"{p.Name} is {given.Name}, not {wanted.Name}";
+            if (given.IsValueType && !wanted.IsValueType && !p.ParameterType.IsByRef) continue; // Harmony boxes it.
+        }
+        return null;
+    }
+
+    // The plugin asks BepInEx whether SubmersedVR is installed. BepInEx isn't running here, so answer for it.
+    private static void ForceSubmersedVr(bool present)
+    {
+        if (!present) return;
+        // BepInEx needs to know its folders first. Use an empty one, so it never touches the real settings.
+        string temp = Path.Combine(Path.GetTempPath(), "HundoBuddyTests");
+        Directory.CreateDirectory(Path.Combine(temp, @"BepInEx\config"));
+        MethodInfo setPaths = typeof(BepInEx.Paths).GetMethod("SetExecutablePath", Any);
+        object[] args = setPaths.GetParameters().Select(p => p.HasDefaultValue ? p.DefaultValue : null).ToArray();
+        args[0] = Path.Combine(temp, "Subnautica.exe");
+        setPaths.Invoke(null, args);
+        AnswerForBepInEx();
+    }
+
+    // On its own, because just entering a method that mentions the Chainloader starts it, and it needs the folders above.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void AnswerForBepInEx()
+    {
+        Dictionary<string, BepInEx.PluginInfo> infos = BepInEx.Bootstrap.Chainloader.PluginInfos;
+        infos["SubmersedVR"] = (BepInEx.PluginInfo)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(BepInEx.PluginInfo));
+    }
+}

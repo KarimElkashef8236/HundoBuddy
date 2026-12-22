@@ -1,0 +1,456 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+
+namespace HundoBuddy;
+
+/// <summary>
+/// Shares each player's VR hand movements with the others, through the unmodified Nitrox server.
+///
+/// Handshake: every HundoBuddy player announces itself (and whether it wants to see hands) with a tagged
+/// ItemPosition. Nitrox never sends ItemPosition, and a client without HundoBuddy ignores it.
+///
+/// Sending: about 30 times a second, while at least one other player has asked for hands, read SubmersedVR's
+/// live hand targets, express them relative to the local body model in its yaw frame, and send them as a
+/// tagged VehicleMovements (see HandCodec), with finger curls if someone asked for those too. A Nitrox client
+/// without HundoBuddy ignores those entries, even while it is still loading into the game.
+///
+/// Receiving: take tagged entries out before Nitrox's own processor sees the packet, and hand the pose to
+/// the sender's avatar (RemoteVrHands).
+///
+/// Trust: like Nitrox itself, this trusts the other players. The sender id inside a packet isn't verified.
+/// </summary>
+internal static class HandSync
+{
+    private const string VehicleProcessor = "NitroxClient.Communication.Packets.Processors.VehicleMovementsProcessor.Process";
+    private const string ItemProcessor = "NitroxClient.Communication.Packets.Processors.ItemPositionProcessor.Process";
+    private const float PendingPeerExpiry = 10f;
+
+    private sealed class Peer
+    {
+        public bool WantsPoses, WantsFingers;
+        public float SeenAt;
+        public bool InRoster;
+    }
+
+    private static readonly Dictionary<ushort, Peer> Peers = new();
+    private static readonly HashSet<ushort> Known = new();
+    private static readonly Dictionary<ushort, RemoteVrHands> Hands = new();
+    private static readonly Dictionary<ushort, float> LastReplyTo = new();
+    private static readonly List<ushort> Roster = new();
+    private static readonly List<ushort> Scratch = new();
+    private static readonly float[] SendFloats = new float[14];
+    private static readonly float[] RecvFloats = new float[14];
+    private static readonly float[] SendFingerFloats = new float[FingerCodec.Floats];
+    private static readonly float[] RecvFingerFloats = new float[FingerCodec.Floats];
+    private static readonly FingerCurls SendFingers = new();
+    private static readonly FingerCurls RecvFingers = new();
+
+    private static bool _inSession;
+    private static bool _subscribed;
+    private static ushort _localId;
+    private static byte[] _idLeft, _idRight, _idFingers;
+    private static float _nextSend, _nextHello;
+    private static bool _helloPending;
+    private static byte _lastHelloFlags = 0xFF;
+    private static byte _seq;
+    private static int _handsOffToSend;
+    private static bool _loggedStreaming, _loggedFingers;
+    private static int _failures;
+
+    // SubmersedVR's VR rig, found by reflection (its classes are internal).
+    private static bool _rigResolved;
+    private static FieldInfo _rigInstance, _rigLeft, _rigRight;
+
+    public static void Tick()
+    {
+        if (_failures > 5)
+        {
+            return;
+        }
+        try
+        {
+            TickInner();
+        }
+        catch (Exception e)
+        {
+            _failures++;
+            Plugin.LogOnce("handsync-tick", $"Hand sharing hit an error and will turn itself off if it keeps happening: {e}");
+        }
+    }
+
+    private static bool CanTalk => NitroxBridge.Ready && Hooks.IsInstalled(VehicleProcessor) && Hooks.IsInstalled(ItemProcessor);
+
+    // Only ask for hands when this game can show them. Until the first remote body is built that isn't known
+    // yet, so ask; a change sends a fresh hello.
+    private static byte MyFlags =>
+        !Plugin.ShowOtherHands.Value || BodyFix.RemoteArmsUsable == false || _poseFailures > MaxReceiveFailures ? (byte)0
+        : !Plugin.ShowOtherFingers.Value ? HandCodec.ControlWantsPoses
+        : (byte)(HandCodec.ControlWantsPoses | HandCodec.ControlWantsFingers);
+
+    private static void TickInner()
+    {
+        if (!NitroxBridge.InSession(out ushort localId))
+        {
+            if (_inSession)
+            {
+                Reset();
+            }
+            return;
+        }
+        if (!_subscribed)
+        {
+            _subscribed = true;
+            NitroxBridge.SessionEnded += Reset;
+        }
+        if (!_inSession || localId != _localId)
+        {
+            _inSession = true;
+            _localId = localId;
+            _idLeft = HandCodec.PoseId(HandCodec.TypePoseLeft, localId);
+            _idRight = HandCodec.PoseId(HandCodec.TypePoseRight, localId);
+            _idFingers = HandCodec.PoseId(HandCodec.TypeFingers, localId);
+            _helloPending = true;
+        }
+        if (!CanTalk)
+        {
+            Plugin.LogOnce("handsync-hooks", "Hand sharing is off: its packet hooks didn't install.");
+            return;
+        }
+
+        float now = Time.unscaledTime;
+        UpdateRoster(now);
+        PeerCheck.Tick(now, Roster);
+
+        // Announce ourselves to newcomers, when our wish to see hands changes, and every few seconds while
+        // someone in the game hasn't been heard from (they may not have HundoBuddy, which is fine).
+        bool someoneUnknown = false;
+        foreach (ushort id in Roster)
+        {
+            if (!Peers.ContainsKey(id)) someoneUnknown = true;
+        }
+        if (MyFlags != _lastHelloFlags)
+        {
+            _helloPending = true;
+        }
+        if ((_helloPending || someoneUnknown) && now >= _nextHello && Roster.Count > 0)
+        {
+            NitroxBridge.SendControl(HandCodec.EncodeControl(HandCodec.TypeHello, localId, MyFlags, ModVersion.Mine));
+            _lastHelloFlags = MyFlags;
+            _helloPending = false;
+            _nextHello = now + 5f;
+        }
+
+        bool anyoneWants = false, anyoneWantsFingers = false;
+        foreach (ushort id in Roster)
+        {
+            if (Peers.TryGetValue(id, out Peer peer) && peer.WantsPoses)
+            {
+                anyoneWants = true;
+                anyoneWantsFingers |= peer.WantsFingers;
+            }
+        }
+        if (!Plugin.ShareMyHands.Value || !anyoneWants || now < _nextSend)
+        {
+            return;
+        }
+        _nextSend = now + 1f / Mathf.Clamp(Plugin.HandSendRate.Value, 5, 60);
+
+        if (TryCapture(out HandPose pose))
+        {
+            byte seq = _seq++;
+            double realTime = HandCodec.EncodePose(localId, seq, pose, SendFloats);
+            // No finger entry means no fingers to show, so the receiver lets go of them on its own.
+            float[] fingers = null;
+            if (anyoneWantsFingers && FingerCapture.Read(SendFingers))
+            {
+                FingerCodec.Encode(localId, seq, SendFingers, SendFingerFloats);
+                fingers = SendFingerFloats;
+            }
+            NitroxBridge.SendPose(_idLeft, _idRight, SendFloats, realTime, _idFingers, fingers);
+            _handsOffToSend = 3;
+            if (fingers != null && !_loggedFingers)
+            {
+                _loggedFingers = true;
+                Plugin.Log.LogInfo("Sharing your finger movements.");
+            }
+            if (!_loggedStreaming)
+            {
+                _loggedStreaming = true;
+                Plugin.Log.LogInfo("Sharing your VR hand movements.");
+            }
+        }
+        else if (_handsOffToSend > 0)
+        {
+            // Tell the others to let go of our hands now, rather than after a timeout. Sent a few times,
+            // because the movement channel is unreliable.
+            _handsOffToSend--;
+            var off = new HandPose { Lqw = 1f, Rqw = 1f, Flags = 0 };
+            NitroxBridge.SendPose(_idLeft, _idRight, SendFloats, HandCodec.EncodePose(localId, _seq++, off, SendFloats), _idFingers, null);
+        }
+    }
+
+    private static void UpdateRoster(float now)
+    {
+        NitroxBridge.RemotePlayerIds(Roster);
+        foreach (ushort id in Roster)
+        {
+            if (Known.Add(id))
+            {
+                _helloPending = true;
+            }
+            if (Peers.TryGetValue(id, out Peer peer))
+            {
+                peer.InRoster = true;
+            }
+        }
+
+        // Forget players who left, and hellos from ids that never joined (a player who dropped mid-join).
+        Scratch.Clear();
+        foreach (KeyValuePair<ushort, Peer> kv in Peers)
+        {
+            bool inRoster = Roster.Contains(kv.Key);
+            if ((kv.Value.InRoster && !inRoster) || (!inRoster && now - kv.Value.SeenAt > PendingPeerExpiry))
+            {
+                Scratch.Add(kv.Key);
+            }
+        }
+        foreach (ushort id in Scratch)
+        {
+            Peers.Remove(id);
+            Hands.Remove(id);
+            LastReplyTo.Remove(id);
+            PeerCheck.Forget(id);
+        }
+        Scratch.Clear();
+        foreach (ushort id in Known)
+        {
+            if (!Roster.Contains(id)) Scratch.Add(id);
+        }
+        foreach (ushort id in Scratch)
+        {
+            Known.Remove(id);
+            PeerCheck.Forget(id);
+        }
+    }
+
+    private static void Reset()
+    {
+        Peers.Clear();
+        Known.Clear();
+        Hands.Clear();
+        LastReplyTo.Clear();
+        PeerCheck.Clear();
+        GameMessages.Clear();
+        _inSession = false;
+        _loggedStreaming = false;
+        _loggedFingers = false;
+        _handsOffToSend = 0;
+        _lastHelloFlags = 0xFF;
+    }
+
+    // ---------- Capture ----------
+
+    private static bool ResolveRig()
+    {
+        if (_rigResolved)
+        {
+            return _rigInstance != null;
+        }
+        _rigResolved = true;
+        Type rig = Hooks.FindType("SubmersedVR", "SubmersedVR.VRCameraRig");
+        if (rig == null)
+        {
+            Plugin.Log.LogInfo("SubmersedVR isn't loaded, so your hand movements aren't shared.");
+            return false;
+        }
+        const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+        _rigInstance = rig.GetField("instance", Any);
+        _rigLeft = rig.GetField("leftHandTarget", Any);
+        _rigRight = rig.GetField("rightHandTarget", Any);
+        if (_rigInstance == null || _rigLeft == null || _rigRight == null)
+        {
+            Plugin.Log.LogWarning("This SubmersedVR version doesn't expose the VR hand targets HundoBuddy expects, so your hands aren't shared.");
+            _rigInstance = null;
+            return false;
+        }
+        return true;
+    }
+
+    private static bool TryCapture(out HandPose pose)
+    {
+        pose = default;
+        if (!ResolveRig())
+        {
+            return false;
+        }
+        object rig = _rigInstance.GetValue(null);
+        if (!(rig is UnityEngine.Object rigObject) || !rigObject)
+        {
+            return false;
+        }
+        GameObject left = _rigLeft.GetValue(rig) as GameObject;
+        GameObject right = _rigRight.GetValue(rig) as GameObject;
+        Player player = Player.main;
+        Transform viewModel = MainCameraControl.main ? MainCameraControl.main.viewModel : null;
+        GameObject body = NitroxBridge.LocalBody();
+        Transform origin = body ? body.transform : viewModel;
+        if (!left || !right || !player || !viewModel || !origin)
+        {
+            return false;
+        }
+        if (player.cinematicModeActive || player.isPiloting || player.currentMountedVehicle)
+        {
+            return false; // The avatar's hands follow the game's own handles and animations here.
+        }
+
+        // Relative to the body model's origin, in the yaw Nitrox sends as the body's rotation. The avatar is a
+        // copy of this model, so the offsets land in the same place relative to it.
+        Quaternion frameInv = Quaternion.Euler(0f, -viewModel.rotation.eulerAngles.y, 0f);
+        Vector3 lp = frameInv * (left.transform.position - origin.position);
+        Vector3 rp = frameInv * (right.transform.position - origin.position);
+        Quaternion lq = frameInv * left.transform.rotation;
+        Quaternion rq = frameInv * right.transform.rotation;
+
+        pose.Lx = lp.x; pose.Ly = lp.y; pose.Lz = lp.z;
+        pose.Rx = rp.x; pose.Ry = rp.y; pose.Rz = rp.z;
+        pose.Lqx = lq.x; pose.Lqy = lq.y; pose.Lqz = lq.z; pose.Lqw = lq.w;
+        pose.Rqx = rq.x; pose.Rqy = rq.y; pose.Rqz = rq.z; pose.Rqw = rq.w;
+        pose.Flags = 0;
+        if (lp.magnitude < 2f) pose.Flags |= HandCodec.FlagLeft;
+        if (rp.magnitude < 2f) pose.Flags |= HandCodec.FlagRight;
+        return pose.Flags != 0;
+    }
+
+    // ---------- Receive ----------
+
+    // Prefix on NitroxClient...VehicleMovementsProcessor.Process. Takes out HundoBuddy's entries, and skips
+    // Nitrox's processor only if nothing else was in the packet.
+    // After this many errors a receive hook steps aside for good and Nitrox handles every packet itself, which
+    // is safe: Nitrox ignores HundoBuddy's entries.
+    private const int MaxReceiveFailures = 5;
+    private static int _poseFailures, _controlFailures;
+
+    public static bool VehicleMovementsProcess_Prefix(object __0)
+    {
+        if (_poseFailures > MaxReceiveFailures)
+        {
+            return true;
+        }
+        try
+        {
+            bool complete = NitroxBridge.TakePose(__0, RecvFloats, RecvFingerFloats, out ushort sender, out double realTime, out bool gotFingers, out bool onlyOurs);
+            if (complete && HandCodec.TryDecodePose(sender, realTime, RecvFloats, out byte seq, out HandPose pose))
+            {
+                bool fingers = gotFingers && FingerCodec.TryDecode(sender, seq, RecvFingerFloats, RecvFingers);
+                OnPose(sender, pose, fingers ? RecvFingers : null);
+            }
+            return !onlyOurs;
+        }
+        catch (Exception e)
+        {
+            if (++_poseFailures > MaxReceiveFailures)
+            {
+                Plugin.Log.LogWarning("Stopped reading other players' hand movements after repeated errors.");
+            }
+            Plugin.LogOnce("handsync-recv", $"Couldn't read a hand sharing packet: {e}");
+            return true;
+        }
+    }
+
+    // Prefix on NitroxClient...ItemPositionProcessor.Process. Skips Nitrox only for valid HundoBuddy messages.
+    public static bool ItemPositionProcess_Prefix(object __0)
+    {
+        if (_controlFailures > MaxReceiveFailures)
+        {
+            return true;
+        }
+        try
+        {
+            if (NitroxBridge.ReadControl(__0, out byte[] id)
+                && HandCodec.TryDecodeControl(id, out byte protocol, out byte type, out ushort sender, out byte flags, out ModVersion mod))
+            {
+                OnControl(protocol, type, sender, flags, mod);
+                return false;
+            }
+        }
+        catch (Exception e)
+        {
+            if (++_controlFailures > MaxReceiveFailures)
+            {
+                Plugin.Log.LogWarning("Stopped reading hand sharing handshakes after repeated errors.");
+            }
+            Plugin.LogOnce("handsync-ctl", $"Couldn't read a hand sharing handshake: {e}");
+        }
+        return true;
+    }
+
+    private static void OnControl(byte protocol, byte type, ushort sender, byte flags, ModVersion mod)
+    {
+        if (!NitroxBridge.InSession(out ushort localId) || sender == localId || !CanTalk)
+        {
+            return;
+        }
+        float now = Time.unscaledTime;
+        bool sameProtocol = protocol == HandCodec.Version;
+        // With another protocol the hand data and what the flags mean can differ, so ask for and send nothing.
+        bool wants = sameProtocol && (flags & HandCodec.ControlWantsPoses) != 0;
+        if (!Peers.TryGetValue(sender, out Peer peer))
+        {
+            peer = new Peer();
+            Peers[sender] = peer;
+            Plugin.Log.LogInfo($"Player {sender} has HundoBuddy {mod}{(wants ? " and wants to see hand movements" : "")}.");
+        }
+        peer.WantsPoses = wants;
+        peer.WantsFingers = wants && (flags & HandCodec.ControlWantsFingers) != 0;
+        peer.SeenAt = now;
+        PeerCheck.Heard(sender, mod, sameProtocol);
+
+        if (type == HandCodec.TypeHello && (!LastReplyTo.TryGetValue(sender, out float last) || now - last > 1f))
+        {
+            LastReplyTo[sender] = now;
+            NitroxBridge.SendControl(HandCodec.EncodeControl(HandCodec.TypeHelloReply, localId, MyFlags, ModVersion.Mine));
+        }
+    }
+
+    private static void OnPose(ushort sender, HandPose pose, FingerCurls fingers)
+    {
+        // Poses can still arrive after we declined them, because another player asked for them. Avatars here
+        // can't show them, so don't set anything up for them.
+        if (!Plugin.ShowOtherHands.Value || BodyFix.RemoteArmsUsable == false || !NitroxBridge.InSession(out ushort localId) || sender == localId)
+        {
+            return;
+        }
+
+        if (!Hands.TryGetValue(sender, out RemoteVrHands hands) || !hands)
+        {
+            object remote = NitroxBridge.FindRemote(sender);
+            GameObject model = remote != null ? NitroxBridge.ModelOf(remote) : null;
+            GameObject body = remote != null ? NitroxBridge.BodyOf(remote) : null;
+            if (!model || !body)
+            {
+                return; // Avatar not spawned yet.
+            }
+            hands = model.GetComponent<RemoteVrHands>();
+            if (!hands)
+            {
+                hands = model.AddComponent<RemoteVrHands>();
+                hands.Init(remote, body);
+                if (hands.Ready)
+                {
+                    Plugin.Log.LogInfo($"Showing player {sender}'s VR hand movements.");
+                }
+                else
+                {
+                    Plugin.Log.LogInfo($"Player {sender}'s avatar can't show VR hand movements here.");
+                }
+            }
+            Hands[sender] = hands;
+        }
+        if (hands.Ready)
+        {
+            hands.Push(pose, fingers);
+        }
+    }
+}

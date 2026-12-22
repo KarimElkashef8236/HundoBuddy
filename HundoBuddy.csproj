@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>HundoBuddy</AssemblyName>
+    <RootNamespace>HundoBuddy</RootNamespace>
+    <Version>0.2.0</Version>
+    <Product>HundoBuddy</Product>
+    <Description>Lets Nitrox multiplayer and SubmersedVR run together in Subnautica.</Description>
+    <Copyright>Copyright (c) 2026 HundoBuddy contributors. Licensed under GPL-3.0-or-later.</Copyright>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- No symbols are shipped, and without them the DLL doesn't carry the path it was built in. -->
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/HundoBuddy</PathMap>
+    <!-- Reflection hooks and Harmony's magic parameter names trigger analyzer noise only. -->
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**</DefaultItemExcludes>
+    <SubnauticaDir Condition="'$(SubnauticaDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Subnautica</SubnauticaDir>
+    <ManagedDir>$(SubnauticaDir)\Subnautica_Data\Managed</ManagedDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Compile-time only: these come from your own game install and are never packaged. -->
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp"><HintPath>$(ManagedDir)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Assembly-CSharp-firstpass"><HintPath>$(ManagedDir)\Assembly-CSharp-firstpass.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.InputSystem"><HintPath>$(ManagedDir)\Unity.InputSystem.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(ManagedDir)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(ManagedDir)\UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(ManagedDir)\UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(ManagedDir)\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(ManagedDir)\UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <Target Name="PackageZip" AfterTargets="Build">
+    <PropertyGroup>
+      <PkgDir>$(MSBuildProjectDirectory)\bin\package</PkgDir>
+      <UpdaterDir>$(MSBuildProjectDirectory)\bin\updater</UpdaterDir>
+      <ZipPath>$(MSBuildProjectDirectory)\dist\HundoBuddy-$(Version).zip</ZipPath>
+      <UpdaterZipPath>$(MSBuildProjectDirectory)\dist\HundoBuddy-Updater.zip</UpdaterZipPath>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PkgDir);$(UpdaterDir)" />
+    <MakeDir Directories="$(MSBuildProjectDirectory)\dist" />
+    <Copy SourceFiles="$(OutputPath)HundoBuddy.dll" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy" />
+    <Copy SourceFiles="LICENSE;NOTICE.md;README.md" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy" />
+    <Copy SourceFiles="updater\update.ps1;updater\Play.bat" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy\updater" />
+    <Copy SourceFiles="lib\Valve.Newtonsoft.Json.dll" DestinationFolder="$(PkgDir)\Subnautica_Data\Managed" />
+    <ZipDirectory SourceDirectory="$(PkgDir)" DestinationFile="$(ZipPath)" Overwrite="true" />
+    <!-- The small download that brings an older install up to date once. After that the shortcut does it. -->
+    <Copy SourceFiles="updater\update.ps1;updater\Update HundoBuddy.bat;LICENSE" DestinationFolder="$(UpdaterDir)" />
+    <ZipDirectory SourceDirectory="$(UpdaterDir)" DestinationFile="$(UpdaterZipPath)" Overwrite="true" />
+    <Message Importance="high" Text="Packaged $(ZipPath) and $(UpdaterZipPath)" />
+  </Target>
+
+</Project>

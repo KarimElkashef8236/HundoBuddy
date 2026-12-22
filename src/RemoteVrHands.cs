@@ -1,0 +1,313 @@
+using System.Collections.Generic;
+using RootMotion.FinalIK;
+using UnityEngine;
+
+namespace HundoBuddy;
+
+/// <summary>
+/// Puts a remote avatar's hands where the other player's VR controllers are.
+///
+/// Uses the game's own arm IK (FinalIK FullBodyBipedIK on player_view). On remote avatars Nitrox replaces
+/// ArmsController.Update and rewrites the hand targets and weights every frame, so the targets are set from
+/// the solver's OnPreUpdate callback instead, which runs inside the IK update after all of that. Targets the
+/// game sets itself (vehicle and chair handles) always win.
+///
+/// The sender measures each hand from the origin of their own body model, in the yaw Nitrox sends as their
+/// body rotation. The avatar is a copy of that same model, so applying the offset at the avatar's origin, in
+/// the avatar's own yaw, puts the hands in the same place relative to the body as the sender sees them. While
+/// RemoteMotionSmoother turns the avatar, the hand offsets are smoothed with the same delay as that turning,
+/// so the hands stay with the torso instead of running ahead of it or trailing behind.
+/// </summary>
+internal sealed class RemoteVrHands : MonoBehaviour
+{
+    private const float FreshFor = 0.5f;
+    private const float FadeTime = 0.25f;
+    private const float MinSmoothing = 0.02f;
+    private static readonly HashSet<string> VrAssemblies = new() { "SubmersedVR", "SteamVR", "SteamVR_Actions" };
+
+    private sealed class Arm
+    {
+        public IKEffector Effector;
+        public FBIKChain Chain;
+        public FullBodyBipedChain Limb;
+        public byte Flag;
+        public float Side;          // -1 left, +1 right
+        public bool Usable;         // the avatar's arm bones are in shape, so IK can solve it
+        public Transform Target, BendGoal;
+        public Transform OriginalBendGoal;
+        public float OriginalBendWeight, OriginalReach;
+        public bool Driving;
+        public float Weight;
+        public bool HaveValid;
+        public Vector3 Position;
+        public Quaternion Rotation = Quaternion.identity;
+        public RemoteFingers Fingers;   // null when this hand's fingers can't be posed
+    }
+
+    private object _remote;
+    private Transform _body;
+    private FullBodyBipedIK _ik;
+    private Arm _left, _right;
+    private bool _active;
+    private HandPose _latest;
+    private readonly FingerCurls _latestFingers = new();
+    private float _receivedAt = -100f;
+    private float _interval = 1f / 30f;
+    private RemoteMotionSmoother _smoother;
+    private float _nextSmootherLookup;
+
+    /// <summary>False when this avatar can't show hands (no IK, or arms the IK can't pose).</summary>
+    public bool Ready => _active;
+
+    public void Init(object remote, GameObject body)
+    {
+        _remote = remote;
+        _body = body.transform;
+        _ik = GetComponent<FullBodyBipedIK>();
+        if (!_ik)
+        {
+            Plugin.LogOnce("hands-ik", "A remote avatar has no arm IK, so its hands can't follow VR controllers.");
+            return;
+        }
+
+        // Defensive: an avatar must never carry SubmersedVR's VR hands, which would drive it with the
+        // observer's own controllers.
+        foreach (Component c in GetComponentsInChildren<Component>(true))
+        {
+            if (c && VrAssemblies.Contains(c.GetType().Assembly.GetName().Name))
+            {
+                DestroyImmediate(c);
+            }
+        }
+
+        IKSolverFullBodyBiped s = _ik.solver;
+        _left = MakeArm(s, s.leftHandEffector, s.leftArmChain, FullBodyBipedChain.LeftArm, HandCodec.FlagLeft, -1f, "L");
+        _right = MakeArm(s, s.rightHandEffector, s.rightArmChain, FullBodyBipedChain.RightArm, HandCodec.FlagRight, 1f, "R");
+        if (!_left.Usable || !_right.Usable)
+        {
+            // Leave the IK as BodyFix left it: turning it on here would let the game's vehicle and chair
+            // targets pose arms that can't be posed.
+            if (Hooks.SubmersedVr)
+            {
+                Plugin.LogOnce("hands-bones", "A remote avatar's arms aren't in shape for IK, so they keep their normal animation and VR hands aren't shown on them.");
+            }
+            return;
+        }
+
+        s.OnPreUpdate += ApplyHands;
+        // The body copy normally has IK on already (BodyFix).
+        _ik.enabled = true;
+        _left.Fingers = RemoteFingers.Create(_left.Chain.nodes[2].transform, left: true);
+        _right.Fingers = RemoteFingers.Create(_right.Chain.nodes[2].transform, left: false);
+        _active = true;
+    }
+
+    private Arm MakeArm(IKSolverFullBodyBiped s, IKEffector effector, FBIKChain chain, FullBodyBipedChain limb, byte flag, float side, string name)
+    {
+        IKConstraintBend bend = s.GetBendConstraint(limb);
+        bool usable = ArmGeometry.Intact(chain, out string problem);
+        if (!usable)
+        {
+            Plugin.Verbose($"Remote avatar's {(side < 0 ? "left" : "right")} arm can't be posed: {problem}.");
+        }
+        var arm = new Arm
+        {
+            Effector = effector,
+            Chain = chain,
+            Limb = limb,
+            Flag = flag,
+            Side = side,
+            Usable = usable,
+            Target = new GameObject("HundoBuddyHandTarget" + name).transform,
+            BendGoal = new GameObject("HundoBuddyElbowGuide" + name).transform,
+            OriginalBendGoal = bend.bendGoal,
+            OriginalBendWeight = bend.weight,
+            OriginalReach = chain.reach,
+        };
+        arm.Target.SetParent(_body, false);
+        arm.BendGoal.SetParent(_body, false);
+        return arm;
+    }
+
+    /// <summary>Takes the newest sample. fingers is null when it came without any.</summary>
+    public void Push(HandPose pose, FingerCurls fingers)
+    {
+        // Track how often poses actually arrive; that sets how much smoothing matches the torso's delay.
+        float now = Time.time;
+        float gap = now - _receivedAt;
+        if (gap > 0.005f && gap < 0.5f)
+        {
+            _interval = Mathf.Lerp(_interval, gap, 0.1f);
+        }
+        _latest = pose;
+        if (fingers != null)
+        {
+            _latestFingers.CopyFrom(fingers);
+        }
+        else
+        {
+            _latestFingers.Flags = 0;
+        }
+        _receivedAt = now;
+    }
+
+    private void Update()
+    {
+        if (!_active)
+        {
+            return;
+        }
+        bool fresh = Time.time - _receivedAt < FreshFor && Plugin.ShowOtherHands.Value && !NitroxBridge.InVehicleOrChair(_remote);
+
+        // While HundoBuddy's smoother turns the torso, it follows each new body yaw with a time constant of
+        // RotationCorrectionTime. A pose is held between samples, which already adds half a sample interval of
+        // delay on average, so smooth by the rest, and the hands and the torso share one delay. When Nitrox
+        // turns the torso itself (inside a Cyclops, or with smoothing off), it turns with almost no delay, so
+        // the hands only get enough smoothing to hide the steps between samples.
+        if (!_smoother && Time.time >= _nextSmootherLookup)
+        {
+            _smoother = _body.GetComponent<RemoteMotionSmoother>(); // Added on the first movement packet.
+            _nextSmootherLookup = Time.time + 1f;
+        }
+        float torsoDelay = _smoother && _smoother.DrivesRotation ? RemoteMotionSmoother.RotationCorrectionTime : 0f;
+        float tau = Mathf.Max(MinSmoothing, torsoDelay - 0.5f * _interval);
+        float a = 1f - Mathf.Exp(-Time.deltaTime / tau);
+        UpdateArm(_left, fresh, a, new Vector3(_latest.Lx, _latest.Ly, _latest.Lz), new Quaternion(_latest.Lqx, _latest.Lqy, _latest.Lqz, _latest.Lqw));
+        UpdateArm(_right, fresh, a, new Vector3(_latest.Rx, _latest.Ry, _latest.Rz), new Quaternion(_latest.Rqx, _latest.Rqy, _latest.Rqz, _latest.Rqw));
+
+        bool freshFingers = fresh && Plugin.ShowOtherFingers.Value;
+        _left.Fingers?.Follow(freshFingers && (_latestFingers.Flags & HandCodec.FlagLeft) != 0, _latestFingers.Left, Time.deltaTime);
+        _right.Fingers?.Follow(freshFingers && (_latestFingers.Flags & HandCodec.FlagRight) != 0, _latestFingers.Right, Time.deltaTime);
+    }
+
+    private void UpdateArm(Arm arm, bool fresh, float a, Vector3 position, Quaternion rotation)
+    {
+        bool valid = fresh && arm.Usable && (_latest.Flags & arm.Flag) != 0;
+        arm.Weight = Mathf.MoveTowards(arm.Weight, valid ? 1f : 0f, Time.deltaTime / FadeTime);
+        if (!valid)
+        {
+            return; // Hold the last good pose while fading out.
+        }
+        if (!arm.HaveValid)
+        {
+            arm.Position = position;
+            arm.Rotation = rotation;
+            arm.HaveValid = true;
+        }
+        else
+        {
+            arm.Position = Vector3.Lerp(arm.Position, position, a);
+            arm.Rotation = Quaternion.Slerp(arm.Rotation, rotation, a);
+        }
+    }
+
+    // Runs inside the IK solver's LateUpdate, after the animator and ArmsController.
+    private void ApplyHands()
+    {
+        if (!_active || !_ik || !_body)
+        {
+            return;
+        }
+
+        // The avatar's own rendered yaw, so the hands turn together with the torso.
+        Quaternion yaw = Quaternion.Euler(0f, _body.eulerAngles.y, 0f);
+        Vector3 anchor = _body.position + yaw * new Vector3(0f, Plugin.HandOffsetUp.Value, Plugin.HandOffsetForward.Value);
+        if (float.IsNaN(anchor.x) || float.IsInfinity(anchor.x))
+        {
+            return;
+        }
+
+        IKSolverFullBodyBiped s = _ik.solver;
+        bool any = Drive(s, _left, anchor + yaw * _left.Position, yaw * _left.Rotation, yaw);
+        any |= Drive(s, _right, anchor + yaw * _right.Position, yaw * _right.Rotation, yaw);
+        if (any)
+        {
+            s.IKPositionWeight = 1f;
+        }
+        _left.Fingers?.Apply(_left.Driving);
+        _right.Fingers?.Apply(_right.Driving);
+    }
+
+    private bool Drive(IKSolverFullBodyBiped s, Arm arm, Vector3 position, Quaternion rotation, Quaternion yaw)
+    {
+        IKConstraintBend bend = s.GetBendConstraint(arm.Limb);
+
+        // A target the game set (vehicle or chair handle) wins. The game's Reconfigure already set the left
+        // arm's elbow for it; the right arm needs its original elbow settings back.
+        if (arm.Effector.target != null && arm.Effector.target != arm.Target)
+        {
+            if (arm.Driving)
+            {
+                Release(arm, bend, restoreBend: arm.Limb == FullBodyBipedChain.RightArm, clearTarget: false);
+            }
+            return false;
+        }
+        if (arm.Weight <= 0.001f || !arm.HaveValid)
+        {
+            if (arm.Driving)
+            {
+                Release(arm, bend, restoreBend: true, clearTarget: true);
+            }
+            return false;
+        }
+        arm.Driving = true;
+
+        Vector3 shoulder = arm.Chain.nodes[0].transform.position;
+        Vector3 elbow = arm.Chain.nodes[1].transform.position;
+        Vector3 wrist = arm.Chain.nodes[2].transform.position;
+
+        // Keep the target within arm's reach, or the solver would pull the whole torso toward it.
+        float reach = 0.97f * (Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist));
+        Vector3 toTarget = position - shoulder;
+        if (reach > 0.05f && toTarget.magnitude > reach)
+        {
+            position = shoulder + toTarget.normalized * reach;
+        }
+
+        arm.Target.SetPositionAndRotation(position, rotation);
+        arm.Effector.target = arm.Target;
+        arm.Effector.positionWeight = arm.Weight;
+        arm.Effector.rotationWeight = arm.Weight;
+
+        // Guide the elbow down, out and back from the arm, firmly when the hand is low and gently when it is
+        // raised, so it doesn't swing with wrist roll or flip when the hand goes overhead.
+        arm.BendGoal.position = (shoulder + position) * 0.5f + yaw * new Vector3(arm.Side * 0.25f, -0.2f, -0.15f);
+        bend.bendGoal = arm.BendGoal;
+        bend.weight = Mathf.Lerp(0.8f, 0.3f, Mathf.InverseLerp(-0.2f, 0.4f, position.y - shoulder.y)) * arm.Weight;
+
+        // Don't let the arm drag the torso toward the hand.
+        arm.Chain.reach = 0f;
+        return true;
+    }
+
+    private static void Release(Arm arm, IKConstraintBend bend, bool restoreBend, bool clearTarget)
+    {
+        if (clearTarget)
+        {
+            arm.Effector.target = null;
+            arm.Effector.positionWeight = 0f;
+            arm.Effector.rotationWeight = 0f;
+        }
+        if (restoreBend)
+        {
+            bend.bendGoal = arm.OriginalBendGoal;
+            bend.weight = arm.OriginalBendWeight;
+        }
+        arm.Chain.reach = arm.OriginalReach;
+        arm.Driving = false;
+    }
+
+    private void OnDestroy()
+    {
+        if (_ik && _active)
+        {
+            _ik.solver.OnPreUpdate -= ApplyHands;
+        }
+        foreach (Arm arm in new[] { _left, _right })
+        {
+            if (arm == null) continue;
+            if (arm.Target) Destroy(arm.Target.gameObject);
+            if (arm.BendGoal) Destroy(arm.BendGoal.gameObject);
+        }
+    }
+}

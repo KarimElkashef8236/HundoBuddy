@@ -1,0 +1,7 @@
+bin/
+obj/
+dist/
+# Other mods' packages, downloaded by setup/build-setup.ps1.
+setup/payload/
+# Your own server address and other private notes.
+*.local.*

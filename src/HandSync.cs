@@ -14,7 +14,8 @@ namespace HundoBuddy;
 /// Sending: about 30 times a second, while at least one other player has asked for hands, read SubmersedVR's
 /// live hand targets, express them relative to the eyes in the body's yaw frame, and send them as a tagged
 /// VehicleMovements (see HandCodec), with finger curls if someone asked for those too. A Nitrox client
-/// without HundoBuddy ignores those entries, even while it is still loading into the game.
+/// without HundoBuddy ignores those entries, even while it is still loading into the game. A hand whose
+/// controller isn't tracked is left out. Two extra flags say when the PDA is open or a tool makes sparks.
 ///
 /// Receiving: take tagged entries out before Nitrox's own processor sees the packet, and hand the pose to
 /// the sender's avatar (RemoteVrHands).
@@ -61,7 +62,8 @@ internal static class HandSync
 
     // SubmersedVR's VR rig, found by reflection (its classes are internal).
     private static bool _rigResolved;
-    private static FieldInfo _rigInstance, _rigLeft, _rigRight;
+    private static FieldInfo _rigInstance, _rigLeft, _rigRight, _rigLeftController, _rigRightController;
+    private static readonly ControllerTracking LeftTracking = new(), RightTracking = new();
 
     public static void Tick()
     {
@@ -166,7 +168,8 @@ internal static class HandSync
             double realTime = HandCodec.EncodePose(localId, seq, pose, SendFloats);
             // No finger entry means no fingers to show, so the receiver lets go of them on its own.
             float[] fingers = null;
-            if (anyoneWantsFingers && FingerCapture.Read(SendFingers))
+            bool hands = (pose.Flags & (HandCodec.FlagLeft | HandCodec.FlagRight)) != 0;
+            if (anyoneWantsFingers && hands && FingerCapture.Read(SendFingers))
             {
                 FingerCodec.Encode(localId, seq, SendFingers, SendFingerFloats);
                 fingers = SendFingerFloats;
@@ -178,7 +181,7 @@ internal static class HandSync
                 _loggedFingers = true;
                 Plugin.Log.LogInfo("Sharing your finger movements.");
             }
-            if (!_loggedStreaming)
+            if (hands && !_loggedStreaming)
             {
                 _loggedStreaming = true;
                 Plugin.Log.LogInfo("Sharing your VR hand movements.");
@@ -272,6 +275,8 @@ internal static class HandSync
         _rigInstance = rig.GetField("instance", Any);
         _rigLeft = rig.GetField("leftHandTarget", Any);
         _rigRight = rig.GetField("rightHandTarget", Any);
+        _rigLeftController = rig.GetField("leftController", Any);
+        _rigRightController = rig.GetField("rightController", Any);
         if (_rigInstance == null || _rigLeft == null || _rigRight == null)
         {
             Plugin.Log.LogWarning("This SubmersedVR version doesn't expose the VR hand targets HundoBuddy expects, so your hands aren't shared.");
@@ -287,30 +292,51 @@ internal static class HandSync
     /// </summary>
     internal static readonly Vector3 AvatarEyes = new(0f, 0.063f, -0.15f);
 
+    /// <summary>
+    /// Your hands, and what you are doing with them. False when there is nothing to show. Without VR, or with the
+    /// controllers off, that is still the PDA or a tool's sparks.
+    /// </summary>
     private static bool TryCapture(out HandPose pose)
     {
-        pose = default;
+        pose = new HandPose { Lqw = 1f, Rqw = 1f };
+        Player player = Player.main;
+        if (!player || player.cinematicModeActive || player.isPiloting || player.currentMountedVehicle)
+        {
+            return false; // The avatar's hands follow the game's own handles and animations here.
+        }
+        CaptureHands(ref pose);
+        PDA pda = player.GetPDA();
+        if (pda && pda.isInUse) pose.Flags |= HandCodec.FlagPda;
+        if (ToolEffects.AreOn()) pose.Flags |= HandCodec.FlagToolEffect;
+        return pose.Flags != 0;
+    }
+
+    private static void CaptureHands(ref HandPose pose)
+    {
         if (!ResolveRig())
         {
-            return false;
+            return;
         }
         object rig = _rigInstance.GetValue(null);
         if (!(rig is UnityEngine.Object rigObject) || !rigObject)
         {
-            return false;
+            return;
         }
         GameObject left = _rigLeft.GetValue(rig) as GameObject;
         GameObject right = _rigRight.GetValue(rig) as GameObject;
-        Player player = Player.main;
         Transform viewModel = MainCameraControl.main ? MainCameraControl.main.viewModel : null;
         Transform eyes = MainCamera.camera ? MainCamera.camera.transform : null;
-        if (!left || !right || !player || !viewModel || !eyes)
+        if (!left || !right || !viewModel || !eyes)
         {
-            return false;
+            return;
         }
-        if (player.cinematicModeActive || player.isPiloting || player.currentMountedVehicle)
+        // Without this, a controller that is switched off leaves a hand hanging in the air. See ControllerTracking.
+        float now = Time.unscaledTime;
+        bool leftTracked = _rigLeftController == null || LeftTracking.IsTracked(_rigLeftController.GetValue(rig) as GameObject, now);
+        bool rightTracked = _rigRightController == null || RightTracking.IsTracked(_rigRightController.GetValue(rig) as GameObject, now);
+        if (!leftTracked && !rightTracked)
         {
-            return false; // The avatar's hands follow the game's own handles and animations here.
+            return;
         }
 
         // Measured from your eyes, in the yaw Nitrox sends as the body's rotation, then placed the same way from the
@@ -326,10 +352,8 @@ internal static class HandSync
         pose.Rx = rp.x; pose.Ry = rp.y; pose.Rz = rp.z;
         pose.Lqx = lq.x; pose.Lqy = lq.y; pose.Lqz = lq.z; pose.Lqw = lq.w;
         pose.Rqx = rq.x; pose.Rqy = rq.y; pose.Rqz = rq.z; pose.Rqw = rq.w;
-        pose.Flags = 0;
-        if (lp.magnitude < 2f) pose.Flags |= HandCodec.FlagLeft;
-        if (rp.magnitude < 2f) pose.Flags |= HandCodec.FlagRight;
-        return pose.Flags != 0;
+        if (leftTracked && lp.magnitude < 2f) pose.Flags |= HandCodec.FlagLeft;
+        if (rightTracked && rp.magnitude < 2f) pose.Flags |= HandCodec.FlagRight;
     }
 
     // ---------- Receive ----------

@@ -57,6 +57,8 @@ internal static class WireTests
         Check("Nitrox: everything for held tools and typed names was found", missing == "", missing);
         CheckSpawnQueue();
         Check("SteamVR: finger values were found", FingerCapture.Resolve());
+        Check("SteamVR: whether a controller is tracked was found", ControllerTracking.Resolve());
+        Check("game: when tools make sparks was found", ToolEffects.Resolve());
 
         Type packetType = Hooks.FindType("Nitrox.Model", "Nitrox.Model.Packets.Packet");
         packetType.GetMethod("InitSerializer", Any).Invoke(null, null);

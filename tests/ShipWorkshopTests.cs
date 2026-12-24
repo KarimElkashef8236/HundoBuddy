@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using HundoBuddy;
+using UnityEngine;
 using static HundoBuddyTests.Program;
 
 namespace HundoBuddyTests;
@@ -24,6 +25,15 @@ internal static class ShipWorkshopTests
         Check("workshop: every item hangs in the ship's menu", Nodes(tab).All(n => ReferenceEquals(n.root, ship)));
         ship.RemoveNode(tab);
         Check("workshop: switched off, the ship's menu is as it was", Items(ship).Count == before);
+
+        // Eight modules and the tab. Without the tab the game makes that three rows of three.
+        List<Vector2> places = Enumerable.Range(0, 9).Select(i => ShipWorkshop.PlaceFor(i, 8, 9)).ToList();
+        Check("workshop: the ship's modules stay the block they were", places[0] == new Vector2(0, 1) && places[2] == new Vector2(2, 1)
+            && places[3] == new Vector2(0, 0) && places[7] == new Vector2(1, -1));
+        Check("workshop: the new tab stands to the right of them, with nothing in the way of what it opens",
+            Enumerable.Range(1, 9).All(n => Enumerable.Range(0, n - 1).All(i => ShipWorkshop.PlaceFor(i, n - 1, n).x < ShipWorkshop.PlaceFor(n - 1, n - 1, n).x)));
+        Check("workshop: no two icons share a place, even with one learned while the menu is open",
+            Enumerable.Range(1, 9).All(n => Enumerable.Range(0, n).All(tab => Enumerable.Range(0, n).Select(i => ShipWorkshop.PlaceFor(i, tab, n)).Distinct().Count() == n)));
 
         Check("workshop: tabs get the game's own names",
             ShipWorkshop.LabelFor("CyclopsFabricatorMenu_" + ShipWorkshop.Tab) == "BaseUpgradeConsole"

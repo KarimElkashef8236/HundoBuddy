@@ -182,6 +182,9 @@ internal static class SleepTogether
         HoldTime();
         if (GameOptions.GetVrAnimationMode())
         {
+            // The game has just handed the way you face from the camera to your body. Aboard, Nitrox turns your body to the
+            // ship every frame, so the view would swing round to the bow. The camera takes it back before that happens.
+            MainCameraControl.main.cinematicMode = false;
             ResetAnimation?.Invoke(bed, new object[] { player.playerAnimator }); // Your body stays on its feet, like you.
         }
 

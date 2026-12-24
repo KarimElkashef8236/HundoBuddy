@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
@@ -19,6 +20,7 @@ internal static class ShipFixes
         Hooks.Add(Hooks.Game, "CyclopsScrew", "Update", typeof(ShipFixes), postfix: nameof(Screw_Postfix));
         Hooks.Add(Hooks.Game, "SubFire", "SmokeSimulation", typeof(ShipFixes), prefix: nameof(Smoke_Prefix), postfix: nameof(Smoke_Postfix));
         Hooks.Add(Hooks.Game, "CyclopsEngineChangeState", "OnClick", typeof(ShipFixes), prefix: nameof(EngineButton_Prefix));
+        Hooks.Add(Hooks.Game, "SubControl", "FixedUpdate", typeof(ShipFixes), transpiler: nameof(Ballast_Transpiler));
     }
 
     // ---------- The ship's voice ----------
@@ -110,6 +112,42 @@ internal static class ShipFixes
         }
         float share = (before - after) / before / (frame * 60f);
         return before * (1f - Mathf.Clamp01(share));
+    }
+
+    // ---------- Rising and diving ----------
+
+    // While the ship rises or dives, the game counts its ballast weights in every physics step by looking through all of
+    // its 1500 or so parts. A headset makes that about 90 times a second. Count them every few seconds instead.
+    private const float RecountAfter = 5f;
+    private static BallastWeight[] _weights;
+    private static GameObject _weighed;
+    private static float _countedAt = -100f;
+
+    public static IEnumerable<CodeInstruction> Ballast_Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        MethodInfo cached = AccessTools.Method(typeof(ShipFixes), nameof(BallastOf));
+        foreach (CodeInstruction instruction in instructions)
+        {
+            if (instruction.operand is MethodInfo { Name: "GetComponentsInChildren" } method
+                && method.ReturnType == typeof(BallastWeight[]) && method.GetParameters().Length == 0)
+            {
+                // Same thing in, same thing out: the ship's object, and an array.
+                instruction.opcode = System.Reflection.Emit.OpCodes.Call;
+                instruction.operand = cached;
+            }
+            yield return instruction;
+        }
+    }
+
+    public static BallastWeight[] BallastOf(GameObject ship)
+    {
+        if (_weighed != ship || Time.unscaledTime - _countedAt > RecountAfter)
+        {
+            _weighed = ship;
+            _countedAt = Time.unscaledTime;
+            _weights = ship.GetComponentsInChildren<BallastWeight>();
+        }
+        return _weights;
     }
 
     // ---------- Engine start ----------

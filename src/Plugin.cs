@@ -30,6 +30,7 @@ public sealed class Plugin : BaseUnityPlugin
     internal static ConfigEntry<bool> VerboseLogging;
     internal static ConfigEntry<bool> SmoothRemotePlayers;
     internal static ConfigEntry<bool> SmoothRides;
+    internal static ConfigEntry<bool> ShareShipAlarm;
     internal static ConfigEntry<bool> ShareLeaning;
     internal static ConfigEntry<bool> ShareMyHands;
     internal static ConfigEntry<bool> ShowOtherHands;
@@ -59,6 +60,8 @@ public sealed class Plugin : BaseUnityPlugin
             "Fix other players darting back and forth in VR. Turn off to compare with Nitrox's own movement.");
         SmoothRides = Config.Bind("Movement", "SmoothRides", true,
             "Show a Cyclops, Seamoth or Prawn Suit another player drives as smoothly as they see it themselves. Turn off to compare with Nitrox's own movement.");
+        ShareShipAlarm = Config.Bind("Cyclops", "ShareAlarm", true,
+            "Start the Cyclops's alarm for everyone aboard when something hits it, not only for whoever drives.");
         ShareLeaning = Config.Bind("Movement", "ShareLeaning", true,
             "In VR, let other players see you lean and step around your room, up to 40 cm. Turn off to send only where the stick takes you.");
         ShareMyHands = Config.Bind("Hands", "ShareMyHands", true,

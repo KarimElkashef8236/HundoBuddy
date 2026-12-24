@@ -16,6 +16,7 @@ internal static class PeerEvents
     public const byte Touch = 0x20;
     public const byte Marker = 0x21;
     public const byte Door = 0x22;
+    public const byte ShipHit = 0x23;
 
     /// <param name="sender">The player it came from.</param>
     /// <param name="data">One byte with a meaning of the event's own.</param>

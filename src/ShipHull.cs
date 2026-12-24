@@ -524,9 +524,13 @@ internal static class ShipHull
     /// <summary>Tells a player who has just joined about holes, fires and open doors. The others know all this already.</summary>
     private static void CatchUp(Ship ship)
     {
-        if (NitroxBridge.IsShipOurs(ship.Id) && (HolesIn(ship) != 0 || ship.Damage.subFire.GetFireCount() > 0))
+        if (NitroxBridge.IsShipOurs(ship.Id))
         {
-            NitroxBridge.ShareHoles(ship.Sub);
+            ShipFires.ForgetFiresThatAreOut(ship.Damage.subFire);
+            if (HolesIn(ship) != 0 || ship.Damage.subFire.GetFireCount() > 0)
+            {
+                NitroxBridge.ShareHoles(ship.Sub);
+            }
         }
         for (int i = 0; i < ship.Doors.Length; i++)
         {

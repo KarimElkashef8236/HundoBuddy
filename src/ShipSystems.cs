@@ -8,8 +8,8 @@ using UnityEngine;
 namespace HundoBuddy;
 
 /// <summary>
-/// The Cyclops's reactor, sonar and power cells with two players, and one gone player who stops everyone's walking.
-/// Where you are aboard is in ShipPlaces, and creatures that bite the ship are in ShipBites.
+/// The Cyclops's reactor, sonar, silent running and power cells with two players, and one gone player who stops everyone's
+/// walking. Where you are aboard is in ShipPlaces, and creatures that bite the ship are in ShipBites.
 /// </summary>
 internal static class ShipSystems
 {
@@ -51,6 +51,8 @@ internal static class ShipSystems
         "Couldn't tell whose game charges the Cyclops from its thermal reactor, so everyone's does");
     private static readonly Faults Sonar = new("ship-sonar",
         "Couldn't turn the sonar off before Nitrox tells the others, so it may keep pinging for them");
+    private static readonly Faults Quiet = new("ship-silent-running",
+        "Couldn't tell whose game pays for silent running, so everyone's does and it can cost double");
     private static readonly Faults Gone = new("ship-gone-player",
         "Couldn't take a player who is gone off the Cyclops's list of who is aboard");
     private static readonly Faults Cells = new("ship-cells",
@@ -70,6 +72,8 @@ internal static class ShipSystems
         Hooks.Add(Hooks.Game, "SubRoot", "UpdateThermalReactorCharge", typeof(ShipSystems),
             prefix: nameof(Reactor_Prefix));
         Hooks.Add(Hooks.Game, "CyclopsHelmHUDManager", "StopPiloting", typeof(ShipSystems), prefix: nameof(StopPiloting_Prefix));
+        Hooks.Add(Hooks.Game, "CyclopsSilentRunningAbilityButton", "SilentRunningIteration", typeof(ShipSystems),
+            prefix: nameof(SilentRunning_Prefix));
         Hooks.Add(Hooks.Client, "NitroxClient.GameLogic.CyclopsPawn", "MaintainPosition", typeof(ShipSystems),
             prefix: nameof(MaintainPosition_Prefix));
         // First, because Nitrox makes its message in a prefix of its own.
@@ -201,6 +205,32 @@ internal static class ShipSystems
         catch (Exception e)
         {
             Sonar.Note(e);
+        }
+    }
+
+    // ---------- Silent running ----------
+
+    // Prefix on CyclopsSilentRunningAbilityButton.SilentRunningIteration(), every five seconds while silent running is on.
+    // Nitrox runs it in every player's game, and each takes 5 power from the same cells. That used to undo itself, because
+    // each game told the others the charge from before. They now hear the right charge (see SetCharge_Prefix), so everyone's
+    // 5 would count. Only the game that decides about the ship pays now, which is how Nitrox does it for the shield.
+    // When its cells are empty it switches silent running off, and Nitrox tells the others.
+    public static bool SilentRunning_Prefix(CyclopsSilentRunningAbilityButton __instance)
+    {
+        if (Quiet.Off)
+        {
+            return true;
+        }
+        try
+        {
+            // A ship without a number isn't shared, as in single-player. This also counts while you are still loading in.
+            GameObject ship = __instance.subRoot.gameObject;
+            return !NitroxBridge.Systems.TryGetGuid(ship, out _) || NitroxBridge.Systems.IsOurs(ship);
+        }
+        catch (Exception e)
+        {
+            Quiet.Note(e);
+            return true;
         }
     }
 

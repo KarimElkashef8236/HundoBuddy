@@ -12,13 +12,13 @@ namespace HundoBuddy;
 /// engine room while a leviathan chewed on the hull, with the lights calm and white.
 ///
 /// The game that deals the damage now tells the others, and they start the same alarm. The alarm only: health, fires
-/// and leaks stay Nitrox's business. Players in VR also feel the hit, harder on the side it came from. The game shakes
-/// the camera instead, but not in VR, and rightly so.
+/// and leaks stay Nitrox's business. And only for players aboard, as in the game. Players in VR also feel the hit, harder
+/// on the side it came from. The game shakes the camera instead, but not in VR, and rightly so.
 /// </summary>
 internal static class ShipAlarm
 {
     private const float LeastBetween = 0.25f;
-    private const float Reach = 200f;
+    private const float Reach = 45f;
     private const int MaxFailures = 5;
     private const byte CollisionFlag = 0x80;
 
@@ -65,7 +65,7 @@ internal static class ShipAlarm
         {
             return;
         }
-        SubRoot ship = Nearest(position);
+        SubRoot ship = Aboard(position);
         if (!ship)
         {
             return;
@@ -99,27 +99,14 @@ internal static class ShipAlarm
         return point.sqrMagnitude < 40f * 40f ? point : Vector3.zero;
     }
 
-    /// <summary>The Cyclops that was hit. There can be more than one, and the friend's game knows it by another number.</summary>
-    private static SubRoot Nearest(Vector3 position)
+    /// <summary>
+    /// The Cyclops you are in, if that is the one that was hit. There can be more than one. Null when you are outside: the
+    /// game's alarm shakes the view of a player on a monitor, however far away they swim.
+    /// </summary>
+    private static SubRoot Aboard(Vector3 position)
     {
         SubRoot mine = Player.main ? Player.main.currentSub : null;
-        if (mine && mine.isCyclops && (mine.transform.position - position).sqrMagnitude < 45f * 45f)
-        {
-            return mine;
-        }
-        SubRoot best = null;
-        float least = Reach * Reach;
-        foreach (CyclopsMotorMode ship in UnityEngine.Object.FindObjectsOfType<CyclopsMotorMode>())
-        {
-            SubRoot sub = ship.GetComponentInParent<SubRoot>();
-            float distance = sub ? (sub.transform.position - position).sqrMagnitude : float.MaxValue;
-            if (distance < least)
-            {
-                best = sub;
-                least = distance;
-            }
-        }
-        return best;
+        return mine && mine.isCyclops && (mine.transform.position - position).sqrMagnitude < Reach * Reach ? mine : null;
     }
 
     private static void Feel(SubRoot ship, Vector3 point, float damage, bool collision)

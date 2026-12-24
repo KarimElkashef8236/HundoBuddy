@@ -319,6 +319,10 @@ internal static class HandSync
     {
         pose = new HandPose { Lqw = 1f, Rqw = 1f };
         Player player = Player.main;
+        if (player && player.GetMode() == Player.Mode.Piloting)
+        {
+            return HelmWheel.TryCapture(player, ref pose); // Steering a Cyclops. Measured from the seat instead.
+        }
         if (!player || player.cinematicModeActive || player.isPiloting || player.currentMountedVehicle)
         {
             return false; // The avatar's hands follow the game's own handles and animations here.

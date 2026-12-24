@@ -62,7 +62,7 @@ internal static class HookTests
         string[] real = listener.Problems.Except(engineOnly).ToArray();
         Check("hooks: every one installed, or only stopped by Unity not running", installed + engineOnly.Length == expected,
             $"{installed} installed + {engineOnly.Length} need Unity = {expected}");
-        Check("hooks: the number in the README is right", expected == (submersedVr ? 47 : 29), expected.ToString());
+        Check("hooks: the number in the README is right", expected == (submersedVr ? 48 : 29), expected.ToString());
         Check("hooks: no other errors", real.Length == 0, string.Join(" | ", real));
 
         var problems = new List<string>();
@@ -100,6 +100,8 @@ internal static class HookTests
             ChatTests.RunWithSubmersedVr();
             Check("SubmersedVR: vibration, the pointer and its button were found", Haptics.Resolve() & PointerInput.Resolve());
         }
+        bool leaning = Has("NitroxClient.GameLogic.LocalPlayer", "BroadcastLocation");
+        Check("hooks: leaning only with SubmersedVR, and everything for it was found", leaning == submersedVr && (!submersedVr || LeanSync.Resolve()));
     }
 
     private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
@@ -124,7 +126,6 @@ internal static class HookTests
             else if (p.Name == "__result") given = target.ReturnType == typeof(void) ? null : target.ReturnType;
             else if (p.Name.StartsWith("___")) given = target.DeclaringType.GetField(p.Name.Substring(3), Any)?.FieldType;
             else if (p.Name.StartsWith("__") && int.TryParse(p.Name.Substring(2), out int index)) given = index < args.Length ? args[index].ParameterType : null;
-            else if (p.Name.StartsWith("___")) given = target.DeclaringType.GetField(p.Name.Substring(3), Any)?.FieldType;
             else given = args.FirstOrDefault(a => a.Name == p.Name)?.ParameterType;
             if (given == null) return $"the target has no {p.Name}";
             if (given.IsByRef) given = given.GetElementType();

@@ -29,6 +29,7 @@ public sealed class Plugin : BaseUnityPlugin
     internal static ConfigEntry<bool> KeepNitroxHotkeys;
     internal static ConfigEntry<bool> VerboseLogging;
     internal static ConfigEntry<bool> SmoothRemotePlayers;
+    internal static ConfigEntry<bool> ShareLeaning;
     internal static ConfigEntry<bool> ShareMyHands;
     internal static ConfigEntry<bool> ShowOtherHands;
     internal static ConfigEntry<bool> ShowOtherFingers;
@@ -54,10 +55,12 @@ public sealed class Plugin : BaseUnityPlugin
             "Log extra detail. Useful when reporting a problem, otherwise leave off.");
         SmoothRemotePlayers = Config.Bind("Movement", "SmoothRemotePlayers", true,
             "Fix other players darting back and forth in VR. Turn off to compare with Nitrox's own movement.");
+        ShareLeaning = Config.Bind("Movement", "ShareLeaning", true,
+            "In VR, let other players see you lean and step around your room, up to 40 cm. Turn off to send only where the stick takes you.");
         ShareMyHands = Config.Bind("Hands", "ShareMyHands", true,
-            "Send your VR hand and finger movements to other players who also have HundoBuddy.");
+            "Send your VR hand and finger movements to other players who also have HundoBuddy, and let them see you use your PDA and tools.");
         ShowOtherHands = Config.Bind("Hands", "ShowOtherHands", true,
-            "Show other players' VR hand movements on their avatars.");
+            "Show other players' VR hand movements on their avatars, with the PDA and the sparks of the tool in their hands.");
         ShowOtherFingers = Config.Bind("Hands", "ShowOtherFingers", true,
             "Also curl their fingers the way they do. Turn off if fingers look wrong on their avatars. Needs ShowOtherHands.");
         ShowMessages = Config.Bind("Messages", "ShowInGame", true,

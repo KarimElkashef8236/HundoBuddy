@@ -112,6 +112,8 @@ internal static class Hooks
         Add(Client, "NitroxClient.GameLogic.RemotePlayer", "UpdatePosition", typeof(RemoteMotion),
             prefix: nameof(RemoteMotion.UpdatePosition_Prefix), postfix: nameof(RemoteMotion.UpdatePosition_Postfix));
 
+        SmallFixes.Register();
+
         // Hand sharing: take HundoBuddy's tagged packets out before Nitrox's own processors (see HandSync).
         Add(Client, "NitroxClient.Communication.Packets.Processors.VehicleMovementsProcessor", "Process", typeof(HandSync),
             prefix: nameof(HandSync.VehicleMovementsProcess_Prefix), priority: Priority.First);

@@ -62,7 +62,7 @@ internal static class HookTests
         string[] real = listener.Problems.Except(engineOnly).ToArray();
         Check("hooks: every one installed, or only stopped by Unity not running", installed + engineOnly.Length == expected,
             $"{installed} installed + {engineOnly.Length} need Unity = {expected}");
-        Check("hooks: the number in the README is right", expected == (submersedVr ? 28 : 18), expected.ToString());
+        Check("hooks: the number in the README is right", expected == (submersedVr ? 37 : 25), expected.ToString());
         Check("hooks: no other errors", real.Length == 0, string.Join(" | ", real));
 
         var problems = new List<string>();
@@ -91,6 +91,8 @@ internal static class HookTests
 
         bool labels = Has("BeaconLabel", "SetLabel") && Has("SubmersedVR.VirtualKeyboard", "OnKeyboardClosed");
         Check("hooks: typed names only with SubmersedVR", labels == submersedVr);
+        bool shots = Has("StasisSphere", "Shoot") && Has("NitroxClient.GameLogic.BulletManager", "ShootStasisSphere");
+        Check("hooks: friends' shots only with SubmersedVR", shots == submersedVr);
     }
 
     private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
@@ -113,6 +115,7 @@ internal static class HookTests
             if (p.Name == "__state" || p.Name == "__originalMethod" || p.Name == "__exception" || p.Name == "__runOriginal") continue;
             if (p.Name == "__instance") given = target.IsStatic ? null : target.DeclaringType;
             else if (p.Name == "__result") given = target.ReturnType == typeof(void) ? null : target.ReturnType;
+            else if (p.Name.StartsWith("___")) given = target.DeclaringType.GetField(p.Name.Substring(3), Any)?.FieldType;
             else if (p.Name.StartsWith("__") && int.TryParse(p.Name.Substring(2), out int index)) given = index < args.Length ? args[index].ParameterType : null;
             else given = args.FirstOrDefault(a => a.Name == p.Name)?.ParameterType;
             if (given == null) return $"the target has no {p.Name}";

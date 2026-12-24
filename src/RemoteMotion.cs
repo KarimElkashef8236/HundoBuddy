@@ -16,6 +16,12 @@ namespace HundoBuddy;
 /// This replaces that with a steady controller that runs every physics step: move at the other player's
 /// real velocity, plus a correction that removes the remaining error over a fixed 0.15 s. Because the
 /// correction time doesn't depend on the physics step, it is stable at any refresh rate.
+///
+/// Inside a Cyclops Nitrox moves an avatar differently: every frame it puts the avatar exactly where the last packet
+/// said, in the Cyclops's own axes. That has no overshoot, but shows every uneven packet as a small jolt. It also
+/// works out the walking speed by dividing one packet's step by one physics step, which is more than twice too fast
+/// in VR, and forgets which way the Cyclops points, so a friend walking forward can appear to walk sideways or
+/// backwards. There, the avatar glides toward the received place instead, and its legs get the real speed and direction.
 /// </summary>
 internal static class RemoteMotion
 {
@@ -27,21 +33,35 @@ internal static class RemoteMotion
         public Quaternion Rotation;
     }
 
+    private const int MaxFailures = 5;
     private static bool _reportedPhysics;
-    private static int _failures;
+    private static int _failures, _cyclopsFailures, _followFailures;
 
     // Prefix on NitroxClient.GameLogic.RemotePlayer.UpdatePosition(position, velocity, bodyRotation, aimingRotation).
     // Inside a base Nitrox overwrites its own position and bodyRotation parameters before returning, so the
     // values have to be captured here, before the original body runs.
-    public static void UpdatePosition_Prefix(Vector3 __0, Vector3 __1, Quaternion __2, out Args __state)
+    // Skips a packet from before the player got into a vehicle, even with smoothing off (see VehicleSeats).
+    public static bool UpdatePosition_Prefix(object __instance, Vector3 __0, Vector3 __1, Quaternion __2, out Args __state)
     {
-        __state = new Args { Valid = true, Position = __0, Velocity = __1, Rotation = __2 };
+        bool late = IsLate(__instance);
+        __state = late ? default : new Args { Valid = true, Position = __0, Velocity = __1, Rotation = __2 };
+        return !late;
+    }
+
+    private static bool IsLate(object remote)
+    {
+        if (!VehicleSeats.JustSeated(remote, Time.unscaledTime))
+        {
+            return false;
+        }
+        Plugin.Verbose("Ignored a movement packet from just before a player got into a vehicle.");
+        return true;
     }
 
     // Postfix on the same method: after Nitrox has done its own work (SetVehicle, animation flags, SubRoot).
     public static void UpdatePosition_Postfix(object __instance, Args __state)
     {
-        if (!__state.Valid || _failures > 5 || !Plugin.SmoothRemotePlayers.Value)
+        if (!__state.Valid || _failures > MaxFailures || !Plugin.SmoothRemotePlayers.Value)
         {
             return;
         }
@@ -67,12 +87,7 @@ internal static class RemoteMotion
                 rotation = sub.transform.rotation * rotation;
             }
 
-            RemoteMotionSmoother smoother = body.GetComponent<RemoteMotionSmoother>();
-            if (!smoother)
-            {
-                smoother = body.AddComponent<RemoteMotionSmoother>();
-                smoother.Remote = __instance;
-            }
+            RemoteMotionSmoother smoother = SmootherOn(body, __instance);
             if (smoother.Push(__state.Position, __state.Velocity, rotation))
             {
                 // Drive the swim and walk animations from the real speed, not Nitrox's catch-up velocity.
@@ -92,9 +107,76 @@ internal static class RemoteMotion
             Plugin.LogOnce("motion", $"Remote player smoothing failed; Nitrox's own movement is used instead after repeated failures. {e}");
         }
     }
+
+    private static RemoteMotionSmoother SmootherOn(GameObject body, object remote)
+    {
+        RemoteMotionSmoother smoother = body.GetComponent<RemoteMotionSmoother>();
+        if (!smoother)
+        {
+            smoother = body.AddComponent<RemoteMotionSmoother>();
+            smoother.Remote = remote;
+        }
+        return smoother;
+    }
+
+    // Prefix on RemotePlayer.UpdatePositionInCyclops(localPosition, localRotation). Skips late packets, as above.
+    public static bool InCyclops_Prefix(object __instance, out bool __state)
+    {
+        __state = !IsLate(__instance);
+        return __state;
+    }
+
+    // Postfix on the same method: replaces the animation speed Nitrox just set with the real one.
+    public static void InCyclops_Postfix(object __instance, Vector3 __0, bool __state)
+    {
+        if (!__state || _cyclopsFailures > MaxFailures || !Plugin.SmoothRemotePlayers.Value)
+        {
+            return;
+        }
+        try
+        {
+            GameObject body = NitroxBridge.BodyOf(__instance);
+            SubRoot sub = NitroxBridge.SubRootOf(__instance);
+            if (body && sub && !NitroxBridge.InVehicleOrChair(__instance))
+            {
+                SmootherOn(body, __instance).PushInCyclops(__0, sub.transform.rotation);
+            }
+        }
+        catch (Exception e)
+        {
+            _cyclopsFailures++;
+            Plugin.LogOnce("motion-cyclops", $"Couldn't correct the walk animation of a player in a Cyclops: {e}");
+        }
+    }
+
+    // Postfix on NitroxClient.GameLogic.CyclopsPawn.MaintainPosition(), which has just put a body at the place from the
+    // last packet. Runs every frame for everyone in a Cyclops, so smoothing here keeps the order of everything
+    // after it. Nitrox's own record of where the player is stays exact.
+    public static void MaintainPosition_Postfix(GameObject ___RealObject, bool ___isLocalPlayer)
+    {
+        if (___isLocalPlayer || _followFailures > MaxFailures || !Plugin.SmoothRemotePlayers.Value)
+        {
+            return;
+        }
+        try
+        {
+            if (___RealObject && ___RealObject.TryGetComponent(out RemoteMotionSmoother smoother))
+            {
+                smoother.FollowInCyclops();
+            }
+        }
+        catch (Exception e)
+        {
+            _followFailures++;
+            Plugin.LogOnce("motion-follow", $"Couldn't smooth a player's movement in a Cyclops: {e}");
+        }
+    }
 }
 
-/// <summary>Per remote player. Owns the rigidbody's velocity every physics step while packets are arriving.</summary>
+/// <summary>
+/// Per remote player. Owns the rigidbody's velocity every physics step while packets are arriving, and smooths
+/// the place Nitrox gives the body while the player walks inside a Cyclops.
+/// </summary>
 internal sealed class RemoteMotionSmoother : MonoBehaviour
 {
     private const float PositionCorrectionTime = 0.15f;
@@ -114,13 +196,23 @@ internal sealed class RemoteMotionSmoother : MonoBehaviour
     private float _receivedAt = -100f;
     private bool _stopped = true;
 
+    // Walking inside a Cyclops, in its own axes.
+    private readonly CyclopsWalk _walk = new();
+    private Transform _cyclops;
+    private Vector3 _shownPosition;
+    private Quaternion _shownRotation = Quaternion.identity;
+    private float _shownAt = -100f;
+    private float _walkReceivedAt = -100f;
+    private bool _walking;
+
     public Vector3 Velocity => _velocity;
 
     /// <summary>
-    /// True while this smoother, not Nitrox, is turning the avatar: smoothing on, packets fresh, body not
-    /// kinematic. Walking inside a Cyclops, for example, Nitrox sets the body's rotation directly instead.
+    /// True while this smoother, not Nitrox, is turning the avatar: smoothing on, body not kinematic, and either
+    /// packets are fresh or the player is walking inside a Cyclops.
     /// </summary>
-    public bool DrivesRotation => _rb && !_rb.isKinematic && Plugin.SmoothRemotePlayers.Value && Time.time - _receivedAt <= StaleAfter;
+    public bool DrivesRotation => _rb && !_rb.isKinematic && Plugin.SmoothRemotePlayers.Value
+                                  && (Time.time - _receivedAt <= StaleAfter || Time.time - _shownAt <= StaleAfter);
 
     private void Awake()
     {
@@ -143,6 +235,57 @@ internal sealed class RemoteMotionSmoother : MonoBehaviour
         _receivedAt = Time.time;
         _stopped = false;
         return true;
+    }
+
+    /// <summary>
+    /// Takes the position from a packet sent inside a Cyclops, and gives the walk animation the real speed. The
+    /// position is in the Cyclops's axes and the animation wants the world's, so turn it by the Cyclops's rotation.
+    /// </summary>
+    public void PushInCyclops(Vector3 position, Quaternion cyclopsRotation)
+    {
+        if (!Finite(position))
+        {
+            return;
+        }
+        _walkReceivedAt = Time.time;
+        _walking = true;
+        NitroxBridge.SetAnimationVelocity(Remote, cyclopsRotation * _walk.Measure(position, Time.time));
+    }
+
+    /// <summary>
+    /// Called every frame inside a Cyclops, right after Nitrox put the body where the last packet said. Shows it on
+    /// the way there instead. It never runs ahead, so it can't put the player through a wall.
+    /// </summary>
+    public void FollowInCyclops()
+    {
+        if (!_rb || _rb.isKinematic)
+        {
+            return; // In a vehicle or chair.
+        }
+        // The last packet from outside no longer counts. FixedUpdate stops the body once it sees this.
+        _receivedAt = -100f;
+
+        float now = Time.time;
+        Vector3 position = transform.localPosition;
+        Quaternion rotation = transform.localRotation;
+        if (_cyclops == transform.parent && CyclopsWalk.Continues(_shownPosition, _shownAt, position, now))
+        {
+            position = Vector3.Lerp(_shownPosition, position, CyclopsWalk.Share(Time.deltaTime, CyclopsWalk.FollowTime));
+            rotation = Quaternion.Slerp(_shownRotation, rotation, CyclopsWalk.Share(Time.deltaTime, RotationCorrectionTime));
+            transform.localPosition = position;
+            transform.localRotation = rotation;
+        }
+        _cyclops = transform.parent;
+        _shownPosition = position;
+        _shownRotation = rotation;
+        _shownAt = now;
+
+        if (_walking && now - _walkReceivedAt > StaleAfter)
+        {
+            // Packets stopped (menu, lag). Don't leave the legs walking on the spot.
+            _walking = false;
+            NitroxBridge.SetAnimationVelocity(Remote, Vector3.zero);
+        }
     }
 
     private void FixedUpdate()

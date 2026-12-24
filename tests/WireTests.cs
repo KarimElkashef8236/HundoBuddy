@@ -55,6 +55,9 @@ internal static class WireTests
         string missing = "";
         try { if (!NitroxBridge.ResolveEntityFeatures()) missing = "not resolved"; } catch (Exception e) { missing = e.Message; }
         Check("Nitrox: everything for held tools and typed names was found", missing == "", missing);
+        missing = "";
+        try { if (!NitroxBridge.ResolveCreatures()) missing = "not resolved"; } catch (Exception e) { missing = e.Message; }
+        Check("Nitrox: everything for creatures you kill was found", missing == "", missing);
         CheckSpawnQueue();
         Check("SteamVR: finger values were found", FingerCapture.Resolve());
         Check("SteamVR: whether a controller is tracked was found", ControllerTracking.Resolve());

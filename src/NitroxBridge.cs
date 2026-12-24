@@ -18,7 +18,7 @@ namespace HundoBuddy;
 ///   - Session, service and packet members, used by hand sharing.
 ///   - Entity members, used to show held tools and send typed names. These need the session part.
 /// </summary>
-internal static class NitroxBridge
+internal static partial class NitroxBridge
 {
     private const string Model = "Nitrox.Model";
     private const string ModelSn = "Nitrox.Model.Subnautica";

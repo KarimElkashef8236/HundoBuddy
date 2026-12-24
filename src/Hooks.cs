@@ -54,9 +54,10 @@ internal static class Hooks
     private static bool _finished;
     private static Stopwatch _sinceNitrox;
 
-    private const string Patcher = "NitroxPatcher";
-    private const string Client = "NitroxClient";
-    private const string Game = "Assembly-CSharp";
+    internal const string Patcher = "NitroxPatcher";
+    internal const string Client = "NitroxClient";
+    internal const string Game = "Assembly-CSharp";
+    internal const string Submersed = "SubmersedVR";
 
     public static int Total => Pending.Count;
 
@@ -120,6 +121,11 @@ internal static class Hooks
         // Show tools other players draw right after picking them up. See HeldItemFix.
         Add(Client, "NitroxClient.Communication.Packets.Processors.PlayerHeldItemChangedProcessor", "Process", typeof(HeldItemFix),
             prefix: nameof(HeldItemFix.Process_Prefix));
+
+        // Don't crash after Discord closes or restarts. See DiscordFix.
+        const string Discord = "NitroxClient.MonoBehaviours.Discord.DiscordClient";
+        Add(Client, Discord, "UpdateActivity", typeof(DiscordFix), prefix: nameof(DiscordFix.Connected_Prefix));
+        Add(Client, Discord, "RespondJoinRequest", typeof(DiscordFix), prefix: nameof(DiscordFix.Connected_Prefix));
 
         if (submersed)
         {
@@ -228,7 +234,8 @@ internal static class Hooks
         }
     }
 
-    private static void Add(string assembly, string type, string method, Type owner, string prefix = null, string postfix = null, string finalizer = null, int priority = -1)
+    /// <summary>Queues a hook. Only call this while Initialize runs.</summary>
+    internal static void Add(string assembly, string type, string method, Type owner, string prefix = null, string postfix = null, string finalizer = null, int priority = -1)
     {
         Pending.Add(new Hook { Assembly = assembly, Type = type, Method = method, Owner = owner, Prefix = prefix, Postfix = postfix, Finalizer = finalizer, Priority = priority });
     }

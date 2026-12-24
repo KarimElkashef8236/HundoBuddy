@@ -12,9 +12,8 @@ namespace HundoBuddy;
 /// the solver's OnPreUpdate callback instead, which runs inside the IK update after all of that. Targets the
 /// game sets itself (vehicle and chair handles) always win.
 ///
-/// The sender measures each hand from the origin of their own body model, in the yaw Nitrox sends as their
-/// body rotation. The avatar is a copy of that same model, so applying the offset at the avatar's origin, in
-/// the avatar's own yaw, puts the hands in the same place relative to the body as the sender sees them. While
+/// The sender measures each hand from their eyes, in the yaw Nitrox sends as their body rotation, and sends it as
+/// an offset from the avatar's origin that puts it in the same place seen from the avatar's eyes. While
 /// RemoteMotionSmoother turns the avatar, the hand offsets are smoothed with the same delay as that turning,
 /// so the hands stay with the torso instead of running ahead of it or trailing behind.
 /// </summary>

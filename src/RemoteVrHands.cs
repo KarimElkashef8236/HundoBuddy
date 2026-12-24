@@ -41,6 +41,7 @@ internal sealed class RemoteVrHands : MonoBehaviour
         public Vector3 Position;
         public Quaternion Rotation = Quaternion.identity;
         public RemoteFingers Fingers;   // null when this hand's fingers can't be posed
+        public Vector3 Palm;            // from the wrist to the middle of the palm, in the hand bone's own directions
     }
 
     private object _remote;
@@ -98,6 +99,8 @@ internal sealed class RemoteVrHands : MonoBehaviour
         _ik.enabled = true;
         _left.Fingers = RemoteFingers.Create(_left.Chain.nodes[2].transform, left: true);
         _right.Fingers = RemoteFingers.Create(_right.Chain.nodes[2].transform, left: false);
+        _left.Palm = MiddleOfPalm(_left.Chain.nodes[2].transform, "hand_L_midl_base");
+        _right.Palm = MiddleOfPalm(_right.Chain.nodes[2].transform, "hand_R_midl_base");
         _active = true;
     }
 
@@ -127,6 +130,39 @@ internal sealed class RemoteVrHands : MonoBehaviour
         arm.BendGoal.SetParent(_body, false);
         return arm;
     }
+
+    private static Vector3 MiddleOfPalm(Transform hand, string middleFinger)
+    {
+        Transform finger = hand.Find(middleFinger);
+        return finger ? Quaternion.Inverse(hand.rotation) * (finger.position - hand.position) * 0.5f : Vector3.zero;
+    }
+
+    /// <summary>From the wrist to the middle of the palm, in the hand bone's own directions. Your own hands are the same model.</summary>
+    public Vector3 PalmOffset(bool left) => _active ? (left ? _left : _right).Palm : Vector3.zero;
+
+    /// <summary>Where the middle of this avatar's palm is drawn. False while that hand isn't following a controller.</summary>
+    public bool TryPalm(bool left, out Vector3 palm)
+    {
+        palm = default;
+        Arm arm = left ? _left : _right;
+        if (!_active || !arm.Driving || arm.Weight < 0.9f)
+        {
+            return false;
+        }
+        Transform hand = arm.Chain.nodes[2].transform;
+        if (!hand)
+        {
+            return false;
+        }
+        palm = hand.position + hand.rotation * arm.Palm;
+        return true;
+    }
+
+    /// <summary>Whether that hand is closed. False when the player doesn't send fingers.</summary>
+    public bool IsFist(bool left) =>
+        Time.time - _receivedAt < FreshFor
+        && (_latestFingers.Flags & (left ? HandCodec.FlagLeft : HandCodec.FlagRight)) != 0
+        && HighFives.IsFist(left ? _latestFingers.Left : _latestFingers.Right);
 
     /// <summary>Takes the newest sample. fingers is null when it came without any.</summary>
     public void Push(HandPose pose, FingerCurls fingers)

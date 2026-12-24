@@ -20,6 +20,49 @@ internal static class RideTests
         Turning();
         Clock();
         Delay();
+        Gliding();
+        Walking();
+    }
+
+    private static void Gliding()
+    {
+        float last = 1, worst = 0;
+        for (int i = 0; i <= 100; i++)
+        {
+            float left = RideTrack.GlideLeft(i / 100f);
+            worst = Math.Max(worst, last - left);
+            last = left;
+        }
+        Check("ride: a new pilot's ship is glided to, not jumped to", RideTrack.GlideLeft(0) == 1 && Math.Abs(last) < 1e-5 && worst < 0.02f
+            && RideTrack.GlideLeft(-1) == 1 && Math.Abs(RideTrack.GlideLeft(9)) < 1e-5);
+    }
+
+    /// <summary>Walking in physics steps, shown in frames that don't quite keep the same time.</summary>
+    private static void Walking()
+    {
+        foreach (double hz in new[] { 90.0, 60.0, 45.0 })
+        {
+            const double step = 1 / 90.0, speed = 2.1;
+            var random = new System.Random(4);
+            var smooth = new List<double>();
+            var plain = new List<double>();
+            double time = 0, last = 0, lastPlain = 0;
+            for (int i = 0; i < 900; i++)
+            {
+                double frame = 1 / hz + (random.NextDouble() - 0.5) * 0.002;
+                time += frame;
+                int steps = (int)(time / step);
+                var after = new Vector3((float)(steps * step * speed), 0, 0);
+                var before = new Vector3((float)((steps - 1) * step * speed), 0, 0);
+                double x = SmoothStride.Between(before, after, (float)(time - steps * step), (float)step).x;
+                if (i > 2) { smooth.Add((x - last) / frame); plain.Add((after.x - lastPlain) / frame); }
+                last = x;
+                lastPlain = after.x;
+            }
+            double Spread(List<double> v) => Math.Sqrt(v.Average(a => (a - speed) * (a - speed))) / speed;
+            Check($"stride: walking aboard is even at {hz:F0} frames a second", Spread(smooth) < 0.01, $"uneven by {Spread(plain):P0} before, {Spread(smooth):P1} now");
+        }
+        Check("stride: a ladder is not walked", SmoothStride.Between(Vector3.zero, new Vector3(0, 5, 0), 0.001f, 0.011f).y == 5f);
     }
 
     private static void Corners()

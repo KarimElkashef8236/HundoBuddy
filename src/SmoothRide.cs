@@ -17,19 +17,29 @@ namespace HundoBuddy;
 ///
 /// So positions are sent with an evenly running, unrounded time, and shown by the same kind of clock on a line with its
 /// corners rounded off (see RideTrack). It helps already when only the rider has it. Nitrox still decides how late to show
-/// things, who moves what, and everything else about the vehicle.
+/// things, who moves what, and everything else about the vehicle. The moment another player takes the helm is smooth too.
 /// </summary>
 internal static class SmoothRide
 {
     private const string Replicator = "NitroxClient.MonoBehaviours.MovementReplicator";
     private const string Broadcaster = "NitroxClient.MonoBehaviours.MovementBroadcaster";
     private const double Interpolation = 4.0 / 30.0; // MovementReplicator.INTERPOLATION_TIME
+    private const float GlideTime = 1.5f;
+    private const float FurthestGlide = 25f;
+    private const float FastestHandOver = 30f;
     private const int MaxFailures = 5;
 
     private sealed class Ride
     {
         public readonly RideTrack Track = new();
         public readonly RideDelay Delay = new();
+        public bool Moving;             // Shown on its line in the last frame.
+        public Vector3 Position;        // As last shown.
+        public Quaternion Rotation;
+        public Vector3 Speed, Spin;     // As last shown; Spin in radians a second.
+        public Vector3 FromPosition;    // How far off the line it was when it got onto it.
+        public Quaternion FromRotation;
+        public float StartedAt, ShownAt = -100f;
     }
 
     private static readonly ConditionalWeakTable<object, Ride> Rides = new();
@@ -50,7 +60,8 @@ internal static class SmoothRide
             prefix: nameof(Process_Prefix), finalizer: nameof(Process_Finalizer));
         Hooks.Add(Hooks.Client, Replicator, "AddSnapshot", typeof(SmoothRide), postfix: nameof(AddSnapshot_Postfix));
         Hooks.Add(Hooks.Client, Replicator, "ClearBuffer", typeof(SmoothRide), postfix: nameof(ClearBuffer_Postfix));
-        Hooks.Add(Hooks.Client, Replicator, "Update", typeof(SmoothRide), postfix: nameof(Update_Postfix));
+        Hooks.Add(Hooks.Client, Replicator, "Update", typeof(SmoothRide), prefix: nameof(Update_Prefix), postfix: nameof(Update_Postfix));
+        Hooks.Add(Hooks.Client, Replicator, "OnDestroy", typeof(SmoothRide), postfix: nameof(OnDestroy_Postfix));
     }
 
     /// <summary>The time all players share, for this frame. False while there is none.</summary>
@@ -146,8 +157,12 @@ internal static class SmoothRide
         }
     }
 
-    // Postfix on MovementReplicator.Update(), which has just put the vehicle where it belongs by its own reckoning.
-    public static void Update_Postfix(MonoBehaviour __instance, float ___maxAllowedLatency)
+    // Prefix on MovementReplicator.Update(): notes where the vehicle is before Nitrox puts it anywhere.
+    public static void Update_Prefix(MonoBehaviour __instance, out Pose __state) =>
+        __state = new Pose(__instance.transform.position, __instance.transform.rotation);
+
+    // Postfix on the same method, which has just put the vehicle where it belongs by its own reckoning.
+    public static void Update_Postfix(MonoBehaviour __instance, float ___maxAllowedLatency, Rigidbody ___rigidbody, Pose __state)
     {
         if (!On || !Rides.TryGetValue(__instance, out Ride ride))
         {
@@ -155,15 +170,105 @@ internal static class SmoothRide
         }
         try
         {
-            if (Now(out double now) && ride.Track.At(now - ride.Delay.Tick(Interpolation + ___maxAllowedLatency, Time.unscaledDeltaTime), out Vector3 position, out Quaternion rotation))
+            if (!Now(out double now))
             {
-                __instance.transform.SetPositionAndRotation(position, rotation);
+                return;
+            }
+            double shown = now - ride.Delay.Tick(Interpolation + ___maxAllowedLatency, Time.unscaledDeltaTime);
+            if (ride.Track.At(shown, out Vector3 position, out Quaternion rotation))
+            {
+                Move(__instance.transform, ride, __state, position, rotation);
+            }
+            else
+            {
+                Rest(__instance, ride, ___rigidbody);
             }
         }
         catch (Exception e)
         {
             Failed(e);
         }
+    }
+
+    private static void Move(Transform vehicle, Ride ride, Pose was, Vector3 position, Quaternion rotation)
+    {
+        float now = Time.unscaledTime;
+        if (!ride.Moving)
+        {
+            ride.Moving = true;
+            ride.StartedAt = now;
+            // You have just handed over the helm. Your ship has coasted on, and the line starts further back, where it
+            // was when the other player's game took over. Glide onto the line instead of being thrown there.
+            ride.FromPosition = was.position - position;
+            ride.FromRotation = Quaternion.Inverse(rotation) * was.rotation;
+            if (ride.FromPosition.sqrMagnitude > FurthestGlide * FurthestGlide)
+            {
+                ride.StartedAt = now - GlideTime;
+            }
+        }
+        float left = RideTrack.GlideLeft((now - ride.StartedAt) / GlideTime);
+        if (left > 0f)
+        {
+            position += ride.FromPosition * left;
+            rotation *= Quaternion.Slerp(Quaternion.identity, ride.FromRotation, left);
+        }
+        float frame = now - ride.ShownAt;
+        if (frame > 0.001f && frame < 0.2f)
+        {
+            float share = 1f - Mathf.Exp(-frame / 0.1f);
+            ride.Speed = Vector3.Lerp(ride.Speed, (position - ride.Position) / frame, share);
+            ride.Spin = Vector3.Lerp(ride.Spin, Turn(ride.Rotation, rotation) / frame, share);
+        }
+        else
+        {
+            ride.Speed = ride.Spin = Vector3.zero;
+        }
+        ride.Position = position;
+        ride.Rotation = rotation;
+        ride.ShownAt = now;
+        vehicle.SetPositionAndRotation(position, rotation);
+    }
+
+    // Nothing new has come: it stands still, or the connection hangs. Nitrox leaves it to the physics of this game, so a
+    // fish, a rock or a docking Seamoth pushes the ship away on this screen only, until the next word from its owner
+    // pulls it back. A Cyclops stays where its owner last said. Smaller vehicles are also moved by docking.
+    private static void Rest(MonoBehaviour vehicle, Ride ride, Rigidbody body)
+    {
+        ride.Moving = false;
+        if (ride.ShownAt < 0f || ride.Track.Count == 0 || !vehicle.TryGetComponent(out SubRoot sub) || !sub.isCyclops)
+        {
+            return;
+        }
+        ride.Speed = ride.Spin = Vector3.zero;
+        vehicle.transform.SetPositionAndRotation(ride.Position, ride.Rotation);
+        if (body && !body.isKinematic)
+        {
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
+    }
+
+    // Postfix on MovementReplicator.OnDestroy(): this game takes over the vehicle. Nitrox forgets how fast it was going,
+    // so a ship at full speed stopped dead when another player sat down at the helm. Keep it going.
+    public static void OnDestroy_Postfix(MonoBehaviour __instance, Rigidbody ___rigidbody)
+    {
+        if (!On || !Rides.TryGetValue(__instance, out Ride ride))
+        {
+            return;
+        }
+        Rides.Remove(__instance);
+        if (___rigidbody && !___rigidbody.isKinematic && Time.unscaledTime - ride.ShownAt < 0.2f && ride.Speed.sqrMagnitude < FastestHandOver * FastestHandOver)
+        {
+            ___rigidbody.velocity = ride.Speed;
+            ___rigidbody.angularVelocity = ride.Spin;
+        }
+    }
+
+    /// <summary>The turn from one rotation to the other, as an axis times an angle in radians.</summary>
+    private static Vector3 Turn(Quaternion from, Quaternion to)
+    {
+        (to * Quaternion.Inverse(from)).ToAngleAxis(out float angle, out Vector3 axis);
+        return axis * (Mathf.DeltaAngle(0f, angle) * Mathf.Deg2Rad);
     }
 
     private static void Failed(Exception e)

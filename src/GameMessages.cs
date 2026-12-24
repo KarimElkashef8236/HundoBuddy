@@ -5,11 +5,13 @@ namespace HundoBuddy;
 
 /// <summary>
 /// Short notes in the game's own message corner, where Nitrox also shows who joined. They wait until the
-/// loading screen is gone, so they aren't missed, and are always written to the log as well.
+/// loading screen is gone, so they aren't missed, and are always written to the log as well. Chat lines use the
+/// same corner (see VrChat), but are never logged.
 /// </summary>
 internal static class GameMessages
 {
     private const float Spacing = 1.5f;
+    private const int MaxWaiting = 20;
 
     private static readonly Queue<string> Waiting = new();
     private static float _nextAt;
@@ -20,6 +22,15 @@ internal static class GameMessages
         if (Plugin.ShowMessages.Value)
         {
             Waiting.Enqueue(message);
+        }
+    }
+
+    /// <summary>A chat line. Never written to the log. When too many are waiting, new ones are dropped.</summary>
+    public static void ShowChat(string line)
+    {
+        if (Waiting.Count < MaxWaiting)
+        {
+            Waiting.Enqueue(line);
         }
     }
 

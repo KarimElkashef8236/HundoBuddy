@@ -147,6 +147,8 @@ internal static class Hooks
                 Add("SubmersedVR", patch, "Postfix", typeof(RemoteArmsGuard), prefix: nameof(RemoteArmsGuard.SkipForRemote_Prefix));
             }
             Add("SubmersedVR", "SubmersedVR.DontInspectObjectAnimation", "Prefix", typeof(RemoteArmsGuard), prefix: nameof(RemoteArmsGuard.SkipBoolForRemote_Prefix));
+
+            VrMenuFixes.Register();
         }
 
         if (FindAssembly(Client) != null)

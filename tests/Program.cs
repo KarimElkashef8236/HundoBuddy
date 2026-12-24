@@ -60,6 +60,7 @@ internal static class Program
                     CompatTests.Run();
                     QueueTests.Run();
                     NoticeTests.Run();
+                    ChatTests.Run();
                     WireTests.Run();
                     break;
                 // Hooks can only be installed once per process, so each setup is its own run.

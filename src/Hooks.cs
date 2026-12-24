@@ -35,6 +35,7 @@ internal static class Hooks
         public string Prefix;
         public string Postfix;
         public string Finalizer;
+        public string Transpiler;
         public int Priority = -1;
         public bool Done;
         public bool ReportedWaiting;
@@ -247,9 +248,9 @@ internal static class Hooks
     }
 
     /// <summary>Queues a hook. Only call this while Initialize runs.</summary>
-    internal static void Add(string assembly, string type, string method, Type owner, string prefix = null, string postfix = null, string finalizer = null, int priority = -1)
+    internal static void Add(string assembly, string type, string method, Type owner, string prefix = null, string postfix = null, string finalizer = null, int priority = -1, string transpiler = null)
     {
-        Pending.Add(new Hook { Assembly = assembly, Type = type, Method = method, Owner = owner, Prefix = prefix, Postfix = postfix, Finalizer = finalizer, Priority = priority });
+        Pending.Add(new Hook { Assembly = assembly, Type = type, Method = method, Owner = owner, Prefix = prefix, Postfix = postfix, Finalizer = finalizer, Priority = priority, Transpiler = transpiler });
     }
 
     /// <summary>Exact name match over loaded assemblies. Never forces anything to load.</summary>
@@ -351,7 +352,8 @@ internal static class Hooks
 
         try
         {
-            _harmony.Patch(target, prefix: Wrap(hook, hook.Prefix), postfix: Wrap(hook, hook.Postfix), finalizer: Wrap(hook, hook.Finalizer), ilmanipulator: null);
+            _harmony.Patch(target, prefix: Wrap(hook, hook.Prefix), postfix: Wrap(hook, hook.Postfix), finalizer: Wrap(hook, hook.Finalizer),
+                transpiler: Wrap(hook, hook.Transpiler), ilmanipulator: null);
             _installed++;
             Installed.Add(hook.Label);
             Plugin.Log.LogInfo($"Hooked {hook.Label} ({_installed}/{Pending.Count}).");
@@ -362,9 +364,14 @@ internal static class Hooks
         }
     }
 
-    /// <summary>A method by name, or the type's only constructor for ".ctor".</summary>
+    /// <summary>A method by name, the type's only constructor for ".ctor", or the working part of an iterator for "Name.MoveNext".</summary>
     internal static MethodBase FindMember(Type type, string name)
     {
+        if (name.EndsWith(".MoveNext", StringComparison.Ordinal))
+        {
+            MethodInfo iterator = type.GetMethod(name.Substring(0, name.Length - ".MoveNext".Length), AnyMember);
+            return iterator == null ? null : AccessTools.EnumeratorMoveNext(iterator);
+        }
         if (name != ".ctor")
         {
             return type.GetMethod(name, AnyMember);

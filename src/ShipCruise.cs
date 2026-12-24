@@ -54,7 +54,7 @@ internal static class ShipCruise
     public static void Bind(ConfigFile config)
     {
         _enabled = config.Bind("Cyclops", "CruiseControl", true,
-            "At the helm, push the stick forward and click it (keyboard: hold W and press X, gamepad: stick and jump) to keep the Cyclops sailing while you walk around. It stops before it hits something.");
+            "At the helm, push the stick forward and click it (keyboard: hold W and press X, gamepad: stick and jump) to keep the Cyclops sailing while you walk around. It stops before it hits something. Not at flank speed, which would overheat the engine.");
     }
 
     public static void Register()
@@ -169,6 +169,11 @@ internal static class ShipCruise
             GameMessages.Show("Cruise control needs the engine and power.");
             return;
         }
+        if (AtFlank(helm))
+        {
+            GameMessages.Show("No cruise control at flank speed: the engine would overheat.");
+            return;
+        }
         object id = NitroxBridge.SharedId(ship);
         if (!NitroxBridge.Moves(id))
         {
@@ -209,6 +214,12 @@ internal static class ShipCruise
         TellOthers(CruiseRules.PackOn(false), now);
     }
 
+    /// <summary>
+    /// At flank speed the engine heats up for as long as it pushes. After a quarter of a minute it starts to set the
+    /// engine room on fire, again and again, and with nobody at the helm nobody would slow down.
+    /// </summary>
+    private static bool AtFlank(SubControl helm) => helm.cyclopsMotorMode.cyclopsMotorMode == CyclopsMotorMode.CyclopsMotorModes.Flank;
+
     // ---------- Under way ----------
 
     private static CruiseEnd? WhyEnd(float now)
@@ -237,6 +248,10 @@ internal static class ShipCruise
         if (_helm.powerRelay.GetPowerStatus() == PowerSystem.Status.Offline)
         {
             return CruiseEnd.NoPower;
+        }
+        if (AtFlank(_helm))
+        {
+            return CruiseEnd.Flank;
         }
         if (now >= _nextLock)
         {
@@ -318,7 +333,7 @@ internal static class ShipCruise
             {
                 Stick.Restart();
             }
-            else if (Stick.TakesOver(___throttle))
+            else if (Stick.TakesOver(___throttle, HelmWheel.IsHeld))
             {
                 _ended = CruiseEnd.Steered;
                 return;

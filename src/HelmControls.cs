@@ -65,6 +65,7 @@ internal static class HelmControls
             }
         }
         HelmCameras.Tick();
+        HelmButtons.Tick();
         HelmSeat.Tick();
         Pad.Tick();
     }

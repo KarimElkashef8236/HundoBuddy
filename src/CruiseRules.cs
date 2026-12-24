@@ -18,6 +18,7 @@ internal enum CruiseEnd : byte
     Left = 9,
     Deep = 10,
     Stuck = 11,
+    Flank = 12,
 }
 
 /// <summary>
@@ -104,23 +105,45 @@ internal static class CruiseRules
         CruiseEnd.Left => mine ? "Cruise control off: you left the ship." : "Cruise control off: whoever set it left the ship.",
         CruiseEnd.Deep => "Cruise control off: too close to crush depth.",
         CruiseEnd.Stuck => "Cruise control off: the ship is stuck.",
+        CruiseEnd.Flank => "Cruise control off: flank speed would overheat the engine.",
         _ => "Cruise control off.",
     };
 }
 
 /// <summary>
 /// Whether the pilot takes over by pushing the stick. It has to be let go first: they still hold it forward after
-/// setting the cruise control, and when they walk up to the chair. Pure code, for testing.
+/// setting the cruise control, and when they walk up to the chair.
+///
+/// A wheel in their hands is another matter: it doesn't spring back, so it may well be turned already, and a small turn
+/// of it is meant. So it counts from where it was, and bringing it back to the middle is no steering. Pure code, for
+/// testing.
 /// </summary>
 internal sealed class HelmStick
 {
-    private bool _letGo;
+    private const float WheelTurned = 0.15f; // Some 8 degrees, and 4 more around straight ahead that steer nothing.
+    private const float WheelPulled = 0.5f;
+
+    private bool _letGo, _held;
+    private float _turn, _pull; // How far the wheel was turned and pulled, less what it came back since.
 
     /// <summary>Nobody at the helm, or it was only just set.</summary>
-    public void Restart() => _letGo = false;
+    public void Restart() => _letGo = _held = false;
 
-    public bool TakesOver(Vector3 stick)
+    /// <param name="stick">What the game steers by: sideways, up, and forward.</param>
+    /// <param name="wheel">Whether a hand has the wheel. The first two numbers are the wheel's then.</param>
+    public bool TakesOver(Vector3 stick, bool wheel)
     {
+        if (wheel)
+        {
+            _turn = Back(_held ? _turn : stick.x, stick.x);
+            _pull = Back(_held ? _pull : stick.y, stick.y);
+            if (Math.Abs(stick.x - _turn) > WheelTurned || Math.Abs(stick.y - _pull) > WheelPulled)
+            {
+                return true;
+            }
+            stick.x = stick.y = 0f;
+        }
+        _held = wheel;
         float most = Math.Max(Math.Abs(stick.x), Math.Max(Math.Abs(stick.y), Math.Abs(stick.z)));
         if (!_letGo)
         {
@@ -129,6 +152,9 @@ internal sealed class HelmStick
         }
         return most > 0.5f;
     }
+
+    /// <summary>Follows towards the middle, but not away from it, and not past it.</summary>
+    private static float Back(float was, float now) => Mathf.Clamp(now, Math.Min(was, 0f), Math.Max(was, 0f));
 }
 
 /// <summary>Notices that the ship pushes against something without getting anywhere. Pure code, for testing.</summary>

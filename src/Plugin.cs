@@ -33,6 +33,7 @@ public sealed class Plugin : BaseUnityPlugin
     internal static ConfigEntry<bool> ShowOtherHands;
     internal static ConfigEntry<bool> ShowOtherFingers;
     internal static ConfigEntry<bool> ShowMessages;
+    internal static ConfigEntry<bool> ShareCreatureKills;
     internal static ConfigEntry<int> HandSendRate;
     internal static ConfigEntry<float> HandOffsetUp;
     internal static ConfigEntry<float> HandOffsetForward;
@@ -58,6 +59,8 @@ public sealed class Plugin : BaseUnityPlugin
             "Also curl their fingers the way they do. Turn off if fingers look wrong on their avatars. Needs ShowOtherHands.");
         ShowMessages = Config.Bind("Messages", "ShowInGame", true,
             "Show a short in-game note when another player's HundoBuddy doesn't match yours. It is always written to the log.");
+        ShareCreatureKills = Config.Bind("Creatures", "ShareKills", true,
+            "Make creatures you kill die (or cook) for everyone, also when another player's game is moving them. Turn off to leave it all to Nitrox.");
         HandSendRate = Config.Bind("Hands", "SendRate", 30,
             new ConfigDescription("Hand updates sent per second.", new AcceptableValueRange<int>(5, 60)));
         HandOffsetUp = Config.Bind("Hands", "OffsetUp", 0f,

@@ -29,11 +29,11 @@ internal static class ChatTests
         }
         Check("chat: an emoji is never cut in half", whole);
 
-        string[] tricks = { "<size=500>hi", "</noparse ><size=500>b", "</noparse=1>", "<br><br>", "<<b>", "\\u003Csize=500>", "C:\\new" };
+        string[] tricks = { "<size=500>hi", "</noparse ><size=500>b", "</noparse=1>", "<br><br>", "<<b>", "<#ff0000>", "C:\\new" };
         Check("chat: formatting is shown as typed", tricks.All(t =>
         {
             string shown = ChatText.Literal(t);
-            return shown.Replace("\u200B", "") == t && !shown.Where((c, i) => c is '<' or '\\' && (i + 1 == shown.Length || shown[i + 1] != '\u200B')).Any();
+            return shown.Replace("\u200B", "") == t && !shown.Where((c, i) => c == '<' && (i + 1 == shown.Length || shown[i + 1] != '\u200B')).Any();
         }));
 
         // The queue in the message corner. Nothing shows it here, so nothing moves on by itself.

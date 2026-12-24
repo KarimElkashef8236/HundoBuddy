@@ -3,7 +3,10 @@ using System.Runtime.InteropServices;
 
 namespace HundoBuddy;
 
-/// <summary>One sample of both VR hands, relative to the sender's body origin, in the sender's body yaw frame.</summary>
+/// <summary>
+/// One sample of both VR hands, relative to the sender's body origin, in the sender's body yaw frame. The flags say
+/// which hands are really there, and what the player is doing with them.
+/// </summary>
 internal struct HandPose
 {
     public float Lx, Ly, Lz, Lqx, Lqy, Lqz, Lqw;
@@ -42,6 +45,8 @@ internal static class HandCodec
     public const byte TypeHelloReply = 0x11;
     public const byte FlagLeft = 1;
     public const byte FlagRight = 2;
+    public const byte FlagPda = 4;         // Reading the PDA. Since 0.3.0; older versions ignore it.
+    public const byte FlagToolEffect = 8;  // The held tool makes sparks or a beam. Since 0.3.0; older versions ignore it.
     public const byte ControlWantsPoses = 1;
     public const byte ControlWantsFingers = 2; // Since 0.2.0.
 
@@ -126,7 +131,7 @@ internal static class HandCodec
             }
         }
 
-        p.Flags = (byte)(flags & (FlagLeft | FlagRight));
+        p.Flags = (byte)(flags & (FlagLeft | FlagRight | FlagPda | FlagToolEffect));
         p.Lx = f[0]; p.Ly = f[1]; p.Lz = f[2];
         p.Rx = f[7]; p.Ry = f[8]; p.Rz = f[9];
         if (!Normalize(ref f[3], ref f[4], ref f[5], ref f[6]) || Length(p.Lx, p.Ly, p.Lz) > MaxOffset)

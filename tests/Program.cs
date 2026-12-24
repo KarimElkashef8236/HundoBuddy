@@ -58,6 +58,7 @@ internal static class Program
                 case "all":
                     CodecTests.Run();
                     CompatTests.Run();
+                    BodyTests.Run();
                     QueueTests.Run();
                     NoticeTests.Run();
                     ChatTests.Run();

@@ -55,6 +55,8 @@ internal sealed class RemoteVrHands : MonoBehaviour
     private float _interval = 1f / 30f;
     private RemoteMotionSmoother _smoother;
     private float _nextSmootherLookup;
+    private RemotePda _pda;             // null when this avatar has none
+    private RemoteToolEffects _tools;   // null when this avatar can't hold tools
 
     /// <summary>False when this avatar can't show hands (no IK, or arms the IK can't pose).</summary>
     public bool Ready => _active;
@@ -94,6 +96,8 @@ internal sealed class RemoteVrHands : MonoBehaviour
             return;
         }
 
+        _pda = RemotePda.Create(gameObject);
+        _tools = RemoteToolEffects.Create(gameObject, _right.Chain.nodes[2].transform);
         s.OnPreUpdate += ApplyHands;
         // The body copy normally has IK on already (BodyFix).
         _ik.enabled = true;
@@ -193,6 +197,8 @@ internal sealed class RemoteVrHands : MonoBehaviour
             return;
         }
         bool fresh = Time.time - _receivedAt < FreshFor && Plugin.ShowOtherHands.Value && !NitroxBridge.InVehicleOrChair(_remote);
+        _pda?.Follow(fresh && (_latest.Flags & HandCodec.FlagPda) != 0);
+        _tools?.Follow(fresh && (_latest.Flags & HandCodec.FlagToolEffect) != 0);
 
         // While HundoBuddy's smoother turns the torso, it follows each new body yaw with a time constant of
         // RotationCorrectionTime. A pose is held between samples, which already adds half a sample interval of

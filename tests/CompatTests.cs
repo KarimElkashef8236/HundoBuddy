@@ -23,6 +23,14 @@ internal static class CompatTests
         var f = new float[14];
         double rt = HandCodec.EncodePose(300, 42, CodecTests.SomePose(), f);
         Check("0.1.3 reads our hand pose", Old.TryDecodePose(300, rt, (float[])f.Clone(), out byte seq, out HundoBuddy013.HandPose oldPose) && seq == 42 && oldPose.Flags == 3 && oldPose.Lz == 0.44f);
+        HandPose busy = CodecTests.SomePose();
+        busy.Flags |= HandCodec.FlagPda | HandCodec.FlagToolEffect;
+        rt = HandCodec.EncodePose(300, 43, busy, f);
+        // 0.2.0 reads poses with the same code as 0.1.3.
+        Check("0.1.3 and 0.2.0 still read our hands while we use the PDA or a tool, and see nothing new",
+            Old.TryDecodePose(300, rt, (float[])f.Clone(), out seq, out oldPose) && seq == 43 && oldPose.Flags == 3 && oldPose.Lz == 0.44f);
+        rt = HandCodec.EncodePose(300, 44, new HandPose { Lqw = 1, Rqw = 1, Flags = HandCodec.FlagPda }, f);
+        Check("0.1.3 and 0.2.0 see no hands when we only send the PDA", Old.TryDecodePose(300, rt, (float[])f.Clone(), out _, out oldPose) && oldPose.Flags == 0);
         double oldRt = Old.EncodePose(300, 42, new HundoBuddy013.HandPose { Lx = 0.5f, Lqw = 1, Rqw = 1, Flags = 3 }, f);
         Check("we read 0.1.3's hand pose", HandCodec.TryDecodePose(300, oldRt, f, out seq, out HandPose pose) && seq == 42 && pose.Lx == 0.5f);
         Check("0.1.3 leaves the finger entry for Nitrox, which ignores it", !Old.IsPoseId(HandCodec.PoseId(HandCodec.TypeFingers, 300), out _, out _));

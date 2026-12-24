@@ -127,6 +127,9 @@ internal static class Hooks
         Add(Client, Discord, "UpdateActivity", typeof(DiscordFix), prefix: nameof(DiscordFix.Connected_Prefix));
         Add(Client, Discord, "RespondJoinRequest", typeof(DiscordFix), prefix: nameof(DiscordFix.Connected_Prefix));
 
+        // High fives, "look here" markers, warnings about friends and shared doors. See Social.
+        Social.Register();
+
         if (submersed)
         {
             // Send names typed on the VR keyboard. See LabelSync.

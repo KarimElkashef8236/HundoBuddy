@@ -23,6 +23,9 @@ internal static class GameMessages
         }
     }
 
+    /// <summary>For news about another player, which has their name in it: shown, but never written to the log.</summary>
+    public static void ShowUnlogged(string message) => Waiting.Enqueue(message);
+
     public static void Clear() => Waiting.Clear();
 
     /// <summary>Called every frame by the plugin.</summary>

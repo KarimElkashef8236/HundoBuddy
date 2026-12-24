@@ -83,6 +83,12 @@ internal static class HandSync
     /// <summary>Whether another player in this session has HundoBuddy.</summary>
     internal static bool AnyPeer => _inSession && Peers.Count > 0;
 
+    /// <summary>Another player's HundoBuddy answered for the first time since they, or you, joined.</summary>
+    internal static event Action PeerFound;
+
+    /// <summary>The avatars whose hands are shown. Don't change it. An avatar can be gone already.</summary>
+    internal static Dictionary<ushort, RemoteVrHands> DrawnHands => Hands;
+
     private static bool CanTalk => NitroxBridge.Ready && Hooks.IsInstalled(VehicleProcessor) && Hooks.IsInstalled(ItemProcessor);
 
     // Only ask for hands when this game can show them. Until the first remote body is built that isn't known
@@ -287,6 +293,19 @@ internal static class HandSync
     /// </summary>
     internal static readonly Vector3 AvatarEyes = new(0f, 0.063f, -0.15f);
 
+    /// <summary>SubmersedVR's hand targets, which your own drawn wrists sit on. False without VR hands.</summary>
+    internal static bool LocalHands(out Transform left, out Transform right)
+    {
+        left = right = null;
+        if (!ResolveRig() || !(_rigInstance.GetValue(null) is UnityEngine.Object rig) || !rig)
+        {
+            return false;
+        }
+        left = _rigLeft.GetValue(rig) is GameObject l && l ? l.transform : null;
+        right = _rigRight.GetValue(rig) is GameObject r && r ? r.transform : null;
+        return left && right;
+    }
+
     private static bool TryCapture(out HandPose pose)
     {
         pose = default;
@@ -412,7 +431,8 @@ internal static class HandSync
         bool sameProtocol = protocol == HandCodec.Version;
         // With another protocol the hand data and what the flags mean can differ, so ask for and send nothing.
         bool wants = sameProtocol && (flags & HandCodec.ControlWantsPoses) != 0;
-        if (!Peers.TryGetValue(sender, out Peer peer))
+        bool isNew = !Peers.TryGetValue(sender, out Peer peer);
+        if (isNew)
         {
             peer = new Peer();
             Peers[sender] = peer;
@@ -422,6 +442,10 @@ internal static class HandSync
         peer.WantsFingers = wants && (flags & HandCodec.ControlWantsFingers) != 0;
         peer.SeenAt = now;
         PeerCheck.Heard(sender, mod, sameProtocol);
+        if (isNew)
+        {
+            PeerFound?.Invoke();
+        }
 
         if (type == HandCodec.TypeHello && (!LastReplyTo.TryGetValue(sender, out float last) || now - last > 1f))
         {

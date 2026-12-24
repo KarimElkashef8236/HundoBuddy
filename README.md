@@ -5,7 +5,8 @@ Play Subnautica multiplayer in VR, with motion controls. HundoBuddy is a BepInEx
 [SubmersedVR](https://github.com/Okabintaro/SubmersedVR) run together.
 
 > **Status:** 0.1.3 has been played for over an hour by two players in VR. What's new since then has passed its
-> automated tests. It hasn't been tried in a real headset yet. Back up your saves.
+> automated tests, and 0.4.0 was also tried in the real game with two players, one of them in a simulated headset, also
+> over a slow connection and together with 0.3.0. It hasn't been tried in a real headset yet. Back up your saves.
 
 **Already have HundoBuddy?** Download
 [HundoBuddy-Updater.zip](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest/download/HundoBuddy-Updater.zip),
@@ -196,6 +197,9 @@ If Nitrox isn't loaded, HundoBuddy patches nothing, so single-player VR is unaff
 - **Hotkeys need a keyboard.** Nitrox's chat key isn't bound to the VR controllers. Use the PDA's Chat button.
 - **Damage to a creature doesn't add up.** Each game counts only its own player's hits, so a creature dies once one of
   you has done enough damage. Kills by torpedoes, ramming or other creatures stay as Nitrox does them.
+- **A lost Cyclops is gone.** Nitrox doesn't save its wreck, so what is left in the lockers is lost when the server
+  restarts. Empty them first, or stop the server and restore a backup within about 20 minutes: it keeps the last ten
+  saves, one every two minutes.
 - **Fingers are estimates.** Touch controllers don't track fingers. SteamVR works them out from the buttons,
   triggers and grips you touch. Bare-hand tracking isn't supported.
 - **Hand sharing trusts the other players,** just as Nitrox itself does. A modified client could fake them.

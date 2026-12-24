@@ -11,7 +11,7 @@ It builds HundoBuddy, then runs every part at the same time. It takes under a mi
 
 | Part | What it checks |
 |---|---|
-| `HundoBuddyTests all` | The hand, finger and handshake formats, talking to 0.1.3, the waiting line for held tools, the version notes, chat text, and real packets through Nitrox's own serializer |
+| `HundoBuddyTests all` | The hand, finger and handshake formats, talking to 0.1.3, the waiting line for held tools, the version notes, chat text, high fives, markers, warnings, doors, leaning, who gets a killed creature, and real packets through Nitrox's own serializer |
 | `HundoBuddyTests hooks-vr` / `hooks-flat` | Every hook finds its target and fits it, with and without SubmersedVR |
 | `setup.tests.ps1` | The installer and uninstaller with small stand-in packages: clean installs, installing twice, a setup that stops halfway, shortcuts. Your own game, Nitrox and shortcuts aren't touched |
 | `updater.tests.ps1` | The updater against a fake game folder and a fake release server on this PC: normal updates, bad downloads, no internet, files in use, shortcuts |

@@ -89,6 +89,13 @@ internal static class HelmWheel
     /// <summary>Whether this hand has the wheel.</summary>
     internal static bool IsHolding(bool left) => _helm != null && _helm.Grips[left ? 0 : 1].Holding;
 
+    /// <summary>Whether any hand has the wheel.</summary>
+    internal static bool IsHeld => IsHolding(true) || IsHolding(false);
+
+    /// <summary>What it means when this hand's trigger goes down now.</summary>
+    internal static TriggerUse Trigger(bool left) =>
+        _helm == null ? TriggerUse.Press : _helm.Grips[left ? 0 : 1].Trigger(Time.unscaledTime);
+
     /// <summary>The wheel at the helm where you sit. Null anywhere else.</summary>
     internal static Transform WheelBone => _helm?.Wheel;
 
@@ -225,7 +232,7 @@ internal static class HelmWheel
             float turned = turn.Hands > 0 ? turn.Turned : ShownTurn();
 
             bool had = grip.Holding;
-            bool took = grip.Step(canGrab && HelmWheelInput.Closed(hand), there && HelmWheelShape.Near(place, turned),
+            bool took = grip.Step(canGrab && HelmWheelInput.Closed(hand), canGrab && there && HelmWheelShape.Near(place, turned),
                 there && !HelmWheelShape.Lost(place, _helm.Spots[hand], turned), now);
             if (took)
             {

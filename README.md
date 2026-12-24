@@ -4,12 +4,48 @@ Play Subnautica multiplayer in VR, with motion controls. HundoBuddy is a BepInEx
 [Nitrox](https://github.com/SubnauticaNitrox/Nitrox) and
 [SubmersedVR](https://github.com/Okabintaro/SubmersedVR) run together.
 
-> **Status:** 0.1.3 has been played for over an hour by two players in VR. What's new in 0.2.0 has passed its
-> automated tests, but hasn't been tried in a headset yet. Back up your saves.
+> **Status:** 0.1.3 has been played for over an hour by two players in VR. What's new since then has passed its
+> automated tests, and 0.3.0 was also tried in the real game with two players, one of them in a simulated headset.
+> It hasn't been tried in a real headset yet. Back up your saves.
 
 **Already have HundoBuddy?** Download
 [HundoBuddy-Updater.zip](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest/download/HundoBuddy-Updater.zip),
 extract it and double-click `Update HundoBuddy.bat`. You only need to do that once; see [Updating](#updating).
+
+## Changes in 0.3.0
+
+Everyone should have 0.3.0 for the new things. It still works together with 0.1.3 and 0.2.0.
+
+**New**
+
+- **High fives and fist bumps.** When your hand really meets your friend's, you both feel it in that controller.
+- **"Look here" markers.** Hold X with nothing in your right hand, point, and let go. You both see a marker there.
+- **Chat in VR.** Messages show in the corner of your view. The PDA's inventory has a **Chat** button with a few
+  ready-made lines and SteamVR's keyboard.
+- **A warning when a friend is in trouble.** You are told when they are running out of air or badly hurt, and their
+  marker turns red. Markers also show how deep friends are. This works for friends without HundoBuddy too.
+- **See your friend lean, use the PDA, and make sparks.** Their body follows when they lean or step around their room,
+  up to 40 cm. The PDA shows in their hand while they use it, and the repair tool, laser cutter and scanner show
+  their sparks or beam.
+
+**Fixed**
+
+- **Friends no longer float in the water while their Seamoth or Prawn Suit drives off without them.** A late movement
+  message threw them out again on your screen. In our tests it happened in 7 of 20 rides, now in none.
+- **You no longer get stuck on door sills and stairs.** Nitrox lowered everyone's step height by accident.
+- **Creatures you kill now die, or cook, for everyone.** Nitrox only let the player whose game moves a creature kill it.
+  This covers the knife, the heat blade and the Prawn Suit's arms.
+- **Bulkhead doors are the same for everyone,** so a leak floods the same rooms for both of you.
+- **You hear and see a friend's crafting,** instead of a silent, still fabricator.
+- **Friends walk normally inside a Cyclops.** Their legs moved the wrong way when the Cyclops was turned.
+- **A friend's stasis rifle shoots where they aimed,** not where your own controller points.
+- **The game no longer crashes after Discord closes or restarts.** Nitrox kept using the lost connection.
+- **Hands are drawn closer to where they really are,** measured from the eyes instead of the body.
+- **A controller that is off or out of sight no longer leaves an arm stuck in the air.**
+- **A friend's hands go to the controls** when they get into a vehicle while your PDA is open.
+- **Menus:** the VR keyboard no longer opens by itself, the OK button of messages is in the middle, and Nitrox's
+  hidden chat window no longer blocks the laser.
+- **Player names are no longer written to BepInEx's log** by the notes about versions.
 
 ## Changes in 0.2.0
 
@@ -78,6 +114,12 @@ extract it and double-click `Update HundoBuddy.bat`. You only need to do that on
 | Other players' hands hang at their sides | Nitrox doesn't send VR hand positions | Shares hands and fingers through the unmodified Nitrox server |
 | A friend's hand looks empty after they pick up a tool | The message arrives before the tool has spawned, and Nitrox drops it | Waits for the tool, then shows it |
 | Beacon, locker and sign names typed in VR don't sync | SubmersedVR's keyboard bypasses the step where Nitrox sends them | Sends them when the keyboard closes |
+| A friend floats in the water while their vehicle drives off | A movement message that arrives late unseats their avatar for the rest of the ride | Ignores late messages just after they get in |
+| You get stuck on small steps | Nitrox's setup for walking in a Cyclops overwrites the player's step height and slope limit | Puts the game's own values back |
+| Creatures you kill live on for your friend | Only the game that moves a creature may finish its death | Asks the server for the creature first, with Nitrox's own request |
+| Bulkhead doors differ between players | Nitrox doesn't send them | Shares each door that is used |
+| Chat can't be read or written in VR | Nitrox's window sits at the edge of a monitor and needs a keyboard | Shows lines in the message corner; a Chat button on the PDA |
+| The game crashes after Discord closes | Nitrox calls into the connection it has already freed | Skips those calls until it has reconnected |
 
 If Nitrox isn't loaded, HundoBuddy patches nothing, so single-player VR is unaffected.
 
@@ -86,7 +128,9 @@ If Nitrox isn't loaded, HundoBuddy patches nothing, so single-player VR is unaff
 - **No custom avatar.** Remote players use Nitrox's standard diver.
 - **Vehicle entry is unchanged.** Nitrox's server-side lock decides who gets in. If entering a vehicle
   a friend used doesn't work, tell us, because that's the first thing to test.
-- **Hotkeys need a keyboard.** Nitrox's chat key isn't bound to the VR controllers.
+- **Hotkeys need a keyboard.** Nitrox's chat key isn't bound to the VR controllers. Use the PDA's Chat button.
+- **Damage to a creature doesn't add up.** Each game counts only its own player's hits, so a creature dies once one of
+  you has done enough damage. Kills by torpedoes, ramming or other creatures stay as Nitrox does them.
 - **Fingers are estimates.** Touch controllers don't track fingers. SteamVR works them out from the buttons,
   triggers and grips you touch. Bare-hand tracking isn't supported.
 - **Hand sharing trusts the other players,** just as Nitrox itself does. A modified client could fake them.
@@ -107,7 +151,7 @@ Everyone playing needs:
 
 1. Back up your saves.
 2. Remove `BepInEx/plugins/NitroxVrCompat` if you have it. Don't run both.
-3. Extract `HundoBuddy-0.2.0.zip` from the
+3. Extract `HundoBuddy-0.3.0.zip` from the
    [latest release](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest) into the folder containing
    `Subnautica.exe`.
 4. In the Nitrox launcher's options, replace the Subnautica launch arguments (`-vrmode none`) with
@@ -136,7 +180,7 @@ shortcut. It checks for a new version, installs it, then opens Nitrox, so everyo
 
 Work through these in order. `BepInEx/LogOutput.log` has the details if one fails.
 
-1. **Log:** lines starting `Hooked`, ending at `(26/26)`. Without SubmersedVR there are 16.
+1. **Log:** lines starting `Hooked`, ending at `(57/57)`. Without SubmersedVR there are 36.
 2. **Menu:** you get past the warning screen, and the controllers work in the main menu.
 3. **Solo join:** you can join a server and move around.
 4. **Friend visible:** your friend appears with a body and name, and animates.
@@ -152,7 +196,14 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 11. **Tools:** with an empty quick slot, your friend drops a tool and picks it up again. It shows in their hand.
 12. **Names:** rename a beacon, a locker and a sign in VR. Your friend sees the new names without rejoining.
 13. **Inside a base:** your friend stays put and faces the right way when they walk around a habitat.
-14. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
+14. **High five:** slap your friend's hand. Both of you feel it. Holding hands still or moving them slowly does nothing.
+15. **Marker:** with an empty right hand, hold X, point and let go. Your friend sees the marker in the same place.
+16. **Chat:** open the PDA and press Chat. Send a ready-made line and a typed one. Both show in the corner, on both sides.
+17. **Riding:** your friend gets into a Seamoth and drives off. They stay in it on your screen, every time.
+18. **Creatures:** kill a fish near your friend. It is dead for them too.
+19. **Doors:** open and close a bulkhead door. It moves for your friend too.
+20. **Leaning:** lean sideways without the stick. Your friend sees your body follow.
+21. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
 
 ## Config
 
@@ -163,11 +214,17 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Input.KeepNitroxHotkeys` | `true` | Register Nitrox's hotkeys |
 | `Diagnostics.VerboseLogging` | `false` | Extra log detail for bug reports |
 | `Movement.SmoothRemotePlayers` | `true` | Smooth other players' movement. Turn off to compare with Nitrox's own |
-| `Hands.ShareMyHands` | `true` | Send your VR hand and finger movements to other HundoBuddy players |
-| `Hands.ShowOtherHands` | `true` | Show other players' VR hand movements |
+| `Movement.ShareLeaning` | `true` | Let others see you lean and step around your room, up to 40 cm |
+| `Hands.ShareMyHands` | `true` | Send your VR hand and finger movements to other HundoBuddy players, and let them see you use your PDA and tools |
+| `Hands.ShowOtherHands` | `true` | Show other players' VR hand movements, PDA and tool sparks |
 | `Hands.ShowOtherFingers` | `true` | Also curl their fingers the way they do |
 | `Hands.SendRate` | `30` | Hand updates sent per second (5 to 60) |
 | `Hands.OffsetUp` / `Hands.OffsetForward` | `0` | Nudge other players' hands if they look too low or too close (metres) |
+| `Together.Vibration` | `true` | Feel high fives, fist bumps, markers and warnings in your controllers |
+| `Together.LookHereMarkers` | `true` | Place and see "look here" markers |
+| `Together.WarnWhenFriendInTrouble` | `true` | Say so when a friend is running out of air or badly hurt |
+| `Together.ShowFriendDepth` | `true` | Show how deep friends are on their markers |
+| `Creatures.ShareKills` | `true` | Make creatures you kill die or cook for everyone |
 | `Messages.ShowInGame` | `true` | Show a short note in the game when versions don't match |
 
 ## Build

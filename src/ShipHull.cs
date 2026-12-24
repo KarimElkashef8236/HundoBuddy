@@ -373,6 +373,10 @@ internal static class ShipHull
                 Doom(ship, SecondsToLeave, ours: true);
                 TellAbandonShip(ship);
             }
+            else if (!(ship.Hull.health > 0f) && NitroxBridge.IsShipOurs(ship.Id))
+            {
+                StartCountdown(ship);
+            }
             return;
         }
         if (ship.OursToTell && someoneNew && now < ship.EndsAt)
@@ -397,6 +401,26 @@ internal static class ShipHull
         }
     }
 
+    /// <summary>
+    /// One hit that takes a ship from above a quarter of its health to nothing only makes the game say "hull low". It
+    /// would then stay at zero for good, neither lost nor to be saved. So what the game skipped is done here.
+    /// </summary>
+    private static void StartCountdown(Ship ship)
+    {
+        ship.Sub.Invoke("PowerDownCyclops", SecondsToLeave - 5);
+        ship.Sub.Invoke(EndOfShip, SecondsToLeave);
+        SayAbandonShip(ship);
+        Doom(ship, SecondsToLeave, ours: true);
+        TellAbandonShip(ship);
+    }
+
+    private static void SayAbandonShip(Ship ship)
+    {
+        VoiceNotificationManager voice = ship.Sub.voiceNotificationManager;
+        voice.ClearQueue();
+        voice.PlayVoiceNotification(ship.Sub.abandonShipNotification, addToQueue: false, forcePlay: true);
+    }
+
     private static void Doom(Ship ship, int seconds, bool ours)
     {
         ship.Doomed = true;
@@ -419,9 +443,7 @@ internal static class ShipHull
             return;
         }
         Doom(ship, Math.Min((int)data, SecondsToLeave), ours: false);
-        VoiceNotificationManager voice = ship.Sub.voiceNotificationManager;
-        voice.ClearQueue();
-        voice.PlayVoiceNotification(ship.Sub.abandonShipNotification, addToQueue: false, forcePlay: true);
+        SayAbandonShip(ship);
     }
 
     /// <summary>The ship at that place. There can be more than one, and a moving one is a little further on by now.</summary>
@@ -455,6 +477,9 @@ internal static class ShipHull
         else if (now >= ship.WreckNoteAt && Player.main.IsAlive())
         {
             ship.WreckNoted = true;
+            // The server keeps its last ten saves, one every two minutes. After that the ship can't be brought back.
+            Plugin.Log.LogWarning($"The Cyclops was lost at about {DateTime.Now.AddSeconds(-WreckNoteDelay):HH:mm}. To get it back, stop "
+                                  + "the server within 20 minutes and restore a backup from before that time.");
             GameMessages.Show("The Cyclops is a wreck. Empty its lockers soon: what is left in them is lost when the server restarts.");
         }
     }

@@ -46,6 +46,7 @@ internal static class SmoothRide
     private static readonly SteadyClock Clock = new();
     private static double _now;
     private static int _frame = -1;
+    private static float _askedAt;
     private static double _packetTime = double.NaN;
     private static bool _broadcasting;
     private static int _failures;
@@ -74,9 +75,9 @@ internal static class SmoothRide
                 now = 0;
                 return false;
             }
-            // A frame in which nobody asked is time that passed too, which the clock then takes from the shared one.
-            _now = Clock.Tick(shared, Time.unscaledDeltaTime);
+            _now = Clock.Tick(shared, SteadyClock.Since(Time.frameCount - _frame, Time.unscaledDeltaTime, Time.unscaledTime, _askedAt));
             _frame = Time.frameCount;
+            _askedAt = Time.unscaledTime;
         }
         now = _now;
         return true;

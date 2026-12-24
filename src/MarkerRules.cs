@@ -41,6 +41,8 @@ internal static class MarkerRules
     public const float Reach = 80f;          // How far you can point, in metres.
     public const float NothingHit = 30f;     // Where it goes in open water.
     public const float MaxFromSender = 150f; // Further than anyone can point, with room for a player on the move.
+    public const byte OnShip = 1;            // Sent with a marker that sails along with a Cyclops.
+    public const float ShipWithin = 40f;     // How far that ship may have come since, or be off in the other game.
     private const float Arrived = 3f;
     private const float FarAway = 6f;
 
@@ -50,6 +52,12 @@ internal static class MarkerRules
     public static float Lifetime(bool endsOnArrival) => endsOnArrival ? 60f : 15f;
 
     public static bool IsThere(float nearestPlayer) => nearestPlayer < Arrived;
+
+    /// <summary>
+    /// Whether the pointer goes on past this part of the ship you are in. The Cyclops's window panes are called
+    /// glass_front, glass_left and so on. Behind one of those you are outside, and no other part is in the way.
+    /// </summary>
+    public static bool SeesPast(string part, ref bool outside) => outside |= part.StartsWith("glass_", StringComparison.Ordinal);
 
     /// <summary>The dot's width at some distance: about one degree of what you see, but never tiny.</summary>
     public static float DotSize(float distance) => Math.Max(0.05f, distance * 0.0175f);

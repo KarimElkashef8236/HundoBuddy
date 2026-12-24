@@ -14,16 +14,21 @@ internal static class GameMessages
     private const int MaxWaiting = 20;
 
     private static readonly Queue<string> Waiting = new(), Urgent = new();
+    private static string _last; // The newest one in the line.
     private static bool _leftOut;
     private static float _nextAt;
 
     /// <param name="logged">What to write in the log instead, for a message with a player's name in it.</param>
     public static void Show(string message, string logged = null)
     {
+        if (Waiting.Count > 0 && _last == message)
+        {
+            return; // Once is enough, for example when someone keeps pressing a switch that is off.
+        }
         Plugin.Log.LogWarning(logged ?? message);
         if (Plugin.ShowMessages.Value)
         {
-            Waiting.Enqueue(message);
+            Add(message);
         }
     }
 
@@ -32,7 +37,7 @@ internal static class GameMessages
     {
         if (Waiting.Count < MaxWaiting)
         {
-            Waiting.Enqueue(line);
+            Add(line);
         }
         else
         {
@@ -42,6 +47,13 @@ internal static class GameMessages
 
     /// <summary>A friend is in trouble: shown before anything that is waiting. Has their name in it, so it is never logged.</summary>
     public static void ShowUrgent(string message) => Urgent.Enqueue(message);
+
+    // Only the newest one is compared above: "on", "off", "on" has to end with "on".
+    private static void Add(string message)
+    {
+        Waiting.Enqueue(message);
+        _last = message;
+    }
 
     public static void Clear()
     {

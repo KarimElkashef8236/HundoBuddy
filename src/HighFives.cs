@@ -150,14 +150,19 @@ internal static class HighFives
     {
         left = right = false;
         Player player = Player.main;
-        if (!player || !Inventory.main || !MainCamera.camera || WaitScreen.IsWaiting
-            || player.cinematicModeActive || player.isPiloting || player.currentMountedVehicle)
+        if (!player || !Inventory.main || !MainCamera.camera || WaitScreen.IsWaiting || player.currentMountedVehicle)
+        {
+            return false;
+        }
+        // At the helm of a Cyclops your hands are your own too, as long as they aren't on the wheel.
+        bool atHelm = player.GetMode() == Player.Mode.Piloting && player.currentSub && player.currentSub.isCyclops;
+        if (!atHelm && (player.cinematicModeActive || player.isPiloting))
         {
             return false;
         }
         PDA pda = player.GetPDA();
-        left = !(pda && pda.isOpen);
-        right = Inventory.main.GetHeld() == null;
+        left = !(pda && pda.isOpen) && !HelmWheel.IsHolding(true);
+        right = Inventory.main.GetHeld() == null && !HelmWheel.IsHolding(false);
         return left || right;
     }
 }

@@ -20,7 +20,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string Guid = "gg.hundobuddy.nitroxvr";
     public const string Name = "HundoBuddy";
-    public const string Version = "0.3.0";
+    public const string Version = "0.4.0";
 
     private const string TestedNitrox = "1.8.1";
     private const string TestedSubmersedVr = "0.2";
@@ -29,6 +29,9 @@ public sealed class Plugin : BaseUnityPlugin
     internal static ConfigEntry<bool> KeepNitroxHotkeys;
     internal static ConfigEntry<bool> VerboseLogging;
     internal static ConfigEntry<bool> SmoothRemotePlayers;
+    internal static ConfigEntry<bool> SmoothRides;
+    internal static ConfigEntry<bool> SmoothWalking;
+    internal static ConfigEntry<bool> ShareShipAlarm;
     internal static ConfigEntry<bool> ShareLeaning;
     internal static ConfigEntry<bool> ShareMyHands;
     internal static ConfigEntry<bool> ShowOtherHands;
@@ -56,6 +59,12 @@ public sealed class Plugin : BaseUnityPlugin
             "Log extra detail. Useful when reporting a problem, otherwise leave off.");
         SmoothRemotePlayers = Config.Bind("Movement", "SmoothRemotePlayers", true,
             "Fix other players darting back and forth in VR. Turn off to compare with Nitrox's own movement.");
+        SmoothRides = Config.Bind("Movement", "SmoothRides", true,
+            "Show a Cyclops, Seamoth or Prawn Suit another player drives as smoothly as they see it themselves. Turn off to compare with Nitrox's own movement.");
+        SmoothWalking = Config.Bind("Movement", "SmoothWalking", true,
+            "Walk through a Cyclops as smoothly as through a seabase. Turn off to compare with Nitrox's own movement.");
+        ShareShipAlarm = Config.Bind("Cyclops", "ShareAlarm", true,
+            "Start the Cyclops's alarm for everyone aboard when something hits it, not only for whoever drives.");
         ShareLeaning = Config.Bind("Movement", "ShareLeaning", true,
             "In VR, let other players see you lean and step around your room, up to 40 cm. Turn off to send only where the stick takes you.");
         ShareMyHands = Config.Bind("Hands", "ShareMyHands", true,
@@ -82,6 +91,7 @@ public sealed class Plugin : BaseUnityPlugin
             "Say so when another player is running out of air or badly hurt, and turn their marker red.");
         ShowFriendDepth = Config.Bind("Together", "ShowFriendDepth", true,
             "Show how deep other players are on their markers.");
+        ShipFeatures.Bind(Config);
 
         Hooks.Initialize(new Harmony(Guid));
         Log.LogInfo($"{Name} {Version} loaded. Waiting for Nitrox; nothing is patched in single-player.");
@@ -119,6 +129,7 @@ public sealed class Plugin : BaseUnityPlugin
         HeldItemFix.Tick();
         GameMessages.Tick();
         Social.Tick();
+        ShipFeatures.Tick();
     }
 
     private static bool _handSyncScheduled, _handSyncFromUpdate;

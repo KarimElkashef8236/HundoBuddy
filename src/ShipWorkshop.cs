@@ -51,6 +51,7 @@ internal static class ShipWorkshop
     public static void Register()
     {
         Hooks.Add(Hooks.Game, "uGUI_CraftingMenu", "CreateIcon", typeof(ShipWorkshop), postfix: nameof(CreateIcon_Postfix));
+        Hooks.Add(Hooks.Game, "uGUI_CraftingMenu", "GetIconMetrics", typeof(ShipWorkshop), postfix: nameof(GetIconMetrics_Postfix));
         Hooks.Add(Hooks.Game, "TooltipFactory", "CraftNode", typeof(ShipWorkshop), prefix: nameof(CraftNode_Prefix));
     }
 
@@ -154,6 +155,49 @@ internal static class ShipWorkshop
             ? SpriteManager.Get(TechType.BaseUpgradeConsole)
             : SpriteManager.Get(SpriteManager.Group.Category, $"{Console}_{__0.id}", SpriteManager.defaultSprite);
         icon.SetForegroundSprite(picture);
+    }
+
+    // The game draws a menu as a block only if there is no tab in it. Ours turned the ship's modules into one column of up
+    // to nine icons, far up and down in a headset.
+    // Postfix on uGUI_CraftingMenu.GetIconMetrics(canvas, Node node, int index, int siblings, grid, out size, out x, out y).
+    public static void GetIconMetrics_Postfix(TreeNode __1, int __2, int __3, float __5, ref float __6, ref float __7, string ___id)
+    {
+        TreeNode menu = __1.parent;
+        if (___id != Fabricator || menu == null || !menu.isRoot)
+        {
+            return;
+        }
+        int tab = 0;
+        while (tab < __3 && menu[tab].id != Tab)
+        {
+            tab++;
+        }
+        if (tab < __3)
+        {
+            Vector2 place = PlaceFor(__2, tab, __3);
+            __6 += place.x * __5; // The game has put everything in the first column.
+            __7 = place.y * __5;
+        }
+    }
+
+    /// <summary>
+    /// Where an icon goes, in icons to the right of the first column and up from the middle. The ship's own modules form the
+    /// block they are in without the tab. The tab stands to the right of it, because what it opens appears on its right.
+    /// </summary>
+    internal static Vector2 PlaceFor(int index, int tab, int icons)
+    {
+        int modules = icons - 1;
+        int columns = Mathf.CeilToInt(Mathf.Sqrt(modules));
+        if (index == tab)
+        {
+            return new Vector2(columns, 0f);
+        }
+        if (index > tab)
+        {
+            index--; // Learned while the menu was open, so it was added after the tab.
+        }
+        int row = index / columns, lastRow = (modules - 1) / columns;
+        return new Vector2(index - row * columns, 0.5f * lastRow - row);
     }
 
     private static bool IsOurs(TreeNode node)

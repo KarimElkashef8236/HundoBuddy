@@ -37,13 +37,15 @@ internal static class FriendWatch
     // Postfix on Nitrox's PlayerStatsProcessor.Process.
     public static void Stats_Postfix(object __0)
     {
-        if (_failures > MaxFailures)
+        // Not behind the loading screen: your own place isn't known yet, and the warning would be used up before you can
+        // see it. The next message is never more than a few seconds away.
+        if (_failures > MaxFailures || WaitScreen.IsWaiting)
         {
             return;
         }
         try
         {
-            if (!FriendInfo.ReadStats(__0, out ushort id, out float oxygen, out float capacity, out float health)
+            if (!NitroxBridge.InSession(out _) || !FriendInfo.ReadStats(__0, out ushort id, out float oxygen, out float capacity, out float health)
                 || !(NitroxBridge.FindRemote(id) is object remote))
             {
                 return;
@@ -69,7 +71,7 @@ internal static class FriendWatch
     {
         GameObject body = NitroxBridge.BodyOf(remote);
         float distance = body && Player.main ? Vector3.Distance(body.transform.position, Player.main.transform.position) : -1f;
-        GameMessages.ShowUnlogged(FriendTexts.Warning(NitroxBridge.NameOf(remote, id), trouble, distance));
+        GameMessages.ShowUrgent(FriendTexts.Warning(NitroxBridge.NameOf(remote, id), trouble, distance));
         // Two heartbeats.
         for (int beat = 0; beat < 2; beat++)
         {

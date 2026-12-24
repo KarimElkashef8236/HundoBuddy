@@ -59,18 +59,11 @@ internal static class ChatText
     }
 
     /// <summary>
-    /// The game's text fields treat things like &lt;size=500&gt; as formatting. This shows them as they were typed, so
-    /// nobody can fill your view with one chat line.
+    /// The game's text fields treat things like &lt;size=500&gt; and \n as formatting. This shows them as they were typed,
+    /// so nobody can fill your view with one chat line. An invisible character after each &lt; and \ does it. The game's
+    /// own &lt;noparse&gt; doesn't: it has several ways around it, such as &lt;/noparse &gt; with a space, and &lt;br&gt;.
     /// </summary>
-    public static string Literal(string text)
-    {
-        const string End = "</noparse>";
-        for (int i = text.IndexOf(End, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(End, StringComparison.OrdinalIgnoreCase))
-        {
-            text = text.Remove(i, End.Length);
-        }
-        return $"<noparse>{text}{End}";
-    }
+    public static string Literal(string text) => text.Replace("<", "<\u200B").Replace("\\", "\\\u200B");
 
     /// <summary>Whether typed text is a server command, as in Nitrox's own chat window. rest is what to send.</summary>
     public static bool IsCommand(string text, out string rest)

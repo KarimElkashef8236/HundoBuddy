@@ -277,6 +277,14 @@ internal static class SocialTests
         doors.Remove(new Vector3(15f, -20f, 30f));
         Check("doors: a neighbouring door isn't touched", doors.Count == 1 && DoorMemory.Same(doors.PlaceAt(0), new Vector3(10f, -20f, 30f)));
         for (int i = 0; i < 500; i++) doors.Set(new Vector3(i * 5f, 0f, 0f), true);
+        var known = new DoorMemory();
+        known.Set(new Vector3(0f, 0f, 0f), true);
+        known.Set(new Vector3(50f, 0f, 0f), true);
+        var waiting = new DoorMemory();
+        waiting.Set(new Vector3(50.1f, 0f, 0f), false);
+        waiting.AddMissing(known);
+        Check("doors: a resync puts back known doors, but not over newer news",
+            waiting.Count == 2 && !waiting.OpenAt(0) && waiting.OpenAt(1) && waiting.PlaceAt(1).x == 0f);
         Check("doors: remembers a limited number, the newest", doors.Count == DoorMemory.Max && doors.PlaceAt(DoorMemory.Max - 1).x == 499 * 5f);
         doors.Clear();
         Check("doors: forgets them all", doors.Count == 0);

@@ -40,6 +40,8 @@ internal static class VrChat
     private static FieldInfo _manager, _onChat, _onCommand, _silenceChat;
     private static PropertyInfo _silenced;
     private static MethodInfo _openKeyboard;
+    private static FieldInfo _keyboardAnswer;
+    private static readonly Action<string> TypedAnswer = Typed;
     private static int _failures;
 
     private static bool _typing, _done;
@@ -60,6 +62,7 @@ internal static class VrChat
         _silenced = _silenceChat?.FieldType.GetProperty("Value");
         _openKeyboard = Hooks.FindType(Hooks.Submersed, "SubmersedVR.VirtualKeyboard")?.GetMethod("OpenKeyboardWithText",
             BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(string), typeof(string), typeof(Action<string>) }, null);
+        _keyboardAnswer = _openKeyboard?.DeclaringType?.GetField("callback", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
         _ok = _manager != null && _onChat != null && _onCommand != null && _silenced?.PropertyType == typeof(bool) && _openKeyboard != null;
         if (!_ok)
         {
@@ -189,12 +192,32 @@ internal static class VrChat
             ListenForDone();
             _done = false;
             _typing = true;
-            _openKeyboard.Invoke(null, new object[] { "", "Chat", new Action<string>(Typed) });
+            _openKeyboard.Invoke(null, new object[] { "", "Chat", TypedAnswer });
         }
         catch (Exception e)
         {
             _typing = false;
             Report("chat-keyboard", "Couldn't open the VR keyboard for chat.", e);
+        }
+    }
+
+    // Prefix on SubmersedVR's VirtualKeyboard.OpenKeyboardWithText. Any other text field takes the keyboard over from chat.
+    public static void KeyboardOpens_Prefix(Action<string> __2) => _typing = ReferenceEquals(__2, TypedAnswer);
+
+    // Prefix on SubmersedVR's VirtualKeyboard.OnKeyboardClosed. SubmersedVR forgets who the text is for as soon as any
+    // text field in the world is switched off, such as a sign that a friend takes down. Your typed line would be gone.
+    public static void KeyboardCloses_Prefix(object __instance)
+    {
+        try
+        {
+            if (_typing && _keyboardAnswer?.FieldType == typeof(Action<string>) && _keyboardAnswer.GetValue(__instance) == null)
+            {
+                _keyboardAnswer.SetValue(__instance, TypedAnswer);
+            }
+        }
+        catch (Exception e)
+        {
+            Report("chat-answer", "Couldn't check that the VR keyboard still belongs to chat.", e);
         }
     }
 

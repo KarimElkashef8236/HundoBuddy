@@ -71,11 +71,11 @@ internal static class PeerCheck
             if (Answers.TryGetValue(id, out Answer answer))
             {
                 Checked.Add(id);
-                string message = PeerNotices.VersionMismatch(NitroxBridge.NameOf(remote, id), ModVersion.Mine, answer.Mod,
+                string About(string name) => PeerNotices.VersionMismatch(name, ModVersion.Mine, answer.Mod,
                     canShareHands: answer.SameProtocol, canShareFingers: answer.Mod.CompareTo(FirstWithFingers) >= 0);
-                if (message != null)
+                if (About(NitroxBridge.NameOf(remote, id)) is string message)
                 {
-                    GameMessages.Show(message);
+                    GameMessages.Show(message, logged: About($"Player {id}"));
                 }
             }
             else if (!CalledSilent.Contains(id) && IsMoving(remote))
@@ -87,7 +87,7 @@ internal static class PeerCheck
                 else if (now - since > SilentFor)
                 {
                     CalledSilent.Add(id);
-                    GameMessages.Show(PeerNotices.NoAnswer(NitroxBridge.NameOf(remote, id)));
+                    GameMessages.Show(PeerNotices.NoAnswer(NitroxBridge.NameOf(remote, id)), logged: PeerNotices.NoAnswer($"Player {id}"));
                 }
             }
         }

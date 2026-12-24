@@ -31,7 +31,8 @@ internal sealed class CreatureClaim : MonoBehaviour
     /// <summary>The server answered whether this creature is ours.</summary>
     public void Answered(bool granted, bool alreadyOurs)
     {
-        switch (_claim.Answered(granted, alreadyOurs))
+        // Nitrox never gives bleeders to anyone, so for them "nobody had it" doesn't mean that it is dead already.
+        switch (_claim.Answered(granted, alreadyOurs || GetComponent<Bleeder>()))
         {
             case KillClaim.Step.TakeOver:
                 NitroxBridge.TakeCreature(_id);

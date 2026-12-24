@@ -16,17 +16,20 @@ namespace HundoBuddy;
 ///     for it.
 ///   - The server only learns about doors when someone builds onto the base, so a player who joins later gets the
 ///     doors as they were then. Players already in the game send them every door that was used since.
+///   - Nitrox's "resync buildings" brings back the server's old doors too. Those are put right again afterwards.
 /// </summary>
 internal static class DoorSync
 {
     private const float RetryEvery = 0.5f;
+    private const float ResyncQuiet = 30f; // Seconds without a new door after which a resync must be over.
 
     // Every door that exists, newest last, so there is no need to search the whole world for one.
     private static readonly List<BulkheadDoor> Doors = new();
     private static readonly DoorMemory Used = new();     // Used by anyone since you joined.
     private static readonly DoorMemory Waiting = new();  // Heard of, but not here yet.
     private static float _nextTry;
-    private static bool _someoneNew;
+    private static bool _someoneNew, _checkAll;
+    private static float _resyncUntil;
 
     // Postfix on BulkheadDoor.Awake.
     public static void Awake_Postfix(BulkheadDoor __instance)
@@ -39,7 +42,15 @@ internal static class DoorSync
             }
         }
         Doors.Add(__instance);
+        if (Time.unscaledTime < _resyncUntil)
+        {
+            _resyncUntil = Time.unscaledTime + ResyncQuiet;
+            _checkAll = true;
+        }
     }
+
+    // Postfix on Nitrox's BuildingResyncProcessor.Process, which starts making all bases anew over the next frames.
+    public static void Resync_Postfix() => _resyncUntil = Time.unscaledTime + ResyncQuiet;
 
     // Around BulkheadDoor.OnHandClick, which switches the door in VR, and OnPlayerCinematicModeEnd, which does it after
     // the animation without VR.
@@ -98,6 +109,12 @@ internal static class DoorSync
             _someoneNew = false;
             SendUsed();
         }
+        if (_checkAll)
+        {
+            _checkAll = false;
+            Waiting.AddMissing(Used); // What is waiting already is newer.
+            _nextTry = 0f;
+        }
         // Bases are still being put together behind the loading screen, which would undo it.
         if (Waiting.Count == 0 || Time.unscaledTime < _nextTry || WaitScreen.IsWaiting)
         {
@@ -127,7 +144,8 @@ internal static class DoorSync
     {
         Used.Clear();
         Waiting.Clear();
-        _someoneNew = false;
+        _someoneNew = _checkAll = false;
+        _resyncUntil = 0f;
     }
 
     private static void Send(Vector3 place, bool open) =>
@@ -179,6 +197,18 @@ internal sealed class DoorMemory
             _doors.RemoveAt(0);
         }
         _doors.Add(new KeyValuePair<Vector3, bool>(place, open));
+    }
+
+    /// <summary>Takes over the doors from another list that this one doesn't have.</summary>
+    public void AddMissing(DoorMemory other)
+    {
+        foreach (KeyValuePair<Vector3, bool> door in other._doors)
+        {
+            if (!_doors.Exists(mine => Same(mine.Key, door.Key)))
+            {
+                Set(door.Key, door.Value);
+            }
+        }
     }
 
     public void Remove(Vector3 place)

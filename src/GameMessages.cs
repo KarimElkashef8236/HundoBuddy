@@ -6,47 +6,78 @@ namespace HundoBuddy;
 /// <summary>
 /// Short notes in the game's own message corner, where Nitrox also shows who joined. They wait until the
 /// loading screen is gone, so they aren't missed, and are always written to the log as well. Chat lines use the
-/// same corner (see VrChat), but are never logged.
+/// same corner (see VrChat), but are never logged. News about a friend in trouble goes before everything else.
 /// </summary>
 internal static class GameMessages
 {
     private const float Spacing = 1.5f;
     private const int MaxWaiting = 20;
 
-    private static readonly Queue<string> Waiting = new();
+    private static readonly Queue<string> Waiting = new(), Urgent = new();
+    private static bool _leftOut;
     private static float _nextAt;
 
-    public static void Show(string message)
+    /// <param name="logged">What to write in the log instead, for a message with a player's name in it.</param>
+    public static void Show(string message, string logged = null)
     {
-        Plugin.Log.LogWarning(message);
+        Plugin.Log.LogWarning(logged ?? message);
         if (Plugin.ShowMessages.Value)
         {
             Waiting.Enqueue(message);
         }
     }
 
-    /// <summary>A chat line. Never written to the log. When too many are waiting, new ones are dropped.</summary>
+    /// <summary>A chat line. Never written to the log. When too many are waiting, new ones are left out, and it says so.</summary>
     public static void ShowChat(string line)
     {
         if (Waiting.Count < MaxWaiting)
         {
             Waiting.Enqueue(line);
         }
+        else
+        {
+            _leftOut = true;
+        }
     }
 
-    /// <summary>For news about another player, which has their name in it: shown, but never written to the log.</summary>
-    public static void ShowUnlogged(string message) => Waiting.Enqueue(message);
+    /// <summary>A friend is in trouble: shown before anything that is waiting. Has their name in it, so it is never logged.</summary>
+    public static void ShowUrgent(string message) => Urgent.Enqueue(message);
 
-    public static void Clear() => Waiting.Clear();
+    public static void Clear()
+    {
+        Waiting.Clear();
+        Urgent.Clear();
+        _leftOut = false;
+    }
+
+    /// <summary>The next line to show, or null.</summary>
+    internal static string Next()
+    {
+        if (Urgent.Count > 0)
+        {
+            return Urgent.Dequeue();
+        }
+        if (Waiting.Count > 0)
+        {
+            return Waiting.Dequeue();
+        }
+        if (_leftOut)
+        {
+            _leftOut = false;
+            return "Some chat lines were left out, there were too many at once.";
+        }
+        return null;
+    }
 
     /// <summary>Called every frame by the plugin.</summary>
     public static void Tick()
     {
-        if (Waiting.Count == 0 || Time.unscaledTime < _nextAt || !Player.main || WaitScreen.IsWaiting)
+        if ((Waiting.Count == 0 && Urgent.Count == 0 && !_leftOut) || (Urgent.Count == 0 && Time.unscaledTime < _nextAt)
+            || !Player.main || WaitScreen.IsWaiting)
         {
             return;
         }
         _nextAt = Time.unscaledTime + Spacing;
-        ErrorMessage.AddMessage(Waiting.Dequeue());
+        ErrorMessage.AddMessage(Next());
     }
 }

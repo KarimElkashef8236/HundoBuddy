@@ -17,7 +17,7 @@ namespace HundoBuddy;
 internal static class DiscordFix
 {
     private static bool _resolved;
-    private static FieldInfo _discord;
+    private static FieldInfo _discord, _askingToJoin;
 
     // Prefix on NitroxClient...DiscordClient.UpdateActivity() and RespondJoinRequest(...).
     public static bool Connected_Prefix(MethodBase __originalMethod)
@@ -26,6 +26,7 @@ internal static class DiscordFix
         {
             _resolved = true;
             _discord = __originalMethod.DeclaringType?.GetField("discord", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            _askingToJoin = __originalMethod.DeclaringType?.GetField("showingWindow", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
             if (_discord == null)
             {
                 Plugin.Log.LogWarning("This Nitrox version's Discord code isn't what HundoBuddy expects, so its Discord crash fix is off.");
@@ -34,6 +35,12 @@ internal static class DiscordFix
         if (_discord == null || _discord.GetValue(null) != null)
         {
             return true;
+        }
+        // The answer to a join request can't be sent any more. Nitrox must still hear that its window is gone, or it
+        // never shows another one.
+        if (__originalMethod.Name == "RespondJoinRequest" && _askingToJoin?.FieldType == typeof(bool))
+        {
+            _askingToJoin.SetValue(null, false);
         }
         Plugin.Verbose("Skipped a Discord status update, because Nitrox isn't connected to Discord right now.");
         return false;

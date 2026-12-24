@@ -27,6 +27,8 @@ internal static class Social
             postfix: nameof(FriendWatch.Stats_Postfix));
 
         Hooks.Add(Hooks.Game, "BulkheadDoor", "Awake", typeof(DoorSync), postfix: nameof(DoorSync.Awake_Postfix));
+        Hooks.Add(Hooks.Client, "NitroxClient.Communication.Packets.Processors.BuildingResyncProcessor", "Process", typeof(DoorSync),
+            postfix: nameof(DoorSync.Resync_Postfix));
         foreach (string method in new[] { "OnHandClick", "OnPlayerCinematicModeEnd" })
         {
             Hooks.Add(Hooks.Game, "BulkheadDoor", method, typeof(DoorSync),

@@ -19,6 +19,8 @@ internal static class VrMenuFixes
         // Chat in the headset. See VrChat.
         Hooks.Add(Hooks.Client, "NitroxClient.GameLogic.ChatUI.PlayerChatManager", "AddMessage", typeof(VrChat), postfix: nameof(VrChat.AddMessage_Postfix));
         Hooks.Add(Hooks.Submersed, "SubmersedVR.VRCameraRig", "SetupPDA", typeof(VrChat), postfix: nameof(VrChat.SetupPda_Postfix));
+        Hooks.Add(Hooks.Submersed, "SubmersedVR.VirtualKeyboard", "OpenKeyboardWithText", typeof(VrChat), prefix: nameof(VrChat.KeyboardOpens_Prefix));
+        Hooks.Add(Hooks.Submersed, "SubmersedVR.VirtualKeyboard", "OnKeyboardClosed", typeof(VrChat), prefix: nameof(VrChat.KeyboardCloses_Prefix));
 
         Hooks.Add(Hooks.Client, "NitroxClient.MonoBehaviours.Gui.Chat.PlayerChat", "SetupChatComponents", typeof(VrMenuFixes), postfix: nameof(SetupChat_Postfix));
         Hooks.Add(Hooks.Submersed, "SubmersedVR.VirtualKeyboard", "OpenKeyboardOnTextField", typeof(VrMenuFixes), prefix: nameof(OpenKeyboard_Prefix));

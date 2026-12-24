@@ -29,9 +29,27 @@ internal static class ChatTests
         }
         Check("chat: an emoji is never cut in half", whole);
 
-        Check("chat: formatting is shown as typed", ChatText.Literal("<size=500>hi") == "<noparse><size=500>hi</noparse>");
-        string sneaky = ChatText.Literal("a</noparse></nopa</NoParse>rse><size=500>b");
-        Check("chat: formatting can't be smuggled in", sneaky == "<noparse>a<size=500>b</noparse>", sneaky);
+        string[] tricks = { "<size=500>hi", "</noparse ><size=500>b", "</noparse=1>", "<br><br>", "<<b>", "\\u003Csize=500>", "C:\\new" };
+        Check("chat: formatting is shown as typed", tricks.All(t =>
+        {
+            string shown = ChatText.Literal(t);
+            return shown.Replace("\u200B", "") == t && !shown.Where((c, i) => c is '<' or '\\' && (i + 1 == shown.Length || shown[i + 1] != '\u200B')).Any();
+        }));
+
+        // The queue in the message corner. Nothing shows it here, so nothing moves on by itself.
+        GameMessages.Clear();
+        for (int i = 0; i < 25; i++)
+        {
+            GameMessages.ShowChat("line " + i);
+        }
+        GameMessages.ShowUrgent("help");
+        var shownLines = new List<string>();
+        for (string line = GameMessages.Next(); line != null; line = GameMessages.Next())
+        {
+            shownLines.Add(line);
+        }
+        Check("messages: trouble goes first, and left out chat is mentioned once",
+            shownLines.Count == 22 && shownLines[0] == "help" && shownLines[1] == "line 0" && shownLines[20] == "line 19" && shownLines[21].Contains("left out"));
 
         Check("chat: a slash makes it a server command", ChatText.IsCommand("/help me", out string rest) && rest == "help me" && !ChatText.IsCommand("either/or", out rest) && rest == "either/or");
 

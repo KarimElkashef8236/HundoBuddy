@@ -62,7 +62,7 @@ internal static class HookTests
         string[] real = listener.Problems.Except(engineOnly).ToArray();
         Check("hooks: every one installed, or only stopped by Unity not running", installed + engineOnly.Length == expected,
             $"{installed} installed + {engineOnly.Length} need Unity = {expected}");
-        Check("hooks: the number in the README is right", expected == (submersedVr ? 28 : 18), expected.ToString());
+        Check("hooks: the number in the README is right", expected == (submersedVr ? 32 : 22), expected.ToString());
         Check("hooks: no other errors", real.Length == 0, string.Join(" | ", real));
 
         var problems = new List<string>();
@@ -91,6 +91,10 @@ internal static class HookTests
 
         bool labels = Has("BeaconLabel", "SetLabel") && Has("SubmersedVR.VirtualKeyboard", "OnKeyboardClosed");
         Check("hooks: typed names only with SubmersedVR", labels == submersedVr);
+        if (submersedVr)
+        {
+            Check("SubmersedVR: vibration, the pointer and its button were found", Haptics.Resolve() & PointerInput.Resolve());
+        }
     }
 
     private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;

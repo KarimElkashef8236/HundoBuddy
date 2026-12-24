@@ -21,9 +21,8 @@ internal static class SmallFixes
         // Riding along is as smooth as driving. See SmoothRide.
         SmoothRide.Register();
 
-        // The Cyclops: alarms for everyone aboard, and faults of the ship itself. See ShipAlarm and ShipFixes.
-        ShipAlarm.Register();
-        ShipFixes.Register();
+        // Everything about the Cyclops itself. See ShipFeatures.
+        ShipFeatures.Register();
 
         // Keep friends in the vehicle they just got into. RemoteMotion's prefixes ask it. See VehicleSeats.
         Hooks.Add(Hooks.Client, RemotePlayer, "SetVehicle", typeof(VehicleSeats), postfix: nameof(VehicleSeats.SetVehicle_Postfix));

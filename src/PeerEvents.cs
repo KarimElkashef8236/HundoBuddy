@@ -17,6 +17,14 @@ internal static class PeerEvents
     public const byte Marker = 0x21;
     public const byte Door = 0x22;
     public const byte ShipHit = 0x23;
+    public const byte AbandonShip = 0x24, HullSpare = 0x25;       // ShipHull
+    public const byte EngineHeat = 0x26, FireSpare = 0x27;        // ShipFires
+    public const byte Bite = 0x28, SystemsSpare = 0x29;           // ShipSystems
+    public const byte WheelHands = 0x2A, WheelSpare = 0x2B;       // HelmWheel
+    public const byte HelmSpare = 0x2C;                           // HelmControls
+    public const byte ShipDoor = 0x2D, InteriorSpare = 0x2E;      // ShipInterior
+    public const byte Cruise = 0x2F, CrewSpare = 0x30;            // ShipCrew
+    public const byte Creak = 0x31, LightMood = 0x32;             // ShipLife
 
     /// <param name="sender">The player it came from.</param>
     /// <param name="data">One byte with a meaning of the event's own.</param>

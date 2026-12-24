@@ -1,0 +1,64 @@
+using BepInEx.Configuration;
+
+namespace HundoBuddy;
+
+/// <summary>Everything HundoBuddy adds to the Cyclops, in one list. Each part has its own file.</summary>
+internal static class ShipFeatures
+{
+    private static readonly Feature[] Parts =
+    {
+        new("ShipHull", ShipHull.Tick, ShipHull.Reset),
+        new("ShipFires", ShipFires.Tick, ShipFires.Reset),
+        new("ShipSystems", ShipSystems.Tick, ShipSystems.Reset),
+        new("HelmWheel", HelmWheel.Tick, HelmWheel.Reset),
+        new("HelmControls", HelmControls.Tick, HelmControls.Reset),
+        new("ShipInterior", ShipInterior.Tick, ShipInterior.Reset),
+        new("ShipCrew", ShipCrew.Tick, ShipCrew.Reset),
+        new("ShipLife", ShipLife.Tick, ShipLife.Reset),
+    };
+
+    private static volatile bool _sessionEnded;
+
+    public static void Bind(ConfigFile config)
+    {
+        ShipHull.Bind(config);
+        ShipFires.Bind(config);
+        ShipSystems.Bind(config);
+        HelmWheel.Bind(config);
+        HelmControls.Bind(config);
+        ShipInterior.Bind(config);
+        ShipCrew.Bind(config);
+        ShipLife.Bind(config);
+    }
+
+    public static void Register()
+    {
+        ShipAlarm.Register();
+        ShipFixes.Register();
+        ShipHull.Register();
+        ShipFires.Register();
+        ShipSystems.Register();
+        HelmWheel.Register();
+        HelmControls.Register();
+        ShipInterior.Register();
+        ShipCrew.Register();
+        ShipLife.Register();
+        // Only noted here: Nitrox raises this in the middle of its own cleaning up.
+        NitroxBridge.SessionEnded += () => _sessionEnded = true;
+    }
+
+    /// <summary>Called every frame by the plugin, once Nitrox has loaded.</summary>
+    public static void Tick()
+    {
+        bool ended = _sessionEnded;
+        _sessionEnded = false;
+        foreach (Feature part in Parts)
+        {
+            if (ended)
+            {
+                part.Reset();
+            }
+            part.Tick();
+        }
+    }
+}

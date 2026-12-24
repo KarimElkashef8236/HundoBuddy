@@ -5,12 +5,69 @@ Play Subnautica multiplayer in VR, with motion controls. HundoBuddy is a BepInEx
 [SubmersedVR](https://github.com/Okabintaro/SubmersedVR) run together.
 
 > **Status:** 0.1.3 has been played for over an hour by two players in VR. What's new since then has passed its
-> automated tests, and 0.3.0 was also tried in the real game with two players, one of them in a simulated headset.
-> It hasn't been tried in a real headset yet. Back up your saves.
+> automated tests. It hasn't been tried in a real headset yet. Back up your saves.
 
 **Already have HundoBuddy?** Download
 [HundoBuddy-Updater.zip](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest/download/HundoBuddy-Updater.zip),
 extract it and double-click `Update HundoBuddy.bat`. You only need to do that once; see [Updating](#updating).
+
+## Changes in 0.4.0
+
+This one is about the Cyclops, for players who live in it instead of building a base. Everyone should have 0.4.0. It
+still works together with older versions, but then you miss what needs both sides.
+
+**At the helm, in VR**
+
+- **Hold the wheel.** Close your grip on it with one hand or both, and turn it to steer. Pull it towards you to rise,
+  push it away to dive. The stick still works. Hit the middle for the horn. Your friend sees your real hands on it.
+- **Cruise control.** Push the stick forward and click it. The ship keeps its speed, heading and depth, so whoever drives
+  can get up, cook and craft. It slows down and stops by itself before the sea floor, a wreck or a base.
+- **Buttons for your fingers.** Small copies of the helm's buttons sit left and right of the wheel.
+- **All three outside cameras work:** right trigger for the next, left trigger for the one before, A for the lamp, B to
+  go back. They no longer tilt your view.
+- **A seat that fits.** Hold X and move the right stick to shift it. Hold the right stick in to face the bow again.
+- **The right trigger presses the button you point at,** and no longer switches the floodlights while you do.
+
+**Living aboard**
+
+- **Vehicle upgrades without a base.** The Cyclops's own fabricator now also makes the Seamoth and Prawn Suit upgrades
+  that only a moonpool console could make. As in the game, you first scan the pieces of that console, or of an arm.
+- **A terminal in the launch bay** to name and paint the docked Seamoth or Prawn Suit. The game has it, switched off.
+- **Light moods.** Hold the inside light switch for half a second: evening, deep blue, red night watch. Hold the
+  floodlight switch for high beams. Your friend sees the same, and the ship remembers it.
+- **The hull groans** when you go deep or dive fast, and you both hear the same groan. In VR you feel the engine.
+- **Beds work.** When everyone in the session lies in bed, the night passes.
+- **Knock on the walls.** In VR, make a fist and rap on a wall, door or window: everyone aboard hears it there.
+- **Everyone aboard shows in the hologram** next to the helm, as a dot in their colour.
+- **"Look here" markers from inside.** Point through the windows, also from the helm. A marker on the ship sails along.
+- **Duck under the smoke.** In VR, bend down when the ship is full of smoke, and you see better.
+- **Cool the engine.** Spray it with a fire extinguisher, so your friend can go flat out for longer.
+- **Short notes** say where a new leak is and who took the helm, and the ship says when its power is low.
+
+**Smoother**
+
+- **Riding along no longer judders,** and neither does walking through the ship. On a passenger's screen, a moving ship's
+  speed varied by 9.9% from frame to frame in our test. Now it is 0.1%.
+- **The ship keeps its speed when the other one takes the helm,** and a parked ship stays where it is.
+- **Ladders and hatches blink for a moment instead of jumping.** You keep looking the way you looked, and the tool you
+  held comes back in your hand.
+- **Your view stays level** while a Seamoth or Prawn Suit is launched or docked, and in bed.
+- **Menus stay where you opened them** while the ship turns.
+- **Joining in VR is faster.** Nitrox loaded one object per frame.
+
+**The same ship for everyone**
+
+- **Health, leaks and fires are shared.** Before, a passenger could see a healthy ship that was about to break, and fires
+  burned in one game only. Spraying a fire together now adds up.
+- **Everyone hears "abandon ship"** and sees how many seconds are left. The ship no longer explodes early around your
+  friend because the pilot stood up.
+- **A damaged ship has its leaks again after loading,** so it can be repaired. Who joins later sees them too.
+- **Creature attacks and engine warnings reach everyone aboard,** with the alarm and the ship's voice. Crabsquids and
+  ampeels now hurt the ship whoever's game moves them.
+- **Rejoining puts you where you left aboard,** wherever the ship has gone since. If you die, you wake up in the ship.
+- **Locker doors, the dive hatch and leaning** aboard are now seen by your friend.
+- **The ship's voice no longer falls silent** after you have been outside, the thermal reactor charges with two aboard,
+  the sonar stops when the pilot gets up, and batteries show their real charge.
 
 ## Changes in 0.3.0
 
@@ -119,6 +176,13 @@ Everyone should have 0.3.0 for the new things. It still works together with 0.1.
 | Creatures you kill live on for your friend | Only the game that moves a creature may finish its death | Asks the server for the creature first, with Nitrox's own request |
 | Bulkhead doors differ between players | Nitrox doesn't send them | Shares each door that is used |
 | Chat can't be read or written in VR | Nitrox's window sits at the edge of a monitor and needs a keyboard | Shows lines in the message corner; a Chat button on the PDA |
+| Riding in a Cyclops judders | The ship moves in physics steps that don't match the headset's frames, and is placed where the last message said | Draws ships between those steps, on the server's clock |
+| Walking aboard judders | Nitrox moves you in physics steps, some frames twice and some not at all | Moves you once per frame, by the frame's own time |
+| Health, leaks and fires in a Cyclops differ | Nitrox sends them only along with something else, or not at all | Shares them, with Nitrox's own messages where it has them |
+| The Cyclops explodes early for passengers | When the pilot stands up during the countdown, Nitrox reports the ship as destroyed | Holds that message back until the real end |
+| You rejoin in open water | Nitrox puts you where you stood in the world, not in the ship | Puts you where you stood aboard |
+| Joining takes long in VR | Nitrox divides its loading time by a frame limit that SteamVR sets to -1 | Gives loading a fixed slice of each frame |
+| Lying down leaves a black screen | The server keeps the time, and never answers | Wakes you, and skips the night when everyone sleeps |
 | The game crashes after Discord closes | Nitrox calls into the connection it has already freed | Skips those calls until it has reconnected |
 
 If Nitrox isn't loaded, HundoBuddy patches nothing, so single-player VR is unaffected.
@@ -151,7 +215,7 @@ Everyone playing needs:
 
 1. Back up your saves.
 2. Remove `BepInEx/plugins/NitroxVrCompat` if you have it. Don't run both.
-3. Extract `HundoBuddy-0.3.0.zip` from the
+3. Extract `HundoBuddy-0.4.0.zip` from the
    [latest release](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest) into the folder containing
    `Subnautica.exe`.
 4. In the Nitrox launcher's options, replace the Subnautica launch arguments (`-vrmode none`) with
@@ -180,7 +244,7 @@ shortcut. It checks for a new version, installs it, then opens Nitrox, so everyo
 
 Work through these in order. `BepInEx/LogOutput.log` has the details if one fails.
 
-1. **Log:** lines starting `Hooked`, ending at `(57/57)`. Without SubmersedVR there are 36.
+1. **Log:** lines starting `Hooked`, ending at `(147/147)`. Without SubmersedVR there are 98.
 2. **Menu:** you get past the warning screen, and the controllers work in the main menu.
 3. **Solo join:** you can join a server and move around.
 4. **Friend visible:** your friend appears with a body and name, and animates.
@@ -203,7 +267,13 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 18. **Creatures:** kill a fish near your friend. It is dead for them too.
 19. **Doors:** open and close a bulkhead door. It moves for your friend too.
 20. **Leaning:** lean sideways without the stick. Your friend sees your body follow.
-21. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
+21. **Steering:** sit at a Cyclops's helm, close your grip on the wheel and turn it. The ship turns, and your friend sees
+    your hands on the wheel.
+22. **Cruise control:** push the stick forward, click it, and get up. The ship keeps going, and your friend hears the engine.
+23. **Riding:** stand aboard while your friend steers. The sea outside passes smoothly.
+24. **Fire and damage:** when something hits the ship, both of you see the same health, leaks and fires.
+25. **Sleep:** at night, both lie down in a bed. The picture fades, and it is day.
+26. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
 
 ## Config
 
@@ -215,6 +285,33 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Diagnostics.VerboseLogging` | `false` | Extra log detail for bug reports |
 | `Movement.SmoothRemotePlayers` | `true` | Smooth other players' movement. Turn off to compare with Nitrox's own |
 | `Movement.ShareLeaning` | `true` | Let others see you lean and step around your room, up to 40 cm |
+| `Movement.SmoothRides` | `true` | Show a Cyclops, Seamoth or Prawn Suit another player drives as smoothly as they see it themselves. Turn off to compare with Nitrox's own movement |
+| `Movement.SmoothWalking` | `true` | Walk through a Cyclops as smoothly as through a seabase. Turn off to compare with Nitrox's own movement |
+| `Cyclops.GrabWheel` | `true` | VR: at the Cyclops's helm, close your grip near the wheel to hold it, with one hand or both, and turn it to steer. The thumbstick still drives forward and back, and steers while nobody holds the wheel |
+| `Cyclops.WheelPushPull` | `true` | VR: while you hold the Cyclops's wheel, pull it towards you to rise and push it away to dive |
+| `Cyclops.PushHorn` | `true` | VR: hit the middle of the Cyclops's wheel with your hand to sound the horn |
+| `Cyclops.HelmPad` | `true` | In VR, show small copies of the helm's buttons beside the Cyclops's wheel, which you press with a fingertip. The big ones keep working |
+| `Cyclops.SeatForward` | `0` | In VR, moves you forward (metres) in the Cyclops's pilot seat, or back below 0. At the helm you can also hold X and push the right stick right or left |
+| `Cyclops.SeatHeight` | `0` | In VR, moves you up (metres) in the Cyclops's pilot seat, or down below 0. At the helm you can also hold X and push the right stick up or down |
+| `Cyclops.CruiseControl` | `true` | At the helm, push the stick forward and click it (keyboard: hold W and press X, gamepad: stick and jump) to keep the Cyclops sailing while you walk around. It stops before it hits something |
+| `Cyclops.VehicleUpgradesAboard` | `true` | Make Seamoth and Prawn Suit upgrades at the Cyclops's own fabricator, without building a moonpool |
+| `Cyclops.LaunchBayTerminal` | `true` | Switch on the terminal in the Cyclops's launch bay, where you name and paint the docked Seamoth or Prawn Suit |
+| `Cyclops.LightMoods` | `true` | Hold the Cyclops's inside light switch for half a second to change the mood: normal, evening, deep blue, red night watch. You both see it |
+| `Cyclops.HighBeams` | `true` | Hold the Cyclops's floodlight switch for half a second to turn on high beams that reach further ahead. You both see them |
+| `Cyclops.HullCreaks` | `true` | The Cyclops's hull groans now and then when you go deep, and when you dive fast. You both hear the same groan |
+| `Cyclops.FeelTheShip` | `true` | In VR you feel the Cyclops in your hands: a soft hum at the engine and at full speed, and a touch when it sets off, stops hard or scrapes along something |
+| `Cyclops.PowerLowVoice` | `true` | The Cyclops tells you when its power falls below 20 percent, at most once in five minutes |
+| `Cyclops.SleepTogether` | `true` | When everyone in the session lies in bed, the time skips ahead: at night to noon, during the day to midnight. Everyone needs HundoBuddy for it, and one of you must be allowed to change the time, which the host is |
+| `Cyclops.Knock` | `true` | In VR, make a fist and rap on a wall, door, window or locker in the Cyclops: everyone aboard hears it there. Off also mutes your friend's knocking |
+| `Cyclops.CrewOnHologram` | `true` | Show everyone aboard as a small dot in the hologram of the Cyclops next to the helm, in the colour they have in Nitrox |
+| `Cyclops.SayWhoHasTheHelm` | `true` | Show a short note when another player sits down at the helm while you are elsewhere on the ship, at most once a minute |
+| `Cyclops.LeakNotes` | `true` | Show a short note when the Cyclops you are in springs a leak, with the room and the side of the ship to weld |
+| `Cyclops.SmoothLadders` | `true` | In VR, ladders and hatches blink for a moment instead of jumping. You keep looking the way you looked, and your tool comes back in your hand |
+| `Cyclops.CalmDocking` | `true` | In VR, keep your view level while the Seamoth or Prawn suit is launched or docked, instead of tilting it along |
+| `Cyclops.DuckUnderSmoke` | `true` | In VR, bend down or crouch when the Cyclops is full of smoke, and you see better: the smoke is thinner near the floor |
+| `Cyclops.CoolTheEngine` | `true` | Spray the Cyclops's engine with a fire extinguisher to cool it down, so you can go flat out for longer before it catches fire |
+| `Cyclops.ShareAlarm` | `true` | Start the Cyclops's alarm for everyone aboard when something hits it, not only for whoever drives |
+| `Cyclops.CountEveryBite` | `true` | Crabsquids and ampeels hurt the Cyclops whoever's game moves them. Without this, many of their bites do nothing in multiplayer. Both players need it on |
 | `Hands.ShareMyHands` | `true` | Send your VR hand and finger movements to other HundoBuddy players, and let them see you use your PDA and tools |
 | `Hands.ShowOtherHands` | `true` | Show other players' VR hand movements, PDA and tool sparks |
 | `Hands.ShowOtherFingers` | `true` | Also curl their fingers the way they do |

@@ -15,6 +15,8 @@ internal static class ShipFeatures
         new("ShipInterior", ShipInterior.Tick, ShipInterior.Reset),
         new("ShipCrew", ShipCrew.Tick, ShipCrew.Reset),
         new("ShipLife", ShipLife.Tick, ShipLife.Reset),
+        new("ShipHome", ShipHome.Tick, ShipHome.Reset),
+        new("ShipWorkshop", ShipWorkshop.Tick, ShipWorkshop.Reset),
     };
 
     private static volatile bool _sessionEnded;
@@ -29,6 +31,8 @@ internal static class ShipFeatures
         ShipInterior.Bind(config);
         ShipCrew.Bind(config);
         ShipLife.Bind(config);
+        ShipHome.Bind(config);
+        ShipWorkshop.Bind(config);
     }
 
     public static void Register()
@@ -43,6 +47,8 @@ internal static class ShipFeatures
         ShipInterior.Register();
         ShipCrew.Register();
         ShipLife.Register();
+        ShipHome.Register();
+        ShipWorkshop.Register();
         // Only noted here: Nitrox raises this in the middle of its own cleaning up.
         NitroxBridge.SessionEnded += () => _sessionEnded = true;
     }

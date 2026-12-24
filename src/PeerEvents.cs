@@ -25,6 +25,8 @@ internal static class PeerEvents
     public const byte ShipDoor = 0x2D, InteriorSpare = 0x2E;      // ShipInterior
     public const byte Cruise = 0x2F, CrewSpare = 0x30;            // ShipCrew
     public const byte Creak = 0x31, LightMood = 0x32;             // ShipLife
+    public const byte InBed = 0x33, HomeSpare = 0x34;             // ShipHome
+    public const byte WorkshopSpare = 0x35;                       // ShipWorkshop
 
     /// <param name="sender">The player it came from.</param>
     /// <param name="data">One byte with a meaning of the event's own.</param>

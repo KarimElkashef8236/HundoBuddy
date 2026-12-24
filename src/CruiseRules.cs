@@ -1,0 +1,148 @@
+using System;
+using UnityEngine;
+
+namespace HundoBuddy;
+
+/// <summary>Why the cruise control went off. Sent to the other players, so numbers must stay as they are.</summary>
+internal enum CruiseEnd : byte
+{
+    Quiet = 0, // Nothing to say, as when the ship is gone.
+    Switched = 1,
+    Steered = 2,
+    EngineOff = 3,
+    NoPower = 4,
+    Hit = 5,
+    HelmTaken = 6,
+    Blocked = 7,
+    Unseen = 8,
+    Left = 9,
+    Deep = 10,
+    Stuck = 11,
+}
+
+/// <summary>
+/// The sums behind the cruise control: how hard to push which way, and when to stop. The ship loses half its speed
+/// every second and a bit, so without power it rolls on for two metres for every metre per second. Pure code, for testing.
+/// </summary>
+internal static class CruiseRules
+{
+    public const float Drag = 0.5f;             // The ship's own, per second.
+    public const float StopAt = 12f;            // Metres of water to keep in front of the bow.
+    public const float Arrived = 14f;           // Close enough to that to call it stopped.
+    public const float SlowEnough = 1.2f;       // Below the speed at which a bump does damage.
+    public const float DeepestStart = 5f;       // Metres above crush depth. Room for a ship that is still sinking.
+    public const float Deepest = 3f;
+    public const float RepeatEvery = 2f;        // Tells the other players again, for whoever comes aboard later.
+    public const float ForgetAfter = 7f;
+    private const float LeastStick = 0.3f;
+
+    // ---------- Setting it ----------
+
+    /// <summary>Whether the stick is far enough forward to set a speed. Leaning it a little is not meant.</summary>
+    public static bool PushedForward(float stick) => stick > LeastStick;
+
+    /// <summary>The push to keep up. Nobody holds a stick at exactly full, so nearly full counts as that.</summary>
+    public static float Held(float stick) => stick >= 0.85f ? 1f : Mathf.Max(stick, LeastStick);
+
+    /// <summary>Whether the ship stays clear of its crush depth when it is set now.</summary>
+    public static bool DeepEnough(float depth, float sinking, float crushDepth) =>
+        depth + Mathf.Max(0f, sinking) / Drag <= crushDepth - DeepestStart;
+
+    // ---------- Steering ----------
+
+    /// <summary>The speed from which the ship still rolls out in time, with this much open water ahead.</summary>
+    public static float AllowedSpeed(float clear) => Mathf.Max(0f, clear - StopAt) * Drag;
+
+    /// <param name="held">The push the player set.</param>
+    /// <param name="push">What a full push adds to the speed each second.</param>
+    public static float Forward(float held, float speed, float allowed, float push) =>
+        push > 0.01f ? Mathf.Clamp((allowed - speed) * 1.5f / push, -1f, held) : 0f;
+
+    /// <summary>Back to the heading, without swinging past it.</summary>
+    /// <param name="off">Radians to turn, to the right when positive.</param>
+    /// <param name="push">What a full push adds to the turn each second.</param>
+    public static float Turn(float off, float push) =>
+        push > 0.01f && Mathf.Abs(off) > 0.005f ? Mathf.Clamp(off / push, -0.5f, 0.5f) : 0f;
+
+    /// <summary>Back to the depth, slowly enough not to bob.</summary>
+    /// <param name="up">Metres to rise.</param>
+    /// <param name="rising">How fast the ship already rises.</param>
+    public static float Rise(float up, float rising, float push)
+    {
+        if (push <= 0.01f || (Mathf.Abs(up) < 0.15f && Mathf.Abs(rising) < 0.05f))
+        {
+            return 0f;
+        }
+        return Mathf.Clamp((up * 0.25f - rising * 0.8f) / push, -0.5f, 0.5f);
+    }
+
+    // ---------- Telling the others ----------
+
+    private const byte On = 0x80, SlowsDown = 0x01;
+
+    public static byte PackOn(bool slowing) => (byte)(On | (slowing ? SlowsDown : 0));
+
+    public static byte PackOff(CruiseEnd why) => (byte)why;
+
+    public static bool IsOn(byte data) => (data & On) != 0;
+
+    public static bool IsSlowing(byte data) => IsOn(data) && (data & SlowsDown) != 0;
+
+    public static CruiseEnd EndOf(byte data) => (CruiseEnd)data;
+
+    /// <summary>What to say when it goes off, or null for nothing. A newer version may know more reasons.</summary>
+    public static string Text(CruiseEnd why, bool mine) => why switch
+    {
+        CruiseEnd.Quiet => null,
+        CruiseEnd.Steered => "Cruise control off: steering by hand.",
+        CruiseEnd.EngineOff => "Cruise control off: the engine is off.",
+        CruiseEnd.NoPower => "Cruise control off: no power.",
+        CruiseEnd.Hit => "Cruise control off: the ship hit something.",
+        CruiseEnd.HelmTaken => mine ? "Cruise control off: someone else took the helm." : "Cruise control off: the helm changed hands.",
+        CruiseEnd.Blocked => "The ship stopped: something is ahead.",
+        CruiseEnd.Unseen => "The ship stopped: the sea ahead hasn't loaded.",
+        CruiseEnd.Left => mine ? "Cruise control off: you left the ship." : "Cruise control off: whoever set it left the ship.",
+        CruiseEnd.Deep => "Cruise control off: too close to crush depth.",
+        CruiseEnd.Stuck => "Cruise control off: the ship is stuck.",
+        _ => "Cruise control off.",
+    };
+}
+
+/// <summary>
+/// Whether the pilot takes over by pushing the stick. It has to be let go first: they still hold it forward after
+/// setting the cruise control, and when they walk up to the chair. Pure code, for testing.
+/// </summary>
+internal sealed class HelmStick
+{
+    private bool _letGo;
+
+    /// <summary>Nobody at the helm, or it was only just set.</summary>
+    public void Restart() => _letGo = false;
+
+    public bool TakesOver(Vector3 stick)
+    {
+        float most = Math.Max(Math.Abs(stick.x), Math.Max(Math.Abs(stick.y), Math.Abs(stick.z)));
+        if (!_letGo)
+        {
+            _letGo = most < 0.2f;
+            return false;
+        }
+        return most > 0.5f;
+    }
+}
+
+/// <summary>Notices that the ship pushes against something without getting anywhere. Pure code, for testing.</summary>
+internal sealed class StuckWatch
+{
+    private const float Patience = 5f;
+    private float _movedAt = float.NaN;
+
+    public bool Update(float now, float forward, float speed)
+    {
+        if (float.IsNaN(_movedAt) || forward < 0.25f || speed > 0.7f)
+        {
+            _movedAt = now;
+        }
+        return now - _movedAt > Patience;
+    }
+}

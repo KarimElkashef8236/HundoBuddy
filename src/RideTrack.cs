@@ -158,6 +158,13 @@ internal sealed class RideTrack
         return s * s / (4 * Reach) - Reach / (2 * Math.PI * Math.PI) * (Math.Cos(Math.PI * since / Reach) + 1);
     }
 
+    /// <summary>How much of a jump is still to be made up for: 1 at first, 0 at the end, without a jolt at either.</summary>
+    internal static float GlideLeft(float share)
+    {
+        float s = Math.Max(0f, Math.Min(1f, share));
+        return 1f - s * s * s * (s * (6f * s - 15f) + 10f);
+    }
+
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
     private static float Dot(Quaternion a, Quaternion b) => a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;

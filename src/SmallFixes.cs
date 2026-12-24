@@ -18,8 +18,9 @@ internal static class SmallFixes
         Hooks.Add(Hooks.Client, "NitroxClient.GameLogic.CyclopsPawn", "MaintainPosition", typeof(RemoteMotion),
             postfix: nameof(RemoteMotion.MaintainPosition_Postfix));
 
-        // Riding along is as smooth as driving. See SmoothRide.
+        // Riding along is as smooth as driving, and so is walking aboard. See SmoothRide and SmoothStride.
         SmoothRide.Register();
+        SmoothStride.Register();
 
         // Everything about the Cyclops itself. See ShipFeatures.
         ShipFeatures.Register();

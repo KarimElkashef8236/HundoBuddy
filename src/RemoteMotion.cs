@@ -151,10 +151,15 @@ internal static class RemoteMotion
 
     // Postfix on NitroxClient.GameLogic.CyclopsPawn.MaintainPosition(), which has just put a body at the place from the
     // last packet. Runs every frame for everyone in a Cyclops, so smoothing here keeps the order of everything
-    // after it. Nitrox's own record of where the player is stays exact.
-    public static void MaintainPosition_Postfix(GameObject ___RealObject, bool ___isLocalPlayer)
+    // after it. Nitrox's own record of where the player is stays exact. For yourself, see SmoothStride.
+    public static void MaintainPosition_Postfix(GameObject ___RealObject, GameObject ___Handle, bool ___isLocalPlayer)
     {
-        if (___isLocalPlayer || _followFailures > MaxFailures || !Plugin.SmoothRemotePlayers.Value)
+        if (___isLocalPlayer)
+        {
+            SmoothStride.Show(___RealObject, ___Handle);
+            return;
+        }
+        if (_followFailures > MaxFailures || !Plugin.SmoothRemotePlayers.Value)
         {
             return;
         }

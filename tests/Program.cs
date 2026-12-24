@@ -59,6 +59,7 @@ internal static class Program
                     CodecTests.Run();
                     CompatTests.Run();
                     RideTests.Run();
+                    ShipTests.Run();
                     BodyTests.Run();
                     QueueTests.Run();
                     KillTests.Run();

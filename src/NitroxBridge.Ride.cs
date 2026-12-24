@@ -65,4 +65,29 @@ internal static partial class NitroxBridge
         position = new Vector3((float)_v3X.GetValue(p), (float)_v3Y.GetValue(p), (float)_v3Z.GetValue(p));
         rotation = new Quaternion((float)_qX.GetValue(r), (float)_qY.GetValue(r), (float)_qZ.GetValue(r), (float)_qW.GetValue(r));
     }
+
+    private static bool _throttleResolved;
+    private static Type _cyclopsReplicator;
+    private static FieldInfo _throttleApplied;
+
+    /// <summary>Whether another player is at this Cyclops's helm and pushing the stick.</summary>
+    public static bool FriendPushesThrottle(GameObject ship)
+    {
+        if (!_throttleResolved)
+        {
+            _cyclopsReplicator = Hooks.FindType(Client, "NitroxClient.MonoBehaviours.Vehicles.CyclopsMovementReplicator");
+            if (_cyclopsReplicator == null)
+            {
+                return false; // No Nitrox, or not loaded yet.
+            }
+            _throttleResolved = true;
+            _throttleApplied = _cyclopsReplicator.GetField("throttleApplied", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (_throttleApplied == null)
+            {
+                Plugin.Log.LogWarning("Couldn't find how Nitrox marks a friend's throttle, so the Cyclops's noise reads too low while they drive.");
+            }
+        }
+        return _throttleApplied != null && ship && ship.GetComponent(_cyclopsReplicator) is Component replicator && replicator
+               && (bool)_throttleApplied.GetValue(replicator);
+    }
 }

@@ -136,6 +136,8 @@ internal static class Hooks
 
             Add("SubmersedVR", "SubmersedVR.SteamVrGameInput", "ShouldIgnore", typeof(InputFixes), postfix: nameof(InputFixes.ShouldIgnore_Postfix));
 
+            LeanSync.Register();
+
             // Keep SubmersedVR's player-body patches off remote players. See RemoteArmsGuard.
             foreach (string method in new[] { "Start", "Reconfigure", "StartInspectObjectAsync" })
             {

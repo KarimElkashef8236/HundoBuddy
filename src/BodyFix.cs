@@ -12,7 +12,8 @@ namespace HundoBuddy;
 /// attached. This builds a clean copy for remote players:
 ///   - the copy is made inside an inactive holder, so none of the copied scripts ever wake up,
 ///   - the arm bones get their original, pre-VR layout back (see BoneSnapshot),
-///   - VR scripts, cameras and audio listeners are removed, since they only belong on the local player.
+///   - VR scripts, cameras and audio listeners are removed, since they only belong on the local player,
+///   - the PDA is put away, in case yours is open.
 /// </summary>
 internal static class BodyFix
 {
@@ -156,6 +157,7 @@ internal static class BodyFix
     /// <summary>Nitrox expects the prototype inactive under Multiplayer.Main, as its own version leaves it.</summary>
     private static void Finish(GameObject clone, GameObject holder, Transform parent)
     {
+        RemotePda.HideOn(clone);
         clone.SetActive(false);
         clone.transform.SetParent(parent, false);
         UnityEngine.Object.Destroy(holder);

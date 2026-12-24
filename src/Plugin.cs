@@ -88,6 +88,7 @@ public sealed class Plugin : BaseUnityPlugin
             "Say so when another player is running out of air or badly hurt, and turn their marker red.");
         ShowFriendDepth = Config.Bind("Together", "ShowFriendDepth", true,
             "Show how deep other players are on their markers.");
+        ShipFeatures.Bind(Config);
 
         Hooks.Initialize(new Harmony(Guid));
         Log.LogInfo($"{Name} {Version} loaded. Waiting for Nitrox; nothing is patched in single-player.");
@@ -125,6 +126,7 @@ public sealed class Plugin : BaseUnityPlugin
         HeldItemFix.Tick();
         GameMessages.Tick();
         Social.Tick();
+        ShipFeatures.Tick();
     }
 
     private static bool _handSyncScheduled, _handSyncFromUpdate;

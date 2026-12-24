@@ -61,6 +61,7 @@ internal static class Program
                     QueueTests.Run();
                     NoticeTests.Run();
                     WireTests.Run();
+                    SmallFixTests.Run();
                     break;
                 // Hooks can only be installed once per process, so each setup is its own run.
                 case "hooks-vr":

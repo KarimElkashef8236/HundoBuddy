@@ -24,7 +24,7 @@ internal static class RemoteArmsGuard
 
     public static bool InRemote => _remoteDepth > 0;
 
-    private static bool IsLocal(ArmsController arms)
+    internal static bool IsLocal(ArmsController arms)
     {
         try
         {

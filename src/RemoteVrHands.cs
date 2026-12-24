@@ -161,7 +161,7 @@ internal sealed class RemoteVrHands : MonoBehaviour
         // While HundoBuddy's smoother turns the torso, it follows each new body yaw with a time constant of
         // RotationCorrectionTime. A pose is held between samples, which already adds half a sample interval of
         // delay on average, so smooth by the rest, and the hands and the torso share one delay. When Nitrox
-        // turns the torso itself (inside a Cyclops, or with smoothing off), it turns with almost no delay, so
+        // turns the torso itself (with smoothing off), it turns with almost no delay, so
         // the hands only get enough smoothing to hide the steps between samples.
         if (!_smoother && Time.time >= _nextSmootherLookup)
         {

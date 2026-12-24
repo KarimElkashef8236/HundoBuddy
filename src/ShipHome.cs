@@ -1,3 +1,4 @@
+using System;
 using BepInEx.Configuration;
 using UnityEngine;
 
@@ -17,6 +18,7 @@ internal static class ShipHome
     private static readonly Feature[] Slow =
     {
         new("Modules of a parked ship", ParkedShip.Tick, ParkedShip.Reset),
+        new("A steady ship", ShipSteady.Tick, ShipSteady.Reset),
         new("Waking up aboard", WakeAboard.Tick, WakeAboard.Reset),
         new("Medical cabinets", MedicalCabinets.Tick, MedicalCabinets.Reset),
         new("Picture frames", PictureFrames.Tick, PictureFrames.Reset),
@@ -40,6 +42,29 @@ internal static class ShipHome
         MedicalCabinets.Register();
         PictureFrames.Register();
         ShipFurniture.Register();
+        Application.quitting += Closing;
+    }
+
+    /// <summary>
+    /// With Nitrox, leaving closes the game at once. No session ends then, and no Tick or Reset comes any more, so what
+    /// changed in the last seconds was lost.
+    /// </summary>
+    internal static void Closing()
+    {
+        SaveNow(HomeMemory.SaveNow);
+        SaveNow(PhotoWall.SaveNow);
+    }
+
+    private static void SaveNow(Action save)
+    {
+        try
+        {
+            save();
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogWarning($"Couldn't save what HundoBuddy remembers about your ship while closing: {e.GetType().Name}");
+        }
     }
 
     /// <summary>Called every frame, once Nitrox has loaded.</summary>

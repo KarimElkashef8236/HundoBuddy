@@ -141,6 +141,13 @@ internal static class ShipCrewTests
         stick.Restart();
         Check("cruise: walking up to the chair and sitting down doesn't", !stick.TakesOver(new Vector3(0f, 0f, 1f), false));
 
+        // Typed at the helm. ShipCruise starts over in every frame of it, and the last letter can still be down afterwards.
+        stick.TakesOver(Vector3.zero, false);
+        stick.Restart();
+        bool typed = stick.TakesOver(new Vector3(0f, 0f, -1f), false) || stick.TakesOver(Vector3.zero, false);
+        Check("cruise: a letter still down after typing in the chat doesn't end it, steering again does",
+            !typed && stick.TakesOver(new Vector3(-1f, 0f, 0f), false));
+
         // With the wheel in hand, the first two numbers are the wheel's. The thumb pushes the stick until it is set.
         bool Ends(float set, params float[] then)
         {

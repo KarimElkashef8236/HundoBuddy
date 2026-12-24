@@ -86,8 +86,8 @@ internal static class Knocking
             return false;
         }
         PDA pda = player.GetPDA();
-        left = !(pda && pda.isInUse);
-        right = Inventory.main.GetHeld() == null;
+        left = !(pda && pda.isInUse) && !ShipHands.IsHolding(true);
+        right = Inventory.main.GetHeld() == null && !ShipHands.IsHolding(false);
         return left || right;
     }
 
@@ -139,6 +139,18 @@ internal static class Knocking
         Play(place, Volume(data));
         Haptics.Buzz(left ? Haptics.Hand.Left : Haptics.Hand.Right, 0.04f, 90f, Volume(data));
         PeerEvents.Send(PeerEvents.Knock, data, _ship.transform.InverseTransformPoint(place), Quaternion.identity);
+    }
+
+    /// <summary>A hand closes around something of metal, such as a rung. Heard like a soft knock.</summary>
+    /// <param name="place">In the ship's axes.</param>
+    public static void Tap(SubRoot ship, Vector3 place)
+    {
+        if (!ShipInterior.Knock.Value)
+        {
+            return;
+        }
+        Play(ship.transform.TransformPoint(place), Volume(0));
+        PeerEvents.Send(PeerEvents.Knock, 0, place, Quaternion.identity);
     }
 
     /// <summary>The part of this ship that the knuckles ran into. You, friends and docked vehicles aren't part of it.</summary>

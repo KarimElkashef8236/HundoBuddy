@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using HarmonyLib;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace HundoBuddy;
 
@@ -19,50 +17,20 @@ namespace HundoBuddy;
 /// </summary>
 internal static class HelmPad
 {
-    private enum Look { Missing, Off, Ready }
+    private const float StartsWithin = 8f;
 
-    private sealed class Plate
-    {
-        public LeftHandButton Button;
-        public Image Real, Copy;
-        public HelmPadLayout.Spot Spot;
-        public CyclopsEngineChangeState Engine;  // Only for the engine button.
-        public bool NeedsEngine, CanBeMissing;
-        public Image RealIcon, Icon;             // The turning screw on the engine button.
-        public TextMeshProUGUI RealCount, Count; // The number of decoys.
-        public Look Look;
-        public float BlockedUntil, LitUntil;
-    }
+    private static readonly FingerPad Pad = new("HundoBuddyHelmPad");
+    private static readonly List<FingerPlate> Speeds = new();
 
-    private sealed class Panel
-    {
-        public Transform Root;
-        public readonly List<Plate> Plates = new();
-        public readonly FingerPress[] Fingers = { new(), new() }; // Left and right hand.
-    }
-
-    private sealed class Finger
-    {
-        public Haptics.Hand Hand;
-        public Transform Middle, Tip;
-        public GameObject Controller;
-        public readonly ControllerTracking Tracking = new();
-    }
-
-    private const float TipBeyondJoint = 0.02f;
-    private const float BlockFor = 0.5f, LightFor = 0.15f, StartsWithin = 8f, LookAgain = 1f;
-    private const string Click = "event:/sub/cyclops/interface_select"; // Nitrox doesn't pass this one on.
-
-    private static readonly Panel[] Panels = { new(), new() };
-    private static readonly Finger[] Fingers = { new() { Hand = Haptics.Hand.Left }, new() { Hand = Haptics.Hand.Right } };
+    // Whether a hand is on the steering wheel, where its fingers sweep past the buttons.
+    private static readonly Func<Haptics.Hand, bool> HoldsWheel = hand => HelmWheel.IsHolding(hand == Haptics.Hand.Left);
 
     private static ConfigEntry<bool> _on;
     private static AccessTools.FieldRef<CyclopsEngineChangeState, bool> _starting, _justPressed;
-    private static FMODAsset _click;
-    private static GameObject _root;
-    private static SubRoot _ship;
     private static CyclopsMotorMode _motor;
-    private static float _startingSince, _lookAt;
+    private static CyclopsEngineChangeState _engine;
+    private static FingerPlate _engineButton;
+    private static float _startingSince;
     private static bool _failed;
 
     public static void Bind(ConfigFile config) =>
@@ -83,7 +51,7 @@ internal static class HelmPad
         {
             return;
         }
-        if (!_root)
+        if (!Pad.Exists)
         {
             Remove();
             if (!Build(ship))
@@ -96,92 +64,10 @@ internal static class HelmPad
         Refresh();
         if (HelmCameras.Open || HelmSeat.Shifting || !HelmControls.HandsFree() || Player.main.GetPDA().isInUse)
         {
-            foreach (Panel panel in Panels)
-            {
-                foreach (FingerPress press in panel.Fingers)
-                {
-                    press.Lost();
-                }
-            }
+            Pad.Lost();
             return;
         }
-        float now = Time.unscaledTime;
-        if (now >= _lookAt)
-        {
-            _lookAt = now + LookAgain;
-            FindControllers();
-        }
-        foreach (Finger finger in Fingers)
-        {
-            bool free = finger.Tip && finger.Middle && finger.Controller && finger.Tracking.IsTracked(finger.Controller, now)
-                        && !HoldsWheel(finger.Hand);
-            Vector3 joint = free ? finger.Tip.position : default;
-            Vector3 tip = free ? joint + (joint - finger.Middle.position).normalized * TipBeyondJoint : default;
-            foreach (Panel panel in Panels)
-            {
-                Touch(panel, finger, free, tip, now);
-            }
-        }
-    }
-
-    /// <summary>Whether a hand is on the steering wheel, where its fingers sweep past the buttons.</summary>
-    private static bool HoldsWheel(Haptics.Hand hand) => HelmWheel.IsHolding(hand == Haptics.Hand.Left);
-
-    // ---------- Pressing ----------
-
-    private static void Touch(Panel panel, Finger finger, bool free, Vector3 tip, float now)
-    {
-        FingerPress press = panel.Fingers[(int)finger.Hand];
-        if (!free)
-        {
-            press.Lost();
-            return;
-        }
-        // In the panel's own axes, which move with the ship: x and y along it, z through it. Your hand hangs from the
-        // ship as well, so its place from the last frame still fits.
-        Vector3 at = panel.Root.InverseTransformPoint(tip);
-        bool through = press.Step(now, at.z * HelmPadLayout.UnitSize);
-        Plate plate = null;
-        foreach (Plate candidate in panel.Plates)
-        {
-            if (candidate.Spot.Contains(at.x, at.y))
-            {
-                plate = candidate;
-                break;
-            }
-        }
-        if (plate == null)
-        {
-            return;
-        }
-        if (press.Near)
-        {
-            plate.LitUntil = Mathf.Max(plate.LitUntil, now + 0.05f);
-        }
-        if (through && now >= plate.BlockedUntil)
-        {
-            plate.BlockedUntil = now + BlockFor;
-            Press(plate, finger.Hand, now);
-        }
-    }
-
-    private static void Press(Plate plate, Haptics.Hand hand, float now)
-    {
-        if (plate.Look != Look.Ready || !plate.Button || !plate.Button.enabled || !plate.Button.gameObject.activeInHierarchy)
-        {
-            Haptics.Buzz(hand, 0.02f, 40f, 0.15f); // Felt, but it does nothing now.
-            return;
-        }
-        plate.LitUntil = now + LightFor;
-        Haptics.Buzz(hand, 0.05f, 120f, 0.6f);
-        if (!_click)
-        {
-            _click = ScriptableObject.CreateInstance<FMODAsset>();
-            _click.path = Click;
-        }
-        FMODUWE.PlayOneShot(_click, plate.Copy.transform.position);
-        // Last, because it can do anything, such as open the cameras. This is what the game's own click runs.
-        plate.Button.onClick.Invoke();
+        Pad.Follow(Time.unscaledTime, HoldsWheel);
     }
 
     // ---------- Showing the real buttons' state ----------
@@ -189,31 +75,19 @@ internal static class HelmPad
     private static void Refresh()
     {
         float now = Time.unscaledTime;
-        foreach (Panel panel in Panels)
+        foreach (FingerPanel panel in Pad.Panels)
         {
-            foreach (Plate plate in panel.Plates)
+            foreach (FingerPlate plate in panel.Plates)
             {
                 if (!plate.Real || !plate.Button)
                 {
                     continue; // The ship is falling apart.
                 }
-                bool starting = plate.Engine && Starting(plate.Engine, now);
-                bool works = plate.Button.enabled && (!plate.NeedsEngine || _motor.engineOn) && !starting
-                             && !(plate.Engine && _justPressed(plate.Engine));
-                plate.Look = plate.CanBeMissing && !plate.Button.gameObject.activeSelf ? Look.Missing : works ? Look.Ready : Look.Off;
-                float alpha = starting ? 0.35f + 0.65f * Mathf.PingPong(now * 2f, 1f) : Alpha(plate.Look);
-                Copy(plate.Real, plate.Copy, alpha);
-                plate.Copy.transform.localScale = Vector3.one * (now < plate.LitUntil ? 1.08f : 1f);
-                if (plate.Icon && plate.RealIcon)
-                {
-                    Copy(plate.RealIcon, plate.Icon, alpha);
-                    plate.Icon.transform.localRotation = plate.RealIcon.transform.localRotation;
-                }
-                if (plate.Count && plate.RealCount)
-                {
-                    plate.Count.text = plate.RealCount.text;
-                    plate.Count.alpha = alpha;
-                }
+                bool engine = ReferenceEquals(plate, _engineButton), starting = engine && Starting(now);
+                bool works = plate.Button.enabled && (_motor.engineOn || !Speeds.Contains(plate)) && !starting
+                             && !(engine && _justPressed(_engine));
+                FingerPlate.Look look = plate.IsMissing ? FingerPlate.Look.Missing : works ? FingerPlate.Look.Ready : FingerPlate.Look.Off;
+                FingerPad.Show(plate, look, starting ? 0.35f + 0.65f * Mathf.PingPong(now * 2f, 1f) : FingerPad.Alpha(look), now);
             }
         }
     }
@@ -222,25 +96,14 @@ internal static class HelmPad
     /// The engine takes five seconds to start. Another press in that time would start it a second time, so the button
     /// blinks and waits. Not for ever, in case it never starts.
     /// </summary>
-    private static bool Starting(CyclopsEngineChangeState engine, float now)
+    private static bool Starting(float now)
     {
-        if (!_starting(engine) || _motor.engineOn)
+        if (!_starting(_engine) || _motor.engineOn)
         {
             _startingSince = now;
             return false;
         }
         return now - _startingSince < StartsWithin;
-    }
-
-    private static float Alpha(Look look) => look switch { Look.Ready => 1f, Look.Off => 0.3f, _ => 0.08f };
-
-    /// <summary>Unity ignores these when nothing changed, so doing it every frame costs little.</summary>
-    private static void Copy(Image from, Image to, float alpha)
-    {
-        to.sprite = from.sprite;
-        Color color = from.color;
-        color.a = alpha; // The real one is also faded in and out by animations that don't matter here.
-        to.color = color;
     }
 
     // ---------- Building ----------
@@ -255,52 +118,54 @@ internal static class HelmPad
             return false;
         }
         Resolve();
-        _ship = ship;
         _motor = helm.motorMode;
         _startingSince = Time.unscaledTime;
-        _root = new GameObject("HundoBuddyHelmPad");
-        _root.transform.SetParent(ship.transform, false);
+        Pad.Open(ship);
 
         Transform seat = chair.sittingPosition;
-        AddPanel(Panels[0], seat, HelmPadLayout.LeftCentre);
-        AddPanel(Panels[1], seat, HelmPadLayout.RightCentre);
-        CyclopsEngineChangeState engine = helm.GetComponentInChildren<CyclopsEngineChangeState>(true);
-        Plate plate = Add(Panels[0], engine, HelmPadLayout.Engine);
-        if (plate != null)
+        FingerPanel left = AddPanel(seat, HelmPadLayout.LeftCentre), right = AddPanel(seat, HelmPadLayout.RightCentre);
+        _engine = helm.GetComponentInChildren<CyclopsEngineChangeState>(true);
+        _engineButton = FingerPad.Add(left, _engine, HelmPadLayout.Engine);
+        if (_engineButton != null)
         {
-            plate.Engine = engine;
-            AddScrew(plate, engine.screwIcon);
+            FingerPad.AddIcon(_engineButton, _engine.screwIcon);
         }
         foreach (CyclopsMotorModeButton speed in helm.GetComponentsInChildren<CyclopsMotorModeButton>(true))
         {
-            plate = Add(Panels[0], speed, HelmPadLayout.Speeds[Mathf.Clamp((int)speed.motorModeIndex, 0, HelmPadLayout.Speeds.Length - 1)]);
+            FingerPlate plate = FingerPad.Add(left, speed,
+                HelmPadLayout.Speeds[Mathf.Clamp((int)speed.motorModeIndex, 0, HelmPadLayout.Speeds.Length - 1)]);
             if (plate != null)
             {
-                plate.NeedsEngine = true;
+                Speeds.Add(plate); // They do nothing while the engine is off.
             }
         }
-        Add(Panels[1], helm.GetComponentInChildren<CyclopsExternalCamsButton>(true), HelmPadLayout.Cameras);
-        Add(Panels[1], helm.GetComponentInChildren<CyclopsSilentRunningAbilityButton>(true), HelmPadLayout.Silent);
+        AddAbilities(right, helm, default);
+        return true;
+    }
+
+    /// <summary>The five buttons on the right of the helm, which the copilot has too.</summary>
+    /// <param name="shift">How far to move them all on the panel, in its own units.</param>
+    internal static void AddAbilities(FingerPanel panel, CyclopsHelmHUDManager helm, Vector2 shift)
+    {
+        FingerPad.Add(panel, helm.GetComponentInChildren<CyclopsExternalCamsButton>(true), HelmPadLayout.Cameras.Moved(shift));
+        FingerPad.Add(panel, helm.GetComponentInChildren<CyclopsSilentRunningAbilityButton>(true), HelmPadLayout.Silent.Moved(shift));
         CyclopsDecoyLaunchButton decoy = helm.GetComponentInChildren<CyclopsDecoyLaunchButton>(true);
-        plate = Add(Panels[1], decoy, HelmPadLayout.Decoy);
+        FingerPlate plate = FingerPad.Add(panel, decoy, HelmPadLayout.Decoy.Moved(shift));
         if (plate != null)
         {
-            AddCount(plate, decoy.decoyCountText);
+            FingerPad.AddCount(plate, decoy.decoyCountText);
         }
-        foreach (Plate upgrade in new[]
+        foreach (FingerPlate upgrade in new[]
                  {
-                     Add(Panels[1], helm.GetComponentInChildren<CyclopsSonarButton>(true), HelmPadLayout.Sonar),
-                     Add(Panels[1], helm.GetComponentInChildren<CyclopsShieldButton>(true), HelmPadLayout.Shield),
+                     FingerPad.Add(panel, helm.GetComponentInChildren<CyclopsSonarButton>(true), HelmPadLayout.Sonar.Moved(shift)),
+                     FingerPad.Add(panel, helm.GetComponentInChildren<CyclopsShieldButton>(true), HelmPadLayout.Shield.Moved(shift)),
                  })
         {
             if (upgrade != null)
             {
-                upgrade.CanBeMissing = true;
+                upgrade.Upgrade = upgrade.Button.gameObject;
             }
         }
-        FindFingers();
-        _lookAt = 0f;
-        return true;
     }
 
     /// <summary>What the engine button knows but keeps to itself.</summary>
@@ -311,141 +176,17 @@ internal static class HelmPad
         return _starting != null && _justPressed != null;
     }
 
-    private static void AddPanel(Panel panel, Transform seat, Vector3 centre)
-    {
-        var made = new GameObject("Panel", typeof(RectTransform), typeof(Canvas));
-        made.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
-        panel.Root = made.transform;
-        // Measured from the seat, then fixed to the ship: the seat itself is moved a little by the wheel's animation.
-        panel.Root.SetPositionAndRotation(seat.position + seat.rotation * centre,
-            seat.rotation * Quaternion.LookRotation(centre - HelmPadLayout.Eyes, Vector3.up));
-        panel.Root.localScale = Vector3.one * HelmPadLayout.UnitSize;
-        panel.Root.SetParent(_root.transform, true);
-        panel.Plates.Clear();
-        foreach (FingerPress finger in panel.Fingers)
-        {
-            finger.Lost();
-        }
-    }
-
-    private static Plate Add(Panel panel, Component real, HelmPadLayout.Spot spot)
-    {
-        LeftHandButton button = real ? real.GetComponent<LeftHandButton>() : null;
-        Image image = real ? real.GetComponent<Image>() : null;
-        if (!button || !image)
-        {
-            Plugin.LogOnce("helm-pad-button", "One of the Cyclops's helm buttons wasn't found, so it has no finger button.");
-            return null;
-        }
-        // A dark card behind it, because the pictures are mostly see-through.
-        Image card = AddImage("Card", panel.Root, spot);
-        card.color = new Color(0.01f, 0.05f, 0.08f, 0.55f);
-        Image copy = AddImage("Button", panel.Root, spot);
-        copy.material = image.material;
-        var plate = new Plate { Button = button, Real = image, Copy = copy, Spot = spot };
-        panel.Plates.Add(plate);
-        return plate;
-    }
-
-    private static void AddScrew(Plate plate, Transform screw)
-    {
-        Image real = screw ? screw.GetComponent<Image>() : null;
-        if (real)
-        {
-            plate.RealIcon = real;
-            Rect size = ((RectTransform)screw).rect;
-            plate.Icon = AddImage("Screw", plate.Copy.transform, new HelmPadLayout.Spot(0f, 0f, size.width, size.height));
-            plate.Icon.material = real.material;
-        }
-    }
-
-    private static void AddCount(Plate plate, TextMeshProUGUI real)
-    {
-        if (!real)
-        {
-            return;
-        }
-        var made = new GameObject("Count", typeof(RectTransform));
-        Vector2 at = real.rectTransform.anchoredPosition;
-        Rect size = real.rectTransform.rect;
-        Place((RectTransform)made.transform, plate.Copy.transform, new HelmPadLayout.Spot(at.x, at.y, size.width, size.height));
-        TextMeshProUGUI count = made.AddComponent<TextMeshProUGUI>();
-        count.font = real.font;
-        count.fontSharedMaterial = real.fontSharedMaterial;
-        count.fontSize = real.fontSize;
-        count.alignment = real.alignment;
-        count.enableWordWrapping = false;
-        count.raycastTarget = false;
-        plate.RealCount = real;
-        plate.Count = count;
-    }
-
-    private static Image AddImage(string name, Transform parent, HelmPadLayout.Spot spot)
-    {
-        var made = new GameObject(name, typeof(RectTransform));
-        Place((RectTransform)made.transform, parent, spot);
-        Image image = made.AddComponent<Image>();
-        image.raycastTarget = false;
-        return image;
-    }
-
-    private static void Place(RectTransform made, Transform parent, HelmPadLayout.Spot spot)
-    {
-        made.SetParent(parent, false);
-        made.anchoredPosition = new Vector2(spot.X, spot.Y);
-        made.sizeDelta = new Vector2(spot.Width, spot.Height);
-    }
-
-    // ---------- Your fingers ----------
-
-    private static void FindFingers()
-    {
-        Transform body = Player.main.armsController ? Player.main.armsController.transform : null;
-        Fingers[0].Middle = Bone(body, "L", "point_mid");
-        Fingers[0].Tip = Bone(body, "L", "point_mid/hand_L_point_tip");
-        Fingers[1].Middle = Bone(body, "R", "point_mid");
-        Fingers[1].Tip = Bone(body, "R", "point_mid/hand_R_point_tip_rig");
-        if (!Fingers[0].Tip || !Fingers[1].Tip)
-        {
-            Plugin.LogOnce("helm-pad-finger", "Your index finger wasn't found, so the finger buttons at the helm can't be pressed with that hand.");
-        }
-    }
-
-    /// <summary>SubmersedVR moves the hand out of the elbow, but not in every version.</summary>
-    private static Transform Bone(Transform body, string side, string bone)
-    {
-        string arm = $"export_skeleton/head_rig/neck/chest/clav_{side}/clav_{side}_aim/shoulder_{side}/";
-        string finger = $"hand_{side}/hand_{side}_point_base/hand_{side}_{bone}";
-        Transform found = body ? body.Find(arm + finger) : null;
-        return found || !body ? found : body.Find($"{arm}elbow_{side}/{finger}");
-    }
-
-    /// <summary>The objects SteamVR moves. SubmersedVR hangs its hand targets under them.</summary>
-    private static void FindControllers()
-    {
-        bool found = HandSync.LocalHands(out Transform left, out Transform right);
-        Fingers[0].Controller = found && left.parent ? left.parent.gameObject : null;
-        Fingers[1].Controller = found && right.parent ? right.parent.gameObject : null;
-    }
+    // Measured from the seat, then fixed to the ship: the seat itself is moved a little by the wheel's animation.
+    private static FingerPanel AddPanel(Transform seat, Vector3 centre) =>
+        Pad.AddPanel(seat.position + seat.rotation * centre, seat.rotation * Quaternion.LookRotation(centre - HelmPadLayout.Eyes, Vector3.up));
 
     public static void Remove()
     {
-        if (_ship is null && _root is null)
-        {
-            return;
-        }
-        if (_root)
-        {
-            UnityEngine.Object.Destroy(_root);
-        }
-        _root = null;
-        _ship = null;
+        Pad.Remove();
+        Speeds.Clear();
         _motor = null;
-        foreach (Panel panel in Panels)
-        {
-            panel.Root = null;
-            panel.Plates.Clear();
-        }
+        _engine = null;
+        _engineButton = null;
     }
 }
 
@@ -470,6 +211,8 @@ internal static class HelmPadLayout
             Height = height;
         }
 
+        public Spot Moved(Vector2 shift) => new(X + shift.x, Y + shift.y, Width, Height);
+
         public bool Contains(float x, float y) => Math.Abs(x - X) <= Width * 0.5f && Math.Abs(y - Y) <= Height * 0.5f;
     }
 
@@ -488,48 +231,4 @@ internal static class HelmPadLayout
     internal static readonly Spot Decoy = new(-31f, -9f, 300f, 165f);
     internal static readonly Spot Sonar = new(-63f, -180f, 293f, 164f);
     internal static readonly Spot Shield = new(-83f, -353f, 274f, 164f);
-}
-
-/// <summary>
-/// Decides when a fingertip presses a flat panel: it has to come from the front and go through it at some speed, and
-/// then come well out again before it counts once more. A hand that rests in it, comes from behind or appears in the
-/// middle of it presses nothing.
-/// </summary>
-internal sealed class FingerPress
-{
-    internal const float Out = 0.03f;      // Metres in front of the panel before it can press again.
-    internal const float MinSpeed = 0.05f; // Metres per second through it.
-    private const float MaxStep = 0.15f;   // Metres in one frame. More than this isn't a finger, but a hand that jumped.
-    private const float Forget = 0.1f;     // Seconds without a reading.
-    private const float NearBy = 0.05f;
-
-    private bool _known, _armed;
-    private float _at, _depth;
-
-    /// <summary>In front of the panel and close, so it is about to press.</summary>
-    public bool Near => _known && _armed && _depth < 0f && _depth > -NearBy;
-
-    /// <summary>No finger to follow right now.</summary>
-    public void Lost() => _known = _armed = false;
-
-    /// <param name="depth">Metres the fingertip is through the panel, so below 0 in front of it.</param>
-    /// <returns>True in the one frame in which it presses.</returns>
-    public bool Step(float now, float depth)
-    {
-        float seconds = now - _at, step = depth - _depth;
-        bool follows = _known && seconds > 0f && seconds < Forget && Math.Abs(step) < MaxStep;
-        bool press = follows && _armed && _depth < 0f && depth >= 0f && step / seconds >= MinSpeed;
-        if (depth >= 0f || !follows)
-        {
-            _armed = false;
-        }
-        if (depth <= -Out)
-        {
-            _armed = true;
-        }
-        _known = true;
-        _at = now;
-        _depth = depth;
-        return press;
-    }
 }

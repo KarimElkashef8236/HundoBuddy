@@ -17,6 +17,15 @@ internal static class ShipFeatures
         new("ShipLife", ShipLife.Tick, ShipLife.Reset),
         new("ShipHome", ShipHome.Tick, ShipHome.Reset),
         new("ShipWorkshop", ShipWorkshop.Tick, ShipWorkshop.Reset),
+        new("SeaMap", SeaMap.Tick, SeaMap.Reset),
+        new("Lookout", Lookout.Tick, Lookout.Reset),
+        new("ShipHands", ShipHands.Tick, ShipHands.Reset),
+        new("OutsideScreen", OutsideScreen.Tick, OutsideScreen.Reset),
+        new("ShipMachines", ShipMachines.Tick, ShipMachines.Reset),
+        new("ShipGarden", ShipGarden.Tick, ShipGarden.Reset),
+        new("PeerMail", PeerMail.Tick, PeerMail.Reset),
+        new("PhotoWall", PhotoWall.Tick, PhotoWall.Reset),
+        new("ShipsLog", ShipsLog.Tick, ShipsLog.Reset),
     };
 
     private static volatile bool _sessionEnded;
@@ -33,6 +42,15 @@ internal static class ShipFeatures
         ShipLife.Bind(config);
         ShipHome.Bind(config);
         ShipWorkshop.Bind(config);
+        SeaMap.Bind(config);
+        Lookout.Bind(config);
+        ShipHands.Bind(config);
+        OutsideScreen.Bind(config);
+        ShipMachines.Bind(config);
+        ShipGarden.Bind(config);
+        PeerMail.Bind(config);
+        PhotoWall.Bind(config);
+        ShipsLog.Bind(config);
     }
 
     public static void Register()
@@ -49,6 +67,15 @@ internal static class ShipFeatures
         ShipLife.Register();
         ShipHome.Register();
         ShipWorkshop.Register();
+        SeaMap.Register();
+        Lookout.Register();
+        ShipHands.Register();
+        OutsideScreen.Register();
+        ShipMachines.Register();
+        ShipGarden.Register();
+        PeerMail.Register();
+        PhotoWall.Register();
+        ShipsLog.Register();
         // Only noted here: Nitrox raises this in the middle of its own cleaning up.
         NitroxBridge.SessionEnded += () => _sessionEnded = true;
     }

@@ -255,16 +255,24 @@ internal static class SmoothRide
     // so a ship at full speed stopped dead when another player sat down at the helm. Keep it going.
     public static void OnDestroy_Postfix(MonoBehaviour __instance, Rigidbody ___rigidbody)
     {
-        if (!On || !Rides.TryGetValue(__instance, out Ride ride))
+        if (!On || !___rigidbody || ___rigidbody.isKinematic)
         {
             return;
         }
+        bool known = Rides.TryGetValue(__instance, out Ride ride);
         Rides.Remove(__instance);
-        if (___rigidbody && !___rigidbody.isKinematic && Time.unscaledTime - ride.ShownAt < HandOverWithin && ride.Speed.sqrMagnitude < FastestHandOver * FastestHandOver)
+        if (known && Time.unscaledTime - ride.ShownAt < HandOverWithin && ride.Speed.sqrMagnitude < FastestHandOver * FastestHandOver)
         {
             ___rigidbody.velocity = ride.Speed;
             ___rigidbody.angularVelocity = ride.Spin;
         }
+        else if (__instance.TryGetComponent(out SubRoot sub) && sub.isCyclops)
+        {
+            // It lay still. What speed it has here is from a bump that only this game saw, and nothing holds it any more.
+            ___rigidbody.velocity = Vector3.zero;
+            ___rigidbody.angularVelocity = Vector3.zero;
+        }
+        ShipSteady.Forget(__instance.gameObject);
     }
 
     /// <summary>The turn from one rotation to the other, as an axis times an angle in radians.</summary>

@@ -44,7 +44,7 @@ internal static class HelmWheelInput
         return _found;
     }
 
-    /// <summary>Whether the grips can be read. The buttons are looked up the first time you sit at a helm.</summary>
+    /// <summary>Whether the grips can be read. The buttons are looked up the first time you are aboard.</summary>
     public static bool Ready()
     {
         if (!_lookedUp && Resolve())

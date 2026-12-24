@@ -10,7 +10,8 @@ namespace HundoBuddy;
 
 /// <summary>
 /// What HundoBuddy remembers about your home on this PC, because Nitrox's server doesn't: the ships and bases you were
-/// in, when each medical cabinet is ready again, and the pictures in your frames.
+/// in, when each medical cabinet is ready again, the pictures in your frames, and what lockers were called before they
+/// became machines.
 ///
 /// Everything is listed under Nitrox's ids. Those are never the same twice, so one file does for every server. It is
 /// written a few seconds after something changed, away from the game's own thread, and never into Nitrox's saves.
@@ -54,6 +55,18 @@ internal sealed class HomeMemory
             {
                 _items.RemoveAt(_items.Count - 1);
             }
+            return true;
+        }
+
+        /// <summary>False when it wasn't there.</summary>
+        public bool Remove(Guid id)
+        {
+            int at = Find(id);
+            if (at < 0)
+            {
+                return false;
+            }
+            _items.RemoveAt(at);
             return true;
         }
 
@@ -112,6 +125,9 @@ internal sealed class HomeMemory
     /// <summary>The file name of the screenshot in a picture frame.</summary>
     public readonly Shelf Pictures = new(200);
 
+    /// <summary>The own name of a wall locker that is a machine now. See ShipMachines.</summary>
+    public readonly Shelf Lockers = new(200);
+
     internal string Write()
     {
         var text = new StringBuilder("{\n");
@@ -120,6 +136,8 @@ internal sealed class HomeMemory
         Cabinets.Write(text, "cabinets");
         text.Append(",\n");
         Pictures.Write(text, "pictures");
+        text.Append(",\n");
+        Lockers.Write(text, "lockers");
         return text.Append("\n}\n").ToString();
     }
 
@@ -130,6 +148,7 @@ internal sealed class HomeMemory
         memory.Places.Read(text, "places");
         memory.Cabinets.Read(text, "cabinets");
         memory.Pictures.Read(text, "pictures");
+        memory.Lockers.Read(text, "lockers");
         return memory;
     }
 
@@ -172,6 +191,16 @@ internal sealed class HomeMemory
         if (!float.IsPositiveInfinity(_writeAt))
         {
             WriteNow();
+        }
+    }
+
+    /// <summary>The game is closing. Other threads may not get to finish any more, so this one writes.</summary>
+    public static void SaveNow()
+    {
+        if (!float.IsPositiveInfinity(_writeAt))
+        {
+            _writeAt = float.PositiveInfinity;
+            Save(FilePath, Mine.Write());
         }
     }
 

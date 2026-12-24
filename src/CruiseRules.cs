@@ -126,7 +126,7 @@ internal sealed class HelmStick
     private bool _letGo, _held;
     private float _turn, _pull; // How far the wheel was turned and pulled, less what it came back since.
 
-    /// <summary>Nobody at the helm, or it was only just set.</summary>
+    /// <summary>Nobody at the helm, or typing there, or it was only just set.</summary>
     public void Restart() => _letGo = _held = false;
 
     /// <param name="stick">What the game steers by: sideways, up, and forward.</param>

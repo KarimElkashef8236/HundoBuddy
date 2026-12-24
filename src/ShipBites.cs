@@ -161,7 +161,7 @@ internal static class ShipBites
     /// </summary>
     internal static void PackIds(Guid biter, Guid ship, out Vector3 position, out Quaternion rotation)
     {
-        byte[] b = biter.ToByteArray().Concat(ship.ToByteArray().Take(ShipBytes)).ToArray();
+        byte[] b = biter.ToByteArray().Concat(StartOf(ship)).ToArray();
         float At(int i) => b[i * 3] | (b[i * 3 + 1] << 8) | (b[i * 3 + 2] << 16);
         position = new Vector3(At(0), At(1), At(2));
         rotation = new Quaternion(At(3), At(4), At(5), At(6));
@@ -188,6 +188,8 @@ internal static class ShipBites
         shipStart = b.Skip(16).ToArray();
         return true;
     }
+
+    internal static byte[] StartOf(Guid ship) => ship.ToByteArray().Take(ShipBytes).ToArray();
 
     internal static bool StartsWith(Guid id, byte[] start) => id.ToByteArray().Take(start.Length).SequenceEqual(start);
 }

@@ -17,6 +17,7 @@ internal static class ShipFiresTests
     {
         Spraying();
         Together();
+        Credit();
         Wire();
         Smoke();
         Ducking();
@@ -123,6 +124,131 @@ internal static class ShipFiresTests
                 health[me] = Math.Max(0f, health[me] - amount);
                 isOut[me] |= health[me] <= 0f;
                 if (!letter || (isOut[me] && amount < SprayTally.Out))
+                {
+                    tallies[me].Add(isOut[me] ? SprayTally.Out : amount, now);
+                }
+                else if (isOut[me])
+                {
+                    tallies[me].KnownOut();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Who puts a fire out, for the ship's log. Two games, each with its own copy of the fire, a message that takes its
+    /// time, and one or two who spray. However the last drops fall, the fire has to be counted once.
+    /// </summary>
+    private static void Credit()
+    {
+        var random = new System.Random(6);
+        float Between(float least, float most) => least + (float)random.NextDouble() * (most - least);
+        int shared = 0, right = 0, wrongNames = 0, alone = 0, rightAlone = 0;
+        for (int i = 0; i < 3000; i++)
+        {
+            float size = Between(14f, 60f), delay = Between(0.02f, 0.15f);
+            float[] health = { size, Math.Max(10f, size + Between(-5f, 5f)) };
+            bool two = i % 3 != 0;
+            int first = random.Next(2);
+            float[] from = { 0f, 0f }, until = { 99f, 99f };
+            from[1 - first] = two ? Between(0f, size / 40f) : 99f;
+            if (i % 7 == 0) until[first] = from[1 - first] + Between(0.5f, 1f); // His extinguisher is empty.
+            string counted = Burn(health, from, until, delay, out float over);
+            if (!two)
+            {
+                alone++;
+                rightAlone += counted == $"{first} " ? 1 : 0;
+            }
+            else if (over > from[1 - first] + 0.5f && over < until[first] + 2.5f)
+            {
+                shared++;
+                right += counted.Length == 2 || counted.Length == 3 ? 1 : 0;
+                wrongNames += counted.Length == 2 ? 1 : 0;
+            }
+        }
+        Check("fires: one that you put out alone is yours, whichever copy goes out first", rightAlone == alone, $"{rightAlone} of {alone}");
+        Check("fires: one that two put out together is counted once", right == shared && shared > 1000, $"{right} of {shared}");
+        Check("fires: and both of them are named", wrongNames == 0, $"{wrongNames}");
+        const int Ships = 500;
+        int nobodys = 0, helped = 0;
+        for (int i = 0; i < Ships; i++)
+        {
+            float size = Between(14f, 60f), delay = Between(0.02f, 0.15f), ship = Between(0.3f, 2f);
+            int one = random.Next(2);
+            float[] never = { 99f, 99f }, from = { 99f, 99f };
+            from[one] = 0f;
+            nobodys += Burn(new[] { size, size }, never, never, delay, out _, ship) == "" ? 1 : 0;
+            helped += Burn(new[] { size, size }, from, never, delay, out _, ship) == $"{one} " ? 1 : 0;
+        }
+        Check("fires: one that the ship puts out by itself is nobody's", nobodys == Ships, $"{nobodys} of {Ships}");
+        Check("fires: one that you spray while the ship helps is yours, not your friend's", helped == Ships, $"{helped} of {Ships}");
+        Check("fires: what you spray in the slowest frame isn't taken for the ship's", 20f / 3f + SprayTally.Enough < SprayTeam.ShipsShare);
+        var team = new SprayTeam();
+        bool nobody = !team.HasYou(0f) && !team.HasFriend(0f);
+        team.YouSpray(0.2f, 10f);
+        team.FriendSprays(4f, 20f);
+        Check("fires: whoever sprayed one long ago didn't put it out", nobody && team.HasYou(12f) && !team.HasYou(20f) && team.HasFriend(20f));
+
+        // Returns who counts it, each with a + when it was together, and when the first copy was out. As in OnDouse_Prefix.
+        // The ship's fire suppression runs in both games, from a moment on and then every two seconds.
+        static string Burn(float[] health, float[] from, float[] until, float delay, out float over, float ship = 99f)
+        {
+            const float frame = 1f / 72f;
+            bool[] isOut = new bool[2];
+            SprayTally[] tallies = { new(), new() };
+            SprayTeam[] teams = { new(), new() };
+            var mail = new List<(float at, int to, float amount)>();
+            string counted = "";
+            float now = 0f, first = 0f;
+            for (; now < 20f; now += frame)
+            {
+                bool shipHelps = now >= ship;
+                ship += shipHelps ? 2f : 0f;
+                for (int me = 0; me < 2; me++)
+                {
+                    foreach ((float at, int to, float amount) letter in mail.Where(m => m.to == me && m.at <= now).ToList())
+                    {
+                        mail.Remove(letter);
+                        Douse(me, letter.amount, true);
+                    }
+                    if (now >= from[me] && now < until[me] && !isOut[me])
+                    {
+                        Douse(me, 20f * frame, false);
+                    }
+                    if (shipHelps && !isOut[me])
+                    {
+                        Douse(me, 20f, false);
+                    }
+                    float say = tallies[me].Take(now);
+                    if (say > 0f)
+                    {
+                        mail.Add((now + delay, 1 - me, say));
+                    }
+                }
+            }
+            over = first;
+            return counted;
+
+            void Douse(int me, float amount, bool letter)
+            {
+                if (letter && amount < SprayTally.Out)
+                {
+                    teams[me].FriendSprays(amount, now);
+                }
+                health[me] = Math.Max(0f, health[me] - amount);
+                bool isNews = !isOut[me] && health[me] <= 0f, friendSprays = letter && amount < SprayTally.Out;
+                isOut[me] |= isNews;
+                first = first == 0f && isNews ? now : first;
+                if (!letter)
+                {
+                    teams[me].YouSpray(isOut[me] ? SprayTally.Out : amount, now);
+                }
+                // Both keep a log, and the first one has the lower number.
+                if (isNews && teams[me].HasYou(now) && !(teams[me].HasFriend(now) && me == 1))
+                {
+                    counted += me + (teams[me].HasFriend(now) ? "+ " : " ");
+                }
+                if (!letter || (isOut[me] && friendSprays))
                 {
                     tallies[me].Add(isOut[me] ? SprayTally.Out : amount, now);
                 }

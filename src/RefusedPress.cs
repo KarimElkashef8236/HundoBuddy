@@ -106,7 +106,7 @@ internal static class RefusedPress
     }
 
     /// <summary>In both hands: either trigger can press what the right one points at.</summary>
-    private static void Buzz()
+    internal static void Buzz()
     {
         if (Time.unscaledTime >= _nextBuzz)
         {

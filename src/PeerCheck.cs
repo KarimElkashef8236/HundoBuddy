@@ -14,7 +14,7 @@ internal static class PeerCheck
     // Hellos go out every 5 seconds until someone answers, so this is plenty once they are really in the game.
     private const float SilentFor = 45f;
 
-    private static readonly ModVersion FirstWithFingers = new(0, 2, 0);
+    private static readonly ModVersion FirstWithFingers = new(0, 2, 0), FirstWithSeaMarks = new(0, 5, 0);
 
     private readonly struct Answer
     {
@@ -36,6 +36,22 @@ internal static class PeerCheck
 
     /// <summary>A handshake arrived. This can be before that player shows up in the player list.</summary>
     public static void Heard(ushort id, ModVersion mod, bool sameProtocol) => Answers[id] = new Answer(mod, sameProtocol);
+
+    /// <summary>Whether anyone else's HundoBuddy is new enough to show the marks from the sea map.</summary>
+    public static bool AnyoneSeesMarks
+    {
+        get
+        {
+            foreach (KeyValuePair<ushort, Answer> peer in Answers)
+            {
+                if (peer.Value.Mod.CompareTo(FirstWithSeaMarks) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
 
     public static void Forget(ushort id)
     {

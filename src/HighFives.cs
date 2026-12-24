@@ -161,8 +161,8 @@ internal static class HighFives
             return false;
         }
         PDA pda = player.GetPDA();
-        left = !(pda && pda.isOpen) && !HelmWheel.IsHolding(true);
-        right = Inventory.main.GetHeld() == null && !HelmWheel.IsHolding(false);
+        left = !(pda && pda.isOpen) && !HelmWheel.IsHolding(true) && !ShipHands.IsHolding(true);
+        right = Inventory.main.GetHeld() == null && !HelmWheel.IsHolding(false) && !ShipHands.IsHolding(false);
         return left || right;
     }
 }

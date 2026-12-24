@@ -16,7 +16,7 @@ internal static class HelmInput
 
     private static bool _resolved, _lookedUp;
     private static MethodInfo _getButton, _getStick;
-    private static Func<bool> _leftTrigger, _rightTrigger, _stickHeld;
+    private static Func<bool> _leftTrigger, _rightTrigger, _rightHeld, _stickHeld;
     private static Func<Vector2> _stick;
 
     /// <summary>Whether this SteamVR plugin has what's needed. Looked up once.</summary>
@@ -54,6 +54,9 @@ internal static class HelmInput
     public static bool RightTriggerDown() =>
         (!Ready() || _rightTrigger == null || _rightTrigger()) && GameInput.GetButtonDown(GameInput.Button.RightHand);
 
+    /// <summary>The right trigger is pulled, also while the game isn't told (see FistTrigger).</summary>
+    public static bool RightTriggerHeld() => Ready() && _rightHeld != null && _rightHeld();
+
     public static bool RightStickPressed() => Ready() && _stickHeld != null && _stickHeld();
 
     public static Vector2 RightStick() => Ready() && _stick != null ? _stick() : Vector2.zero;
@@ -77,7 +80,9 @@ internal static class HelmInput
             Type hands = perHand.GetIndexParameters()[0].ParameterType;
             _leftTrigger = Read<bool>(perHand.GetValue(leftHand, new[] { Enum.Parse(hands, "LeftHand") }), "stateDown");
         }
-        _rightTrigger = Read<bool>(_getButton.Invoke(null, new object[] { "RightHand", false }), "stateDown");
+        object rightHand = _getButton.Invoke(null, new object[] { "RightHand", false });
+        _rightTrigger = Read<bool>(rightHand, "stateDown");
+        _rightHeld = Read<bool>(rightHand, "state");
         _stickHeld = Read<bool>(_getButton.Invoke(null, new object[] { "OpenQuickSlotWheel", false }), "state");
         _stick = Read<Vector2>(_getStick.Invoke(null, new object[] { "Look", false }), "axis");
         return true;

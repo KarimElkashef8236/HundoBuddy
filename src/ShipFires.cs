@@ -32,6 +32,7 @@ internal static class ShipFires
         public object Id;
         public Guid Number;
         public readonly SprayTally Tally = new();
+        public readonly SprayTeam Team = new();
     }
 
     public static ConfigEntry<bool> DuckUnderSmoke, CoolTheEngine;
@@ -206,14 +207,14 @@ internal static class ShipFires
             {
                 return true;
             }
+            float now = Time.unscaledTime;
             bool isOut = __1 >= SprayTally.Out;
-            if (isOut)
+            bool isNews = isOut && GoneOut.Add(spray.Number); // Nitrox says it again as long as you keep spraying.
+            bool isYours = !NitroxBridge.FireDousedByPacket();
+            if (isYours)
             {
-                GoneOut.Add(spray.Number);
-            }
-            if (!NitroxBridge.FireDousedByPacket())
-            {
-                spray.Tally.Add(__1, Time.unscaledTime);
+                spray.Team.YouSpray(__1, now);
+                spray.Tally.Add(__1, now);
             }
             else if (isOut)
             {
@@ -221,12 +222,16 @@ internal static class ShipFires
                 // sprayed, his may still burn a little, so he hears that it is out. He doesn't when it was he who said so.
                 if (_friendSprays)
                 {
-                    spray.Tally.Add(__1, Time.unscaledTime);
+                    spray.Tally.Add(__1, now);
                 }
                 else
                 {
                     spray.Tally.KnownOut();
                 }
+            }
+            if (isNews && spray.Team.HasYou(now))
+            {
+                ShipsLog.FireIsOut(__0.fireSubRoot, spray.Team.HasFriend(now));
             }
             return false;
         }
@@ -274,6 +279,11 @@ internal static class ShipFires
                 return;
             }
             _friendSprays = amount < SprayTally.Out;
+            // Not when he only says that it is out: his copy can go out from what you sprayed.
+            if (_friendSprays)
+            {
+                SprayOn(fire)?.Team.FriendSprays(amount, Time.unscaledTime);
+            }
             float meant = SprayTally.Meant(amount);
             if (meant != amount)
             {

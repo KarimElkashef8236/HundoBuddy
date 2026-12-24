@@ -335,6 +335,10 @@ internal static class SleepTogether
         {
             _slept = true;
             _stageSince = now;
+            if (_together)
+            {
+                ShipsLog.YouSlept();
+            }
         }
         else if (_slept)
         {
@@ -386,7 +390,7 @@ internal static class SleepTogether
     /// <summary>Walking gets you up. Not while you type, and not if you were still walking when you lay down.</summary>
     private static bool WantsUp(float now)
     {
-        if (FPSInputModule.current && FPSInputModule.current.lockMovement)
+        if (HelmControls.Typing())
         {
             return false;
         }

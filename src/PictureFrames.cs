@@ -8,12 +8,12 @@ namespace HundoBuddy;
 /// Picture frames keep your picture after you join again.
 ///
 /// The game saves which screenshot hangs in a frame, Nitrox doesn't, so every frame was empty after joining. HundoBuddy
-/// remembers the file names on your PC. The screenshots themselves were always kept. Your friend still sees an empty
-/// frame, because your screenshots are only on your PC.
+/// remembers the file names on your PC. The screenshots themselves were always kept. PhotoWall shows your friend a copy.
 /// </summary>
 internal static class PictureFrames
 {
     private static readonly List<PictureFrame> Empty = new();
+    private static bool _restoring;
 
     public static void Register()
     {
@@ -28,6 +28,7 @@ internal static class PictureFrames
         {
             Empty.Add(__instance);
         }
+        PhotoWall.Appeared(__instance);
     }
 
     // Postfix on PictureFrame.SelectImage(image), which the gallery calls with the picture you chose.
@@ -35,10 +36,17 @@ internal static class PictureFrames
     {
         try
         {
-            if (ShipHome.InSession && !string.IsNullOrEmpty(__instance.fileName) && TryGetId(__instance, out Guid id)
-                && HomeMemory.Mine.Pictures.Put(id, __instance.fileName))
+            if (!ShipHome.InSession || string.IsNullOrEmpty(__instance.fileName) || !TryGetId(__instance, out Guid id))
+            {
+                return;
+            }
+            if (HomeMemory.Mine.Pictures.Put(id, __instance.fileName))
             {
                 HomeMemory.Changed();
+            }
+            if (!_restoring)
+            {
+                PhotoWall.YouHung(__instance, id, __instance.fileName);
             }
         }
         catch (Exception e)
@@ -74,11 +82,19 @@ internal static class PictureFrames
         // Without the last check, a frame whose screenshot you deleted would ask for it again and again.
         if (picture != null && string.IsNullOrEmpty(frame.fileName) && ScreenshotManager.HasScreenshotForFile(picture))
         {
-            frame.SelectImage(picture);
+            _restoring = true;
+            try
+            {
+                frame.SelectImage(picture);
+            }
+            finally
+            {
+                _restoring = false;
+            }
         }
     }
 
-    private static bool TryGetId(PictureFrame frame, out Guid id)
+    internal static bool TryGetId(PictureFrame frame, out Guid id)
     {
         id = default;
         var piece = frame.GetComponentInParent<Constructable>();

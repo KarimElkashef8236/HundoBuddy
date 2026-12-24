@@ -61,7 +61,7 @@ internal static class ShipFeel
         if (Time.time >= _nextLook)
         {
             _nextLook = Time.time + 0.5f;
-            bool bySteps = _body && _body.interpolation == RigidbodyInterpolation.None && !NitroxBridge.FriendMovesShip(ship);
+            bool bySteps = MovesBySteps(ship, _body);
             if (bySteps != _bySteps)
             {
                 _bySteps = bySteps;
@@ -79,6 +79,10 @@ internal static class ShipFeel
         }
         Hum(ship);
     }
+
+    /// <summary>Whether this game moves the ship, and so only in the steps of the physics.</summary>
+    internal static bool MovesBySteps(SubRoot ship, Rigidbody body) =>
+        body && body.interpolation == RigidbodyInterpolation.None && !NitroxBridge.FriendMovesShip(ship);
 
     public static void Reset()
     {

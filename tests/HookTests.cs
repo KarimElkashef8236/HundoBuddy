@@ -62,7 +62,7 @@ internal static class HookTests
         string[] real = listener.Problems.Except(engineOnly).ToArray();
         Check("hooks: every one installed, or only stopped by Unity not running", installed + engineOnly.Length == expected,
             $"{installed} installed + {engineOnly.Length} need Unity = {expected}");
-        Check("hooks: the number in the README is right", expected == (submersedVr ? 73 : 52), expected.ToString());
+        Check("hooks: the number in the README is right", expected == (submersedVr ? 74 : 53), expected.ToString());
         Check("hooks: no other errors", real.Length == 0, string.Join(" | ", real));
 
         var problems = new List<string>();
@@ -87,6 +87,12 @@ internal static class HookTests
                 string problem = patch == null ? "patch method not found" : Mismatch(target, patch, kind);
                 if (problem != null) problems.Add($"{label} {kind}: {problem}");
             }
+            if (Text("Transpiler") != null)
+            {
+                patches++;
+                string problem = Rewritten(target, owner.GetMethod(Text("Transpiler"), Any));
+                if (problem != null) problems.Add($"{label} Transpiler: {problem}");
+            }
         }
         Check("hooks: every patch fits its target", problems.Count == 0, problems.Count == 0 ? $"{patches} patches" : string.Join(" | ", problems));
 
@@ -110,6 +116,24 @@ internal static class HookTests
     private static bool Has(string type, string method) =>
         ((System.Collections.IEnumerable)typeof(Hooks).GetField("Pending", Any).GetValue(null)).Cast<object>()
         .Any(h => (string)h.GetType().GetField("Type").GetValue(h) == type && (string)h.GetType().GetField("Method").GetValue(h) == method);
+
+    /// <summary>Runs a rewrite on the real method's code. Null when it changed something and lost nothing.</summary>
+    private static string Rewritten(MethodBase target, MethodInfo rewrite)
+    {
+        if (rewrite == null) return "patch method not found";
+        List<CodeInstruction> before = PatchProcessor.GetOriginalInstructions(target), copy = PatchProcessor.GetOriginalInstructions(target);
+        try
+        {
+            var after = ((IEnumerable<CodeInstruction>)rewrite.Invoke(null, new object[] { copy })).ToList();
+            int changed = after.Zip(before, (a, b) => a.opcode != b.opcode || !Equals(a.operand as MemberInfo, b.operand as MemberInfo) ? 1 : 0).Sum();
+            if (after.Count < before.Count) return $"{before.Count - after.Count} instructions got lost";
+            return changed > 0 || after.Count > before.Count ? null : "it found nothing to change";
+        }
+        catch (TargetInvocationException e)
+        {
+            return e.InnerException?.ToString() ?? e.ToString();
+        }
+    }
 
     /// <summary>Harmony's rules for what a patch method may ask for, as far as HundoBuddy uses them. Null when it fits.</summary>
     private static string Mismatch(MethodBase target, MethodInfo patch, string kind)

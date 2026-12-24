@@ -62,7 +62,7 @@ internal static class HookTests
         string[] real = listener.Problems.Except(engineOnly).ToArray();
         Check("hooks: every one installed, or only stopped by Unity not running", installed + engineOnly.Length == expected,
             $"{installed} installed + {engineOnly.Length} need Unity = {expected}");
-        Check("hooks: the number in the README is right", expected == (submersedVr ? 57 : 36), expected.ToString());
+        Check("hooks: the number in the README is right", expected == (submersedVr ? 63 : 42), expected.ToString());
         Check("hooks: no other errors", real.Length == 0, string.Join(" | ", real));
 
         var problems = new List<string>();
@@ -71,7 +71,8 @@ internal static class HookTests
         {
             string Text(string name) => (string)hook.GetType().GetField(name).GetValue(hook);
             string label = $"{Text("Type")}.{Text("Method")}";
-            MethodInfo target = Hooks.FindType(Text("Assembly"), Text("Type"))?.GetMethod(Text("Method"), Any | BindingFlags.DeclaredOnly);
+            Type type = Hooks.FindType(Text("Assembly"), Text("Type"));
+            MethodBase target = type == null ? null : Hooks.FindMember(type, Text("Method"));
             if (target == null)
             {
                 problems.Add($"{label}: not found");
@@ -111,7 +112,7 @@ internal static class HookTests
         .Any(h => (string)h.GetType().GetField("Type").GetValue(h) == type && (string)h.GetType().GetField("Method").GetValue(h) == method);
 
     /// <summary>Harmony's rules for what a patch method may ask for, as far as HundoBuddy uses them. Null when it fits.</summary>
-    private static string Mismatch(MethodInfo target, MethodInfo patch, string kind)
+    private static string Mismatch(MethodBase target, MethodInfo patch, string kind)
     {
         if (!patch.IsStatic) return "not static";
         if (kind == "Prefix" && patch.ReturnType != typeof(void) && patch.ReturnType != typeof(bool)) return "a prefix returns bool or nothing";
@@ -123,7 +124,7 @@ internal static class HookTests
             Type given;
             if (p.Name == "__state" || p.Name == "__originalMethod" || p.Name == "__exception" || p.Name == "__runOriginal") continue;
             if (p.Name == "__instance") given = target.IsStatic ? null : target.DeclaringType;
-            else if (p.Name == "__result") given = target.ReturnType == typeof(void) ? null : target.ReturnType;
+            else if (p.Name == "__result") given = target is MethodInfo m && m.ReturnType != typeof(void) ? m.ReturnType : null;
             else if (p.Name.StartsWith("___")) given = target.DeclaringType.GetField(p.Name.Substring(3), Any)?.FieldType;
             else if (p.Name.StartsWith("__") && int.TryParse(p.Name.Substring(2), out int index)) given = index < args.Length ? args[index].ParameterType : null;
             else given = args.FirstOrDefault(a => a.Name == p.Name)?.ParameterType;

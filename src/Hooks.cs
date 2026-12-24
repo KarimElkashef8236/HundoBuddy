@@ -56,6 +56,7 @@ internal static class Hooks
 
     internal const string Patcher = "NitroxPatcher";
     internal const string Client = "NitroxClient";
+    internal const string ModelSn = "Nitrox.Model.Subnautica";
     internal const string Game = "Assembly-CSharp";
     internal const string Submersed = "SubmersedVR";
 
@@ -313,7 +314,7 @@ internal static class Hooks
 
     private static void TryInstall(Hook hook)
     {
-        MethodInfo target;
+        MethodBase target;
         try
         {
             Type type = FindType(hook.Assembly, hook.Type);
@@ -321,7 +322,7 @@ internal static class Hooks
             {
                 return; // Not loaded yet. Retried later.
             }
-            target = type.GetMethod(hook.Method, AnyMember);
+            target = FindMember(type, hook.Method);
         }
         catch (Exception e) when (e is FileNotFoundException || e is FileLoadException || e is TypeLoadException || e is ReflectionTypeLoadException)
         {
@@ -359,6 +360,17 @@ internal static class Hooks
         {
             Plugin.Log.LogError($"Could not hook {hook.Label}: {e}");
         }
+    }
+
+    /// <summary>A method by name, or the type's only constructor for ".ctor".</summary>
+    internal static MethodBase FindMember(Type type, string name)
+    {
+        if (name != ".ctor")
+        {
+            return type.GetMethod(name, AnyMember);
+        }
+        ConstructorInfo[] all = type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        return all.Length == 1 ? all[0] : null;
     }
 
     private static HarmonyMethod Wrap(Hook hook, string method)

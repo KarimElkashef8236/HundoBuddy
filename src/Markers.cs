@@ -19,7 +19,7 @@ namespace HundoBuddy;
 /// </summary>
 internal static class Markers
 {
-    private const string IgnoredByNitrox = "xSignal(Clone)";
+    internal const string IgnoredByNitrox = "xSignal(Clone)";
     private const float CheckEvery = 0.5f;
     private const float BeamWidth = 0.004f;
 
@@ -106,6 +106,7 @@ internal static class Markers
                && AvatarInputHandler.main.IsEnabled()
                && !player.currentMountedVehicle
                && !HelmSeat.Adjusting // With the same button.
+               && !CameraStand.Open    // The same: there it marks a creature.
                // At the helm the game doesn't call you free, because your hands are on the wheel.
                && (player.GetMode() == Player.Mode.Piloting ? player.currentSub && player.currentSub.isCyclops : player.IsFreeToInteract());
     }

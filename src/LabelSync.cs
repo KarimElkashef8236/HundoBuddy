@@ -1,5 +1,6 @@
 using System;
 using HarmonyLib;
+using UnityEngine;
 
 namespace HundoBuddy;
 
@@ -15,6 +16,9 @@ namespace HundoBuddy;
 /// Both happen inside SubmersedVR's "keyboard closed" handler. So only while that runs, a changed beacon label
 /// is sent, and a label whose text changed after Nitrox sent it is sent again. Names arriving from other
 /// players, and labels set while the world loads, never pass through that handler, so nothing is echoed back.
+///
+/// It also keeps a sign or label as it is while you have it open. Nitrox puts whatever another player's game sends
+/// straight onto it, so your new colour or half a word was gone when a machine's label moved on (see ShipMachines).
 /// </summary>
 internal static class LabelSync
 {
@@ -52,6 +56,10 @@ internal static class LabelSync
         _keyboardClosing = false;
         try
         {
+            if (_sign && OnlyMadeBig(_signTextBefore, _sign.text))
+            {
+                _sign.text = _signTextBefore;
+            }
             if (_sign && _sign.text != _signTextBefore && NitroxBridge.SendSignLabel(_sign))
             {
                 Plugin.Verbose("Sent a locker or sign name typed on the VR keyboard.");
@@ -78,6 +86,22 @@ internal static class LabelSync
         _signTextBefore = null;
         _nameScreen = null;
         return __exception;
+    }
+
+    /// <summary>
+    /// Whether someone opened a machine's label and typed nothing, for example to give it another colour. The keyboard
+    /// makes all letters big, and then the label would no longer count as a machine's (see MachineRules).
+    /// </summary>
+    internal static bool OnlyMadeBig(string before, string after) =>
+        MachineRules.ReadLabel(before, out _) != MachineKind.None && before != after
+        && string.Equals(before, after, StringComparison.OrdinalIgnoreCase);
+
+    // Prefix on NitroxClient...EntitySignMetadataProcessor.ProcessMetadata(GameObject, EntitySignMetadata). Nothing is
+    // lost by leaving it out: closing the label sends yours to everyone.
+    public static bool SignMetadata_Prefix(GameObject __0)
+    {
+        uGUI_SignInput sign = __0 ? __0.GetComponentInChildren<uGUI_SignInput>(true) : null;
+        return !sign || !sign.selected;
     }
 
     private static readonly AccessTools.FieldRef<SubNameInput, SubName> NameTarget =

@@ -1,0 +1,171 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UWE;
+
+namespace HundoBuddy;
+
+/// <summary>
+/// The picture of an item in a hand: only what it looks like, taken from the game's own model of it.
+///
+/// A real copy would be an item of its own, and Nitrox would tell everyone about it. So nothing is copied but the
+/// meshes and their materials. The game loads the model the first time; until then the hand just looks empty.
+/// </summary>
+internal static class HandPicture
+{
+    private struct Part
+    {
+        public Mesh Mesh;
+        public Material[] Materials;
+        public Vector3 Position, Scale;
+        public Quaternion Rotation;
+    }
+
+    private sealed class Model
+    {
+        public readonly List<Part> Parts = new();
+        public Vector3 Middle, Size;
+    }
+
+    private static readonly Dictionary<TechType, Model> Models = new();
+
+    /// <summary>
+    /// Puts a picture in a hand, lying across the palm. Null while the model is still loading, so ask again.
+    /// Destroy it when the hand is empty. It goes with the hand when that is destroyed.
+    /// </summary>
+    /// <param name="wrist">The hand's bone, of your own body or a friend's. Both are the same model.</param>
+    /// <param name="palm">From the wrist to the middle of the palm, in the bone's own directions.</param>
+    public static GameObject Make(TechType type, Transform wrist, Vector3 palm, bool left)
+    {
+        if (!wrist || !Ready(type, out Model model))
+        {
+            return null;
+        }
+        float bone = wrist.lossyScale.x, longest = Mathf.Max(model.Size.x, model.Size.y, model.Size.z);
+        string side = left ? "hand_L" : "hand_R";
+        Transform index = wrist.Find(side + "_point_base"), little = wrist.Find(side + "_pinky_base");
+        if (bone < 0.001f || longest <= 0f || !index || !little)
+        {
+            return null;
+        }
+        Vector3 across = (Quaternion.Inverse(wrist.rotation) * (index.position - little.position)).normalized;
+        float size = Length(type) / longest;
+        Quaternion turn = Quaternion.FromToRotation(HandReach.LongWay(model.Size), across);
+        // On the palm, not inside the hand.
+        Vector3 middle = palm + HandReach.PalmFaces(palm, across, left) * (HandReach.Thickness(model.Size) * size * 0.5f);
+
+        int layer = LayerMask.NameToLayer("Viewmodel"); // Where the game draws your tools, and Nitrox your friends'.
+        var picture = new GameObject("HundoBuddyCarried") { layer = layer };
+        Transform root = picture.transform;
+        root.SetParent(wrist, false);
+        root.localRotation = turn;
+        root.localScale = Vector3.one * (size / bone);
+        root.localPosition = (middle - turn * (model.Middle * size)) / bone;
+        var drawn = new Renderer[model.Parts.Count];
+        for (int i = 0; i < drawn.Length; i++)
+        {
+            drawn[i] = Draw(model.Parts[i], root, layer);
+        }
+        picture.AddComponent<SkyApplier>().renderers = drawn; // The ship's own light falls on it.
+        return picture;
+    }
+
+    /// <summary>How long a picture is, in metres. Smaller than the thing itself, or it hides the view.</summary>
+    private static float Length(TechType type) => type == TechType.CyclopsDecoy ? 0.5f : 0.36f;
+
+    private static Renderer Draw(Part part, Transform root, int layer)
+    {
+        var drawn = new GameObject("Part") { layer = layer };
+        Transform place = drawn.transform;
+        place.SetParent(root, false);
+        place.localPosition = part.Position;
+        place.localRotation = part.Rotation;
+        place.localScale = part.Scale;
+        drawn.AddComponent<MeshFilter>().sharedMesh = part.Mesh;
+        MeshRenderer renderer = drawn.AddComponent<MeshRenderer>();
+        renderer.sharedMaterials = part.Materials;
+        return renderer;
+    }
+
+    private static bool Ready(TechType type, out Model model)
+    {
+        if (!Models.TryGetValue(type, out model))
+        {
+            Models[type] = model = new Model();
+            CoroutineHost.StartCoroutine(Load(type, model));
+        }
+        return model.Parts.Count > 0;
+    }
+
+    private static IEnumerator Load(TechType type, Model model)
+    {
+        CoroutineTask<GameObject> task = CraftData.GetPrefabForTechTypeAsync(type, verbose: false);
+        yield return task;
+        try
+        {
+            GameObject prefab = task.GetResult();
+            if (prefab)
+            {
+                Learn(prefab.transform, model);
+            }
+        }
+        catch (Exception e)
+        {
+            model.Parts.Clear();
+            Plugin.LogOnce("hand-picture", $"Couldn't read what a {type} looks like, so your hand looks empty while it carries one: {e}");
+        }
+    }
+
+    private static void Learn(Transform root, Model model)
+    {
+        LODGroup group = root.GetComponentInChildren<LODGroup>(true);
+        Renderer[] nearest = group && group.lodCount > 0 ? group.GetLODs()[0].renderers : null;
+        Vector3 low = Vector3.one * float.MaxValue, high = -low;
+        foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            MeshFilter filter = renderer.GetComponent<MeshFilter>();
+            if (!renderer.enabled || !filter || !filter.sharedMesh || !Shown(renderer.transform, root)
+                || (nearest != null && Array.IndexOf(nearest, renderer) < 0))
+            {
+                continue;
+            }
+            Transform place = renderer.transform;
+            var part = new Part
+            {
+                Mesh = filter.sharedMesh,
+                Materials = renderer.sharedMaterials,
+                Position = Quaternion.Inverse(root.rotation) * (place.position - root.position),
+                Rotation = Quaternion.Inverse(root.rotation) * place.rotation,
+                Scale = place.lossyScale,
+            };
+            model.Parts.Add(part);
+            Bounds bounds = part.Mesh.bounds;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 way = new((corner & 1) * 2 - 1, (corner & 2) - 1, (corner >> 1 & 2) - 1);
+                Vector3 at = part.Position + part.Rotation * Vector3.Scale(bounds.center + Vector3.Scale(bounds.extents, way), part.Scale);
+                low = Vector3.Min(low, at);
+                high = Vector3.Max(high, at);
+            }
+        }
+        model.Middle = (low + high) * 0.5f;
+        model.Size = high - low;
+    }
+
+    /// <summary>Whether the model shows this part. The model itself may be switched off, as models are.</summary>
+    private static bool Shown(Transform part, Transform root)
+    {
+        for (; part && part != root; part = part.parent)
+        {
+            if (!part.gameObject.activeSelf)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>The game may throw its models away between two sessions.</summary>
+    public static void Reset() => Models.Clear();
+}

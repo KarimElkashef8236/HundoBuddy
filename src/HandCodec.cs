@@ -43,12 +43,14 @@ internal static class HandCodec
     public const byte TypeFingers = 0x04; // Since 0.2.0. 0.1.3 leaves it for Nitrox, which ignores it.
     public const byte TypeHello = 0x10;
     public const byte TypeHelloReply = 0x11;
+    public const byte TypeMail = 0x40; // Since 0.5.0, in another kind of packet. See MailCodec.
     public const byte FlagLeft = 1;
     public const byte FlagRight = 2;
     public const byte FlagPda = 4;         // Reading the PDA. Since 0.3.0; older versions ignore it.
     public const byte FlagToolEffect = 8;  // The held tool makes sparks or a beam. Since 0.3.0; older versions ignore it.
     public const byte ControlWantsPoses = 1;
     public const byte ControlWantsFingers = 2; // Since 0.2.0.
+    public const byte ControlReadsMail = 4;    // Since 0.5.0; older versions ignore it.
 
     /// <summary>Largest hand offset from the body origin that is accepted, in metres.</summary>
     public const float MaxOffset = 2.5f;
@@ -266,7 +268,7 @@ internal static class HandCodec
         return h;
     }
 
-    private static uint IdChecksum(byte[] id, int count)
+    internal static uint IdChecksum(byte[] id, int count)
     {
         uint h = 2166136261;
         for (int i = 0; i < count; i++)

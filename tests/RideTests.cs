@@ -15,6 +15,7 @@ internal static class RideTests
 {
     public static void Run()
     {
+        Steady();
         Corners();
         Straight();
         UnevenTimes();
@@ -26,6 +27,21 @@ internal static class RideTests
         Gliding();
         Walking();
         Throttle();
+    }
+
+    /// <summary>What a bump may do to the Cyclops, see ShipSteady.</summary>
+    private static void Steady()
+    {
+        Vector3 Keep(Vector3 was, Vector3 now) => ShipSteady.Keep(was, now, ShipSteady.MostGain);
+        Vector3 ahead = new(0f, 0f, 10f);
+        Check("steady ship: the engine and a fall change nothing", Keep(ahead, new(0f, 0f, 10.12f)) == new Vector3(0f, 0f, 10.12f)
+            && Keep(new(0f, -5f, 0f), new(0f, -5.2f, 0f)) == new Vector3(0f, -5.2f, 0f));
+        Check("steady ship: it still stops at a rock, and glances off it", Keep(ahead, Vector3.zero) == Vector3.zero
+            && Keep(ahead, new(6f, 0f, -3f)) == new Vector3(6f, 0f, -3f));
+        Vector3 thrown = Keep(Vector3.zero, new(30f, 0f, 40f));
+        Check("steady ship: a lying ship isn't thrown, but it is nudged that way",
+            Math.Abs(thrown.magnitude - ShipSteady.MostGain) < 0.001f && Vector3.Angle(thrown, new(30f, 0f, 40f)) < 0.1f);
+        Check("steady ship: what flies up in the air falls as fast as ever", ShipSteady.MostGain > 9.81f * 0.02f * 1.4f);
     }
 
     /// <summary>What Nitrox notes about a friend at the helm, with the installed Nitrox.</summary>

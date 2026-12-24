@@ -54,7 +54,10 @@ internal static class ShipLadders
 
     /// <summary>Not the helm, benches, beds or the docking bay, which have animations of their own.</summary>
     internal static bool IsOurs(string animation) =>
-        animation != null && (animation.StartsWith(Ladder, StringComparison.Ordinal) || animation.StartsWith(Hatch, StringComparison.Ordinal));
+        IsLadder(animation) || (animation != null && animation.StartsWith(Hatch, StringComparison.Ordinal));
+
+    /// <summary>Not the hatches either.</summary>
+    internal static bool IsLadder(string animation) => animation != null && animation.StartsWith(Ladder, StringComparison.Ordinal);
 
     /// <summary>Which way a direction points, in degrees to the right of straight ahead.</summary>
     internal static float Yaw(Vector3 direction) => (float)(Math.Atan2(direction.x, direction.z) * 180 / Math.PI);

@@ -163,7 +163,8 @@ internal static class VrChat
         dialog.Show(question, answer, CloseWithPda(dialog), -1, choices);
     }
 
-    private static IEnumerator CloseWithPda(uGUI_Dialog dialog)
+    /// <summary>For a dialog that has to go away together with the PDA.</summary>
+    internal static IEnumerator CloseWithPda(uGUI_Dialog dialog)
     {
         do
         {

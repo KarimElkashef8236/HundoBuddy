@@ -30,7 +30,7 @@ internal static class HandSync
 
     private sealed class Peer
     {
-        public bool WantsPoses, WantsFingers;
+        public bool WantsPoses, WantsFingers, ReadsMail;
         public float SeenAt;
         public bool InRoster;
     }
@@ -88,6 +88,19 @@ internal static class HandSync
     /// <summary>Another player's HundoBuddy answered for the first time since they, or you, joined.</summary>
     internal static event Action PeerFound;
 
+    /// <summary>The players in this session whose HundoBuddy reads mail, see PeerMail.</summary>
+    internal static void MailReaders(List<ushort> into)
+    {
+        into.Clear();
+        foreach (KeyValuePair<ushort, Peer> peer in Peers)
+        {
+            if (_inSession && peer.Value.ReadsMail)
+            {
+                into.Add(peer.Key);
+            }
+        }
+    }
+
     /// <summary>The avatars whose hands are shown. Don't change it. An avatar can be gone already.</summary>
     internal static Dictionary<ushort, RemoteVrHands> DrawnHands => Hands;
 
@@ -95,7 +108,9 @@ internal static class HandSync
 
     // Only ask for hands when this game can show them. Until the first remote body is built that isn't known
     // yet, so ask; a change sends a fresh hello.
-    private static byte MyFlags =>
+    private static byte MyFlags => (byte)(HandFlags | (PeerMail.CanRead ? HandCodec.ControlReadsMail : 0));
+
+    private static byte HandFlags =>
         !Plugin.ShowOtherHands.Value || BodyFix.RemoteArmsUsable == false || _poseFailures > MaxReceiveFailures ? (byte)0
         : !Plugin.ShowOtherFingers.Value ? HandCodec.ControlWantsPoses
         : (byte)(HandCodec.ControlWantsPoses | HandCodec.ControlWantsFingers);
@@ -365,7 +380,9 @@ internal static class HandSync
         // Measured from your eyes, in the yaw Nitrox sends as the body's rotation, then placed the same way from the
         // avatar's eyes. The avatar's origin won't do: in VR the game moves your own body's origin to your eyes,
         // but Nitrox puts the avatar's 15 cm in front of them, so hands used to end up too far out.
-        Quaternion frameInv = Quaternion.Euler(0f, -viewModel.rotation.eulerAngles.y, 0f);
+        // At an outside camera of the Cyclops your body stays as it was, but your eyes and hands turn with the camera. The
+        // body's yaw always is that of your eyes, so then theirs does. Otherwise your arms would stick out of your back.
+        Quaternion frameInv = Quaternion.Euler(0f, -(CameraStand.Open ? eyes : viewModel).rotation.eulerAngles.y, 0f);
         Vector3 lp = AvatarEyes + frameInv * (left.transform.position - eyes.position);
         Vector3 rp = AvatarEyes + frameInv * (right.transform.position - eyes.position);
         Quaternion lq = frameInv * left.transform.rotation;
@@ -468,6 +485,7 @@ internal static class HandSync
         }
         peer.WantsPoses = wants;
         peer.WantsFingers = wants && (flags & HandCodec.ControlWantsFingers) != 0;
+        peer.ReadsMail = sameProtocol && (flags & HandCodec.ControlReadsMail) != 0;
         peer.SeenAt = now;
         PeerCheck.Heard(sender, mod, sameProtocol);
         if (isNew)

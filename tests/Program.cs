@@ -70,6 +70,15 @@ internal static class Program
                     ShipLifeTests.Run();
                     ShipHomeTests.Run();
                     ShipWorkshopTests.Run();
+                    SeaMapTests.Run();
+                    LookoutTests.Run();
+                    ShipHandsTests.Run();
+                    OutsideScreenTests.Run();
+                    ShipMachinesTests.Run();
+                    ShipGardenTests.Run();
+                    PeerMailTests.Run();
+                    PhotoWallTests.Run();
+                    ShipsLogTests.Run();
                     BodyTests.Run();
                     QueueTests.Run();
                     KillTests.Run();

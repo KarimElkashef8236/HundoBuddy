@@ -329,9 +329,9 @@ internal static class ShipCruise
             {
                 return; // Never sail on when nothing looks where it goes.
             }
-            if (__instance.controlMode != SubControl.Mode.DirectInput)
+            if (__instance.controlMode != SubControl.Mode.DirectInput || HelmControls.Typing())
             {
-                Stick.Restart();
+                Stick.Restart(); // The game also steers by the letters you type in the chat.
             }
             else if (Stick.TakesOver(___throttle, HelmWheel.IsHeld))
             {

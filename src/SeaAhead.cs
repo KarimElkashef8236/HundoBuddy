@@ -26,7 +26,8 @@ internal sealed class SeaAhead
     private static readonly float[] NarrowRows = { -8.5f, -5.7f, -2.9f, -0.1f, 2.7f, 5.5f, 8.5f };
     private static readonly float[] WideRows = { -2.9f, -0.1f, 2.7f };
 
-    private static readonly RaycastHit[] Hits = new RaycastHit[64];
+    private const int MostHits = 4096;
+    private static RaycastHit[] _hits = new RaycastHit[256];
 
     private readonly Transform _ship, _axis;
     private readonly int _solid;
@@ -116,12 +117,32 @@ internal sealed class SeaAhead
 
     private static bool IsGround(LargeWorldStreamer world, BatchOctreesStreamer map, Vector3 at, out bool unknown)
     {
+        unknown = !TryRead(world, map, at, out byte type, out _);
+        return unknown || type != 0;
+    }
+
+    /// <summary>
+    /// What the game's map of the terrain says about a place: the kind of ground, 0 for water, and near the surface how
+    /// deep in it. False when that part of the map isn't loaded.
+    /// </summary>
+    internal static bool TryRead(LargeWorldStreamer world, BatchOctreesStreamer map, Vector3 at, out byte type, out byte density)
+    {
+        type = density = 0;
         Int3 block = world.GetBlock(at);
         int size = world.blocksPerTree;
         Int3 id = Int3.FloorDiv(block, size);
         Octree tree = map.GetOctree(id);
-        unknown = tree == null;
-        return unknown || (!tree.IsEmpty() && tree.GetType(tree.GetNodeId(block - id * size, size)) != 0);
+        if (tree == null)
+        {
+            return false;
+        }
+        if (!tree.IsEmpty())
+        {
+            int node = tree.GetNodeId(block - id * size, size);
+            type = tree.GetType(node);
+            density = tree.GetDensity(node);
+        }
+        return true;
     }
 
     // ---------- Wrecks, bases, other ships ----------
@@ -130,29 +151,49 @@ internal sealed class SeaAhead
     {
         Vector3 from = _ship.position + _axis.forward * Bow + _axis.up * Heights[part];
         var half = new Vector3(Halves[part].x, Halves[part].y, 0.25f);
-        float reach = View, nearest = float.PositiveInfinity;
+        _thingAt[part] = _sailed + FirstThing(from, half, _axis.forward, _axis.rotation, View, _solid, _ship);
+    }
+
+    /// <summary>Moves a block through the water. Gives the metres to the first thing it would touch, or infinite.</summary>
+    /// <param name="half">Half its size.</param>
+    internal static float FirstThing(Vector3 from, Vector3 half, Vector3 way, Quaternion turned, float reach, int solid, Transform ship)
+    {
         int found;
-        // The hits come in no order. When there are too many to take in, look less far, so the nearest is among them.
-        while ((found = Physics.BoxCastNonAlloc(from, half, _axis.forward, Hits, _axis.rotation, reach, _solid, QueryTriggerInteraction.Ignore))
-               == Hits.Length && reach > 8f)
+        do
         {
-            reach *= 0.5f;
+            found = Physics.BoxCastNonAlloc(from, half, way, _hits, turned, reach, solid, QueryTriggerInteraction.Ignore);
         }
+        while (MadeRoom(ref _hits, found));
+        float nearest = float.PositiveInfinity;
         for (int i = 0; i < found; i++)
         {
-            if (Hits[i].distance < nearest && IsInTheWay(Hits[i].collider))
+            if (_hits[i].distance < nearest && IsInTheWay(_hits[i].collider, ship))
             {
-                nearest = Hits[i].distance;
+                nearest = _hits[i].distance;
             }
-            Hits[i] = default;
+            _hits[i] = default;
         }
-        _thingAt[part] = _sailed + nearest;
+        return nearest;
+    }
+
+    /// <summary>
+    /// The hits come in no order, and the ship's own walls and furniture can be among them. So when they fill all the
+    /// room, the nearest thing outside may be missing. Then this makes twice the room, and it has to be cast again.
+    /// </summary>
+    internal static bool MadeRoom<T>(ref T[] hits, int found)
+    {
+        if (found < hits.Length || hits.Length >= MostHits)
+        {
+            return false;
+        }
+        hits = new T[hits.Length * 2];
+        return true;
     }
 
     /// <summary>Not the ship's own parts, nor animals and loose things, which it pushes aside. A reefback is too big for that.</summary>
-    private bool IsInTheWay(Collider thing)
+    private static bool IsInTheWay(Collider thing, Transform ship)
     {
-        if (!thing || thing.transform.IsChildOf(_ship))
+        if (!thing || thing.transform.IsChildOf(ship))
         {
             return false;
         }

@@ -26,7 +26,10 @@ internal sealed class ShipMotion
     private Vector3 _place;
 
     /// <summary>In metres a second.</summary>
-    public float Speed => _known > 0 ? _speeds[0].magnitude : 0f;
+    public float Speed => Velocity.magnitude;
+
+    /// <summary>The same, in the ship's axes: right, up and forward as they were given to Tick.</summary>
+    public Vector3 Velocity => _known > 0 ? _speeds[0] : Vector3.zero;
 
     /// <summary>How hard the last stop or scrape was. 1 is the least that counts.</summary>
     public float Strength { get; private set; }

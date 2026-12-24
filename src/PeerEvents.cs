@@ -27,6 +27,10 @@ internal static class PeerEvents
     public const byte Creak = 0x31;
     public const byte LightMood = 0x32;
     public const byte InBed = 0x33;
+    public const byte SeaMark = 0x34;
+    public const byte LookoutLamp = 0x35;
+    public const byte Carried = 0x36;
+    public const byte Keeper = 0x37;
 
     /// <param name="sender">The player it came from.</param>
     /// <param name="data">One byte with a meaning of the event's own.</param>

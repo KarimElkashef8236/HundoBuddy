@@ -63,3 +63,28 @@ internal sealed class SprayTally
     /// <summary>What a message from another game stands for: all of it, or the 5 behind an unmodified Nitrox's last drop.</summary>
     internal static float Meant(float amount) => amount > 0f && amount < Least ? StockShare : amount;
 }
+
+/// <summary>
+/// Who put out a fire: whoever sprayed it shortly before.
+///
+/// Each game has its own copy of the fire, and it can go out by your own last drop, by a friend's, or because he says that
+/// his copy is out. Which of them comes first is chance. So the last drop doesn't tell who did it.
+///
+/// The ship's own fire suppression does it too, in every game at once, and nobody gets the credit for that.
+/// </summary>
+internal sealed class SprayTeam
+{
+    internal const float Shortly = 3f;
+    /// <summary>What the ship gives a fire at once. By hand it is far less, in a slow frame and in a message, too.</summary>
+    internal const float ShipsShare = 20f;
+
+    private float _you = float.NegativeInfinity, _friend = float.NegativeInfinity;
+
+    public void YouSpray(float amount, float now) => _you = amount < ShipsShare ? now : _you;
+
+    public void FriendSprays(float amount, float now) => _friend = amount < ShipsShare ? now : _friend;
+
+    public bool HasYou(float now) => now - _you < Shortly;
+
+    public bool HasFriend(float now) => now - _friend < Shortly;
+}

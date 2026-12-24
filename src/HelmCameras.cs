@@ -22,7 +22,8 @@ internal static class HelmCameras
     private const float TextOnHandFor = 6f;
 
     private const string Buttons = "Right trigger: next camera    Left trigger: previous\nA: lamp    B: back to the helm";
-    private const string OnScreen = "\n<size=55%>" + Buttons + "</size>";
+    private const string ButtonsAndMark =
+        "Right trigger: next camera    Left trigger: previous\nA: lamp    X: mark a creature    B: back to the helm";
 
     private static readonly HookGuard Guard = new("the outside cameras");
     private static bool _resolved;
@@ -157,12 +158,13 @@ internal static class HelmCameras
         }
         try
         {
-            string title = __instance.textTitle.text;
-            if (!title.EndsWith(OnScreen, StringComparison.Ordinal))
+            string title = __instance.textTitle.text, buttons = SeaMapMarks.Enabled ? ButtonsAndMark : Buttons;
+            string onScreen = $"\n<size=55%>{buttons}</size>";
+            if (!title.EndsWith(onScreen, StringComparison.Ordinal))
             {
-                __instance.textTitle.text = title + OnScreen;
+                __instance.textTitle.text = title + onScreen;
             }
-            ___stringControls = _textGone ? string.Empty : Buttons;
+            ___stringControls = _textGone ? string.Empty : buttons;
         }
         catch (Exception e)
         {

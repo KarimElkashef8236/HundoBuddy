@@ -97,6 +97,12 @@ internal static class HelmControls
 
     /// <summary>No menu, PDA or loading screen in front.</summary>
     internal static bool HandsFree() => AvatarInputHandler.main && AvatarInputHandler.main.IsEnabled();
+
+    /// <summary>
+    /// Whether the keys write a text now, in the chat, the console or on a sign. The game then doesn't let you walk
+    /// either. Unlike HandsFree, this says nothing about the outside cameras: you can steer while you look through them.
+    /// </summary>
+    internal static bool Typing() => FPSInputModule.current && FPSInputModule.current.lockMovement;
 }
 
 /// <summary>Counts what goes wrong inside a group of hooks, and turns the group off when it keeps happening.</summary>

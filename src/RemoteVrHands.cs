@@ -169,6 +169,9 @@ internal sealed partial class RemoteVrHands : MonoBehaviour
         && (_latestFingers.Flags & (left ? HandCodec.FlagLeft : HandCodec.FlagRight)) != 0
         && HighFives.IsFist(left ? _latestFingers.Left : _latestFingers.Right);
 
+    /// <summary>Whether this player has their PDA open, which is also how they look into a locker.</summary>
+    public bool HasPdaOpen => Time.time - _receivedAt < FreshFor && (_latest.Flags & HandCodec.FlagPda) != 0;
+
     /// <summary>Takes the newest sample. fingers is null when it came without any.</summary>
     public void Push(HandPose pose, FingerCurls fingers)
     {

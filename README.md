@@ -5,12 +5,69 @@ Play Subnautica multiplayer in VR, with motion controls. HundoBuddy is a BepInEx
 [SubmersedVR](https://github.com/Okabintaro/SubmersedVR) run together.
 
 > **Status:** 0.1.3 has been played for over an hour by two players in VR. What's new since then has passed its
-> automated tests, and 0.4.0 was also tried in the real game with two players, one of them in a simulated headset, also
-> over a slow connection and together with 0.3.0. It hasn't been tried in a real headset yet. Back up your saves.
+> automated tests, and 0.5.0 was also tried in the real game with two players, one of them in a simulated headset, also
+> over a slow connection and together with 0.4.0. It hasn't been tried in a real headset yet. Back up your saves.
 
 **Already have HundoBuddy?** Download
 [HundoBuddy-Updater.zip](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest/download/HundoBuddy-Updater.zip),
 extract it and double-click `Update HundoBuddy.bat`. You only need to do that once; see [Updating](#updating).
+
+## Changes in 0.5.0
+
+More for life aboard the Cyclops. Everyone should have 0.5.0. It still works together with 0.4.0, but then you miss what
+needs both sides.
+
+**A place for the copilot**
+
+- **The sonar map next to the helm shows the sea.** The floor and cliffs around the ship glow in it, and creatures show
+  from 160 metres away instead of 100, with a name and a distance. The red ball is how far they can hear the ship. A name
+  turns red, with a soft tone, when that creature starts to hunt you.
+- **Mark a creature for everyone.** Touch it on the map, or point and press the trigger. The driver reads something like
+  "Reaper Leviathan, 2 o'clock, 80 m, below", and sees it marked in the real sea.
+- **Buttons at the map, in VR:** cameras, silent running, decoy, sonar, shield and fire suppression, for whoever isn't
+  driving.
+- **Outside cameras** show your heading and depth, for example "SW 210". Your friend sees the lamp you are steering.
+
+**At the helm**
+
+- **A small screen for parking.** When you back up, sink or rise, it lights up beside the window with a live picture and
+  the metres that are left.
+
+**With your own hands, in VR**
+
+- **Pull a fire extinguisher off the wall,** and hang it back the same way.
+- **Pull power cells out of the engine,** and push fresh ones in. A note says how full they are.
+- **Climb the ladders hand over hand.** Your view stands still until you are on the other deck.
+- **Load decoys** at the decoy tube, and open **doors, the inside hatch and the built-in lockers** by hand.
+- Your open hand feels a tiny tick when there is something to take hold of. Your friend sees the power cell or decoy you
+  carry.
+
+**The ship feeds itself**
+
+- **Burner.** Put 3 titanium, 1 wiring kit and 1 lubricant, and nothing else, into an empty wall locker. Once its label
+  says "Burner 0", put in plants and fish. They become ship power, as in a bioreactor.
+- **Water maker.** Put 3 titanium, 1 copper wire and 1 aerogel into an empty wall locker. It makes water and salt from
+  ship power, and waits while the ship has less than 30 percent.
+- Take a part out, and it is an ordinary locker again, with its old name.
+- **Small underwater plants** grow in pots and planter boxes aboard, such as acid mushrooms and gel sacks.
+- **Two fish of a kind in an aquarium** have a young one every day, once you know how to build alien containment.
+
+**Something to remember**
+
+- **Pictures on the wall for both of you.** What you hang in a picture frame also hangs there for your friend. Only
+  pictures you hang are copied, through your own Nitrox server, to players with HundoBuddy. The PDA's Photo Manager has
+  a **Take a picture** button that counts to three.
+- **A ship's log** that writes itself: how deep and far you went, new places, creatures that came close, fires, nights and
+  close calls. Read it in the Photo Manager, or hang it in a picture frame. After loading, it says where you left off.
+
+**Fixed**
+
+- **The Cyclops no longer gets thrown away.** A bump in one game could shoot the ship off when the other player took the
+  helm. In our test it flew 52 metres and lost a quarter of its hull. Now it stays where it is.
+- **Swapping a power cell or battery** no longer leaves an empty slot in your friend's game.
+- **A passenger at the outside cameras stands still,** instead of walking through the ship with the same stick. The
+  camera closes by itself if you die or leave the ship.
+- **Creatures that gave up on the ship** no longer stay red on the other player's map.
 
 ## Changes in 0.4.0
 
@@ -185,6 +242,8 @@ Everyone should have 0.3.0 for the new things. It still works together with 0.1.
 | You rejoin in open water | Nitrox puts you where you stood in the world, not in the ship | Puts you where you stood aboard |
 | Joining takes long in VR | Nitrox divides its loading time by a frame limit that SteamVR sets to -1 | Gives loading a fixed slice of each frame |
 | Lying down leaves a black screen | The server keeps the time, and never answers | Wakes you, and skips the night when everyone sleeps |
+| The Cyclops is thrown away | The game that doesn't move the ship keeps the speed of every bump, and uses it when it takes over | Hands over the ship's real speed, and takes away what a bump adds |
+| A swapped power cell or battery leaves an empty slot | Nitrox can apply taking out and putting in in the wrong order | Puts the right one in |
 | The game crashes after Discord closes | Nitrox calls into the connection it has already freed | Skips those calls until it has reconnected |
 
 If Nitrox isn't loaded, HundoBuddy patches nothing, so single-player VR is unaffected.
@@ -220,7 +279,7 @@ Everyone playing needs:
 
 1. Back up your saves.
 2. Remove `BepInEx/plugins/NitroxVrCompat` if you have it. Don't run both.
-3. Extract `HundoBuddy-0.4.0.zip` from the
+3. Extract `HundoBuddy-0.5.0.zip` from the
    [latest release](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest) into the folder containing
    `Subnautica.exe`.
 4. In the Nitrox launcher's options, replace the Subnautica launch arguments (`-vrmode none`) with
@@ -249,7 +308,7 @@ shortcut. It checks for a new version, installs it, then opens Nitrox, so everyo
 
 Work through these in order. `BepInEx/LogOutput.log` has the details if one fails.
 
-1. **Log:** lines starting `Hooked`, ending at `(149/149)`. Without SubmersedVR there are 100.
+1. **Log:** lines starting `Hooked`, ending at `(164/164)`. Without SubmersedVR there are 113.
 2. **Menu:** you get past the warning screen, and the controllers work in the main menu.
 3. **Solo join:** you can join a server and move around.
 4. **Friend visible:** your friend appears with a body and name, and animates.
@@ -278,7 +337,13 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 23. **Riding:** stand aboard while your friend steers. The sea outside passes smoothly.
 24. **Fire and damage:** when something hits the ship, both of you see the same health, leaks and fires.
 25. **Sleep:** at night, both lie down in a bed. The picture fades, and it is day.
-26. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
+26. **Sea map:** stand at the map next to the helm and touch a creature. Your friend sees the mark in the sea.
+27. **By hand:** in VR, pull a fire extinguisher off the wall, climb a ladder and pull out a power cell. Your friend sees
+    the bracket and the slot empty.
+28. **Machines:** turn an empty wall locker into a burner and put in a plant. The label is the same in both games.
+29. **Pictures:** hang a picture in a frame aboard. It hangs in your friend's game within a few seconds.
+30. **Ship's log:** open the Photo Manager in the PDA and press Ship's log. You both read the same.
+31. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
 
 ## Config
 
@@ -317,6 +382,27 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Cyclops.CoolTheEngine` | `true` | Spray the Cyclops's engine with a fire extinguisher to cool it down, so you can go flat out for longer before it catches fire |
 | `Cyclops.ShareAlarm` | `true` | Start the Cyclops's alarm for everyone aboard when something hits it, not only for whoever drives |
 | `Cyclops.CountEveryBite` | `true` | Crabsquids and ampeels hurt the Cyclops whoever's game moves them. Without this, many of their bites do nothing in multiplayer. Both players need it on |
+| `Cyclops.SeaMap` | `true` | Show the sea floor around the ship on the sonar map next to the helm, and creatures up to 160 metres away, all to the same scale. The red ball is how far creatures can hear the ship |
+| `Cyclops.SeaMapNames` | `true` | Name the creatures on the sonar map when you stand next to it, and warn you there when one starts hunting the ship |
+| `Cyclops.MarkCreatures` | `true` | Mark a creature on the sonar map by touching or clicking it, so everyone aboard sees where it is. Turning this off also hides marks from others |
+| `Cyclops.CopilotPad` | `true` | In VR, show small copies of the ship's ability buttons next to the sonar map, for whoever isn't steering |
+| `Cyclops.ShareCameraLamp` | `true` | See the light of the outside camera another player is steering, and let them see yours |
+| `Cyclops.CameraHeading` | `true` | Show which way you look and how deep you are in the Cyclops's outside cameras, so you can call out "reaper at 210" |
+| `Cyclops.OutsideScreen` | `true` | When the Cyclops backs up, or sinks or rises towards something, a small screen lights up right of the helm's window and shows how many metres are left |
+| `Cyclops.OutsidePicture` | `true` | Also show a live picture of the water behind, below or above the Cyclops on that screen. It takes some computing power and turns itself off if your view would stutter |
+| `Cyclops.GrabExtinguisher` | `true` | In VR, close your grip on a fire extinguisher and pull it off the wall. Hold it in the empty bracket and close your grip to hang it back |
+| `Cyclops.PowerCellsByHand` | `true` | In VR, close your grip on one of the Cyclops's power cells and pull it out, or on an empty slot to put your fullest one in |
+| `Cyclops.ClimbLadders` | `true` | In VR, climb the Cyclops's ladders with your hands: close your grip on a rung and pull, one hand after the other. Your view stands still until you are there |
+| `Cyclops.DecoysByHand` | `true` | In VR, with a decoy in your bag, close your grip at the decoy tube to take it in your hand, and open your hand there to load it |
+| `Cyclops.DoorsByHand` | `true` | In VR, close your grip on a door handle or on the door of a built-in locker in the Cyclops and pull to open it. Doors close the same way. One that swings towards you needs you to step back |
+| `Cyclops.Burner` | `true` | Put the parts of a bioreactor into an empty wall locker in the Cyclops, and it becomes a burner. Plants and fish you put in after that are burned for ship power. Take a part out to stop it. Set it the same in both games |
+| `Cyclops.WaterMaker` | `true` | Put the parts of a water filtration machine into an empty wall locker in the Cyclops, and it makes water and salt from ship power. It waits while the ship has less than 30 percent. Set it the same in both games |
+| `Cyclops.WaterPlantsAboard` | `true` | Small underwater plants, such as acid mushrooms and gel sacks, also grow in the pots and planter boxes in the Cyclops |
+| `Cyclops.FishTank` | `true` | Two fish of the same kind in an aquarium in the Cyclops have a young one every day, once you know how to build alien containment. Set it the same in both games |
+| `Cyclops.SharePictures` | `true` | A picture you hang in a picture frame is copied to your friend's PC and hangs there too, and theirs with you. Pictures you don't hang up are never sent |
+| `Cyclops.TakePictures` | `true` | Adds a button to the Photo Manager in your PDA that takes a picture after three seconds, and tells you when a friend near you takes one |
+| `Cyclops.ShipsLog` | `true` | Keeps a log of what you did together in the Cyclops, to read in the PDA's Photo Manager or in a picture frame. It is stored on your PCs only |
+| `Cyclops.WelcomeBack` | `true` | Says after loading where you two left off, from the ship's log |
 | `Hands.ShareMyHands` | `true` | Send your VR hand and finger movements to other HundoBuddy players, and let them see you use your PDA and tools |
 | `Hands.ShowOtherHands` | `true` | Show other players' VR hand movements, PDA and tool sparks |
 | `Hands.ShowOtherFingers` | `true` | Also curl their fingers the way they do |

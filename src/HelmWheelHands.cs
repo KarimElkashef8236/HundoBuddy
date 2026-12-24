@@ -137,6 +137,12 @@ internal static class HelmWheelHands
     /// <summary>From the wrist to the middle of the palm, in the hand's own directions.</summary>
     public static Vector3 Palm(int index) => Hands[index].Palm;
 
+    /// <summary>The bone your hand is drawn with, or null.</summary>
+    public static Transform Wrist(int index) => Hands[index].Bone;
+
+    /// <summary>The room you play in: it goes where you walk and turns with the stick, but not with your head. Or null.</summary>
+    public static Transform Room => _rigGoesTo;
+
     /// <summary>From now on this hand is drawn on the wheel, at a place in the axes of the wheel bone.</summary>
     public static void PutOnWheel(int index, Vector3 position, Quaternion rotation)
     {

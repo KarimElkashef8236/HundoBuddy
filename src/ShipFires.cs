@@ -315,6 +315,21 @@ internal static class ShipFires
     }
 
     /// <summary>
+    /// For four seconds the last wisps of a fire that is out hold its place, and Nitrox lists every place that is taken. A
+    /// new player would be left with a fire that burns in their game only. So the wisps go on, but give up their place.
+    /// </summary>
+    internal static void ForgetFiresThatAreOut(SubFire ship)
+    {
+        foreach (Fire fire in ship.fireSpawnsRoot.GetComponentsInChildren<Fire>(true))
+        {
+            if (fire.IsExtinguished())
+            {
+                fire.transform.parent.SetParent(ship.transform); // The object the game removes when the four seconds are over.
+            }
+        }
+    }
+
+    /// <summary>
     /// The game that starts a ship's fires sends its list of them, the way Nitrox does when the hull gets a hole. Nobody
     /// needs a new list when someone else takes the helm: the fires in both games have the same numbers by then.
     /// </summary>

@@ -125,7 +125,7 @@ internal static class HelmPad
     }
 
     /// <summary>Whether a hand is on the steering wheel, where its fingers sweep past the buttons.</summary>
-    private static bool HoldsWheel(Haptics.Hand hand) => false;
+    private static bool HoldsWheel(Haptics.Hand hand) => HelmWheel.IsHolding(hand == Haptics.Hand.Left);
 
     // ---------- Pressing ----------
 

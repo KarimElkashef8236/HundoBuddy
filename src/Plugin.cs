@@ -36,6 +36,10 @@ public sealed class Plugin : BaseUnityPlugin
     internal static ConfigEntry<int> HandSendRate;
     internal static ConfigEntry<float> HandOffsetUp;
     internal static ConfigEntry<float> HandOffsetForward;
+    internal static ConfigEntry<bool> Vibration;
+    internal static ConfigEntry<bool> LookHereMarkers;
+    internal static ConfigEntry<bool> WarnWhenFriendInTrouble;
+    internal static ConfigEntry<bool> ShowFriendDepth;
 
     private static readonly System.Collections.Generic.HashSet<string> LoggedOnce = new();
 
@@ -64,6 +68,14 @@ public sealed class Plugin : BaseUnityPlugin
             new ConfigDescription("Moves other players' hands up (metres) if they look too low on their avatars.", new AcceptableValueRange<float>(-0.5f, 0.5f)));
         HandOffsetForward = Config.Bind("Hands", "OffsetForward", 0f,
             new ConfigDescription("Moves other players' hands forward (metres) if they look too close to the body.", new AcceptableValueRange<float>(-0.5f, 0.5f)));
+        Vibration = Config.Bind("Together", "Vibration", true,
+            "Vibrate your controllers for high fives, fist bumps, your friend's markers and warnings. Works even when SubmersedVR's own vibrations are off.");
+        LookHereMarkers = Config.Bind("Together", "LookHereMarkers", true,
+            "Hold X with nothing in your right hand, point, and let go to leave a marker you both see. Turn off to place none and see none.");
+        WarnWhenFriendInTrouble = Config.Bind("Together", "WarnWhenFriendInTrouble", true,
+            "Say so when another player is running out of air or badly hurt, and turn their marker red.");
+        ShowFriendDepth = Config.Bind("Together", "ShowFriendDepth", true,
+            "Show how deep other players are on their markers.");
 
         Hooks.Initialize(new Harmony(Guid));
         Log.LogInfo($"{Name} {Version} loaded. Waiting for Nitrox; nothing is patched in single-player.");
@@ -100,6 +112,7 @@ public sealed class Plugin : BaseUnityPlugin
         }
         HeldItemFix.Tick();
         GameMessages.Tick();
+        Social.Tick();
     }
 
     private static bool _handSyncScheduled, _handSyncFromUpdate;

@@ -189,11 +189,22 @@ internal sealed class SteadyClock
 
     public void Reset() => _set = false;
 
+    /// <summary>
+    /// How long ago the clock was last asked. The pilot's game often asks only when it sends, about every third frame.
+    /// Counting one frame each time would let the clock fall behind and jump, and the ship lurch in the other game.
+    /// </summary>
+    /// <param name="frames">How many frames ago that was.</param>
+    /// <param name="frame">The length of this frame. Used when it can be, because the game's time goes in steps of a
+    /// millisecond or more after some hours.</param>
+    /// <param name="time">The game's time in this frame.</param>
+    /// <param name="asked">The game's time when it was last asked.</param>
+    internal static float Since(int frames, float frame, float time, float asked) => frames == 1 ? frame : time - asked;
+
     /// <param name="shared">The shared clock, read some time during this frame.</param>
-    /// <param name="frame">The length of this frame.</param>
-    public double Tick(double shared, double frame)
+    /// <param name="passed">The time since the last tick.</param>
+    public double Tick(double shared, double passed)
     {
-        _now += frame;
+        _now += passed;
         double off = shared - _now;
         if (!_set || Math.Abs(off) > Jump)
         {
@@ -201,7 +212,7 @@ internal sealed class SteadyClock
             _set = true;
             return _now;
         }
-        _now += off * (1 - Math.Exp(-frame / Settle));
+        _now += off * (1 - Math.Exp(-passed / Settle));
         return _now;
     }
 }

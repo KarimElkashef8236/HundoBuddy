@@ -65,20 +65,43 @@ internal static class ShipHomeTests
     {
         const float frame = 1f / 90;
         float slice = 0.002f, least = 1f;
-        for (int i = 0; i < 20; i++)
+        int late = 0;
+        for (int i = 0; i < 8; i++)
         {
-            slice = SpawnPace.NextSlice(slice, frame * 2, frame);
+            slice = SpawnPace.NextSlice(slice, frame * 2, frame, ref late);
             least = Math.Min(least, slice);
         }
         Check("home: loading steps back while frames come late, but never stops", least > 0f && least < 0.0005f, $"{least * 1000:F2} ms");
         int frames = 0;
-        for (; slice < 0.002f && frames < 1000; frames++) slice = SpawnPace.NextSlice(slice, frame * 1.1f, frame);
+        for (; slice < 0.002f && frames < 1000; frames++) slice = SpawnPace.NextSlice(slice, frame * 1.1f, frame, ref late);
         Check("home: and picks up again within a second", frames > 5 && frames < 72, $"{frames} frames");
-        Check("home: loading never takes more than 2 ms of a frame in VR", SpawnPace.NextSlice(0.002f, frame, frame) <= 0.002f && SpawnPace.SliceFor(false, -1, 0.002f) <= 0.002f);
+        Check("home: loading never takes more than 2 ms of a frame in VR", SpawnPace.NextSlice(0.002f, frame, frame, ref late) <= 0.002f && SpawnPace.SliceFor(false, -1, 0.002f) <= 0.002f);
+
+        // A headset waits for its next picture, so a frame that takes a little too long takes twice as long.
+        float Play(float work, int count, out float loaded)
+        {
+            int onTime = 0;
+            loaded = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float took = (float)Math.Ceiling((work + slice) / frame) * frame;
+                onTime += took < frame * 1.5f ? 1 : 0;
+                loaded += slice / count;
+                slice = SpawnPace.NextSlice(slice, took, frame, ref late);
+            }
+            return (float)onTime / count;
+        }
+        Play(0.016f, 600, out float atHalfRate);
+        Check("home: loading goes on where the game only reaches half the headset's rate", atHalfRate > 0.0008f, $"{atHalfRate * 1000:F2} ms");
+        Play(0.0105f, 100, out _);
+        float back = Play(0.0105f, 300, out _);
+        Check("home: and doesn't hold it at half the rate afterwards", back > 0.7f, $"{back:P0} on time");
+
         Check("home: behind the loading screen it takes more", SpawnPace.SliceFor(true, -1, 0.0003f) >= 0.01f && SpawnPace.SliceFor(true, 30, 0.002f) > 0.013f);
         Check("home: with a frame limit Nitrox's own slice stays", Math.Abs(SpawnPace.SliceFor(false, 60, 0.001f) - 0.4f / 60) < 1e-6f);
         Check("home: a headset that doesn't say its rate gets a common one", SpawnPace.Rate(0f) == 72f && SpawnPace.Rate(float.NaN) == 72f && SpawnPace.Rate(120f) == 120f);
     }
+
     /// <summary>The private parts of the game that are used by name.</summary>
     private static void Members()
     {

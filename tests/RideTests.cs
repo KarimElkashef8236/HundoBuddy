@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using HarmonyLib;
 using HundoBuddy;
 using UnityEngine;
 using static HundoBuddyTests.Program;
@@ -22,6 +25,23 @@ internal static class RideTests
         Delay();
         Gliding();
         Walking();
+        Throttle();
+    }
+
+    /// <summary>What Nitrox notes about a friend at the helm, with the installed Nitrox.</summary>
+    private static void Throttle()
+    {
+        WireTests.LoadNitrox();
+        bool found = NitroxBridge.ResolveThrottle();
+        Type type = Assembly.Load("NitroxClient").GetType("NitroxClient.MonoBehaviours.Vehicles.CyclopsMovementReplicator", true);
+        var replicator = (Component)FormatterServices.GetUninitializedObject(type);
+        bool before = found && NitroxBridge.ThrottleApplied(replicator);
+        if (found)
+        {
+            // Not with SetValue, which would first run Nitrox's own setup of this type, and that needs Unity.
+            AccessTools.FieldRefAccess<object, bool>(AccessTools.Field(type, "throttleApplied"))(replicator) = true;
+        }
+        Check("Nitrox: a friend pushing the ship's stick is noticed", found && !before && NitroxBridge.ThrottleApplied(replicator));
     }
 
     private static void Gliding()
@@ -99,16 +119,20 @@ internal static class RideTests
     {
         foreach (double age in new[] { 3000.0, 150000.0 })
         {
-            Simulate(age, true, true, out double nitrox, out _, out _);
+            Simulate(age, true, false, out double nitrox, out _, out _);
             Simulate(age, false, false, out _, out double alone, out _);
             Simulate(age, true, false, out _, out double both, out double off);
             Check($"ride: much smoother than Nitrox in a world {age / 3600:F0} h old", both < 0.02 && both < nitrox / 5,
                 $"speed uneven by {nitrox:P1} with Nitrox, {alone:P1} when only the rider has this, {both:P1} when both do; {off * 100:F0} cm off");
             Check($"ride: also when only the rider has it, {age / 3600:F0} h", alone < nitrox / 2.5, $"{alone:P1}");
+            // A pilot who sees nobody else's vehicle asks the clock only when sending.
+            Simulate(age, true, true, out double without, out double seldom, out off);
+            Check($"ride: also when the driver's clock is only asked now and then, {age / 3600:F0} h", seldom < 0.02 && without < nitrox * 1.2 && off < 0.05,
+                $"{seldom:P1}, and {without:P1} for a rider without this; {off * 100:F0} cm off");
         }
     }
 
-    private static void Simulate(double age, bool senderToo, bool unused, out double nitrox, out double ours, out double off)
+    private static void Simulate(double age, bool senderToo, bool askedToSend, out double nitrox, out double ours, out double off)
     {
         var random = new System.Random(5);
         double Late() => 0.001 + random.NextDouble() * 0.005; // How far into its frame a game reads the clock.
@@ -118,11 +142,22 @@ internal static class RideTests
         var sent = new List<(double at, double time, Vector3 p)>();
         var steady = new SteadyClock();
         double next = 0;
+        int number = 0, askedIn = -1;
+        float askedAt = 0;
         for (double frame = age; frame < age + 12; frame += 1 / 90.0)
         {
-            double read = Whole(frame + Late()), even = steady.Tick(read, 1 / 90.0);
+            number++;
+            double read = Whole(frame + Late()), even = 0;
             float rounded = (float)read;
-            if (rounded < (float)(next + 1 / 30f)) continue;
+            bool sends = rounded >= (float)(next + 1 / 30f);
+            if (sends || !askedToSend)
+            {
+                float running = (float)(frame - age + 5 * 3600); // The game has been running for five hours.
+                even = steady.Tick(read, SteadyClock.Since(number - askedIn, 1 / 90f, running, askedAt));
+                askedIn = number;
+                askedAt = running;
+            }
+            if (!sends) continue;
             next = rounded;
             sent.Add((frame + 0.045 + random.NextDouble() * 0.015, senderToo ? even : rounded, Ship(frame)));
         }

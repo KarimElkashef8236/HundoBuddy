@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using HarmonyLib;
 using UnityEngine;
 
 namespace HundoBuddy;
@@ -68,10 +69,16 @@ internal static partial class NitroxBridge
 
     private static bool _throttleResolved;
     private static Type _cyclopsReplicator;
-    private static FieldInfo _throttleApplied;
+    private static AccessTools.FieldRef<Component, bool> _throttleApplied;
 
-    /// <summary>Whether another player is at this Cyclops's helm and pushing the stick.</summary>
-    public static bool FriendPushesThrottle(GameObject ship)
+    /// <summary>Whether another player is at this Cyclops's helm and pushing the stick. Asked several times a frame.</summary>
+    public static bool FriendPushesThrottle(GameObject ship) =>
+        ResolveThrottle() && ship && ship.GetComponent(_cyclopsReplicator) is Component replicator && replicator && ThrottleApplied(replicator);
+
+    /// <summary>Reads the field without the cost of reflection.</summary>
+    internal static bool ThrottleApplied(Component replicator) => _throttleApplied(replicator);
+
+    internal static bool ResolveThrottle()
     {
         if (!_throttleResolved)
         {
@@ -81,13 +88,16 @@ internal static partial class NitroxBridge
                 return false; // No Nitrox, or not loaded yet.
             }
             _throttleResolved = true;
-            _throttleApplied = _cyclopsReplicator.GetField("throttleApplied", BindingFlags.Instance | BindingFlags.NonPublic);
-            if (_throttleApplied == null)
+            FieldInfo applied = _cyclopsReplicator.GetField("throttleApplied", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (applied?.FieldType == typeof(bool))
+            {
+                _throttleApplied = AccessTools.FieldRefAccess<Component, bool>(applied);
+            }
+            else
             {
                 Plugin.Log.LogWarning("Couldn't find how Nitrox marks a friend's throttle, so the Cyclops's noise reads too low while they drive.");
             }
         }
-        return _throttleApplied != null && ship && ship.GetComponent(_cyclopsReplicator) is Component replicator && replicator
-               && (bool)_throttleApplied.GetValue(replicator);
+        return _throttleApplied != null;
     }
 }

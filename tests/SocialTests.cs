@@ -14,6 +14,7 @@ internal static class SocialTests
 {
     public static void Run()
     {
+        Vibration();
         Contacts();
         Trail();
         TwoGames();
@@ -324,5 +325,23 @@ internal static class SocialTests
                       && !HandCodec.TryDecodeControl(gotId, out _, out _, out _, out _, out _);
         }
         Check("wire: touches, markers and doors arrive intact, and never look like a handshake", intact);
+    }
+
+    private static void Vibration()
+    {
+        Haptics.Reset();
+        bool Plays(Haptics.Hand hand, float strength, float seconds, float at, Haptics.Hand expected)
+        {
+            Haptics.Hand got = hand;
+            return Haptics.Free(ref got, strength, seconds, at) && got == expected;
+        }
+        bool hit = Plays(Haptics.Hand.Left, 0.9f, 0.35f, 10f, Haptics.Hand.Left);
+        bool tick = Plays(Haptics.Hand.Left, 0.2f, 0.02f, 10.1f, Haptics.Hand.Left);
+        bool other = Plays(Haptics.Hand.Both, 0.2f, 0.02f, 10.2f, Haptics.Hand.Right);
+        bool stronger = Plays(Haptics.Hand.Both, 1f, 0.05f, 10.25f, Haptics.Hand.Both);
+        bool after = Plays(Haptics.Hand.Both, 0.1f, 0.05f, 10.31f, Haptics.Hand.Both);
+        Check("vibration: a hit isn't cut off by something weaker", hit && !tick);
+        Check("vibration: the other hand and stronger pulses still get through", other && stronger && after);
+        Haptics.Reset();
     }
 }

@@ -58,6 +58,18 @@ internal static class Program
                 case "all":
                     CodecTests.Run();
                     CompatTests.Run();
+                    RideTests.Run();
+                    ShipTests.Run();
+                    ShipHullTests.Run();
+                    ShipFiresTests.Run();
+                    ShipSystemsTests.Run();
+                    HelmWheelTests.Run();
+                    HelmControlsTests.Run();
+                    ShipInteriorTests.Run();
+                    ShipCrewTests.Run();
+                    ShipLifeTests.Run();
+                    ShipHomeTests.Run();
+                    ShipWorkshopTests.Run();
                     BodyTests.Run();
                     QueueTests.Run();
                     KillTests.Run();

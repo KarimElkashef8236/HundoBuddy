@@ -10,14 +10,14 @@ namespace HundoBuddy;
 /// Uses the game's own arm IK (FinalIK FullBodyBipedIK on player_view). On remote avatars Nitrox replaces
 /// ArmsController.Update and rewrites the hand targets and weights every frame, so the targets are set from
 /// the solver's OnPreUpdate callback instead, which runs inside the IK update after all of that. Targets the
-/// game sets itself (vehicle and chair handles) always win.
+/// game sets itself (vehicle handles) always win. The Cyclops's helm is different; see RemoteVrHands.Helm.cs.
 ///
 /// The sender measures each hand from their eyes, in the yaw Nitrox sends as their body rotation, and sends it as
 /// an offset from the avatar's origin that puts it in the same place seen from the avatar's eyes. While
 /// RemoteMotionSmoother turns the avatar, the hand offsets are smoothed with the same delay as that turning,
 /// so the hands stay with the torso instead of running ahead of it or trailing behind.
 /// </summary>
-internal sealed class RemoteVrHands : MonoBehaviour
+internal sealed partial class RemoteVrHands : MonoBehaviour
 {
     private const float FreshFor = 0.5f;
     private const float FadeTime = 0.25f;
@@ -105,6 +105,7 @@ internal sealed class RemoteVrHands : MonoBehaviour
         _right.Fingers = RemoteFingers.Create(_right.Chain.nodes[2].transform, left: false);
         _left.Palm = MiddleOfPalm(_left.Chain.nodes[2].transform, "hand_L_midl_base");
         _right.Palm = MiddleOfPalm(_right.Chain.nodes[2].transform, "hand_R_midl_base");
+        _helmOf = NitroxBridge.HelmOf(remote);
         _active = true;
     }
 
@@ -135,7 +136,7 @@ internal sealed class RemoteVrHands : MonoBehaviour
         return arm;
     }
 
-    private static Vector3 MiddleOfPalm(Transform hand, string middleFinger)
+    internal static Vector3 MiddleOfPalm(Transform hand, string middleFinger)
     {
         Transform finger = hand.Find(middleFinger);
         return finger ? Quaternion.Inverse(hand.rotation) * (finger.position - hand.position) * 0.5f : Vector3.zero;
@@ -196,7 +197,8 @@ internal sealed class RemoteVrHands : MonoBehaviour
         {
             return;
         }
-        bool fresh = Time.time - _receivedAt < FreshFor && Plugin.ShowOtherHands.Value && !NitroxBridge.InVehicleOrChair(_remote);
+        bool atHelm = FollowHelm();
+        bool fresh = Time.time - _receivedAt < FreshFor && Plugin.ShowOtherHands.Value && (atHelm || !NitroxBridge.InVehicleOrChair(_remote));
         _pda?.Follow(fresh && (_latest.Flags & HandCodec.FlagPda) != 0);
         _tools?.Follow(fresh && (_latest.Flags & HandCodec.FlagToolEffect) != 0);
 
@@ -204,21 +206,22 @@ internal sealed class RemoteVrHands : MonoBehaviour
         // RotationCorrectionTime. A pose is held between samples, which already adds half a sample interval of
         // delay on average, so smooth by the rest, and the hands and the torso share one delay. When Nitrox
         // turns the torso itself (with smoothing off), it turns with almost no delay, so
-        // the hands only get enough smoothing to hide the steps between samples.
+        // the hands only get enough smoothing to hide the steps between samples. The same goes for a seat at the helm.
         if (!_smoother && Time.time >= _nextSmootherLookup)
         {
             _smoother = _body.GetComponent<RemoteMotionSmoother>(); // Added on the first movement packet.
             _nextSmootherLookup = Time.time + 1f;
         }
-        float torsoDelay = _smoother && _smoother.DrivesRotation ? RemoteMotionSmoother.RotationCorrectionTime : 0f;
+        float torsoDelay = !atHelm && _smoother && _smoother.DrivesRotation ? RemoteMotionSmoother.RotationCorrectionTime : 0f;
         float tau = Mathf.Max(MinSmoothing, torsoDelay - 0.5f * _interval);
         float a = 1f - Mathf.Exp(-Time.deltaTime / tau);
         UpdateArm(_left, fresh, a, new Vector3(_latest.Lx, _latest.Ly, _latest.Lz), new Quaternion(_latest.Lqx, _latest.Lqy, _latest.Lqz, _latest.Lqw));
         UpdateArm(_right, fresh, a, new Vector3(_latest.Rx, _latest.Ry, _latest.Rz), new Quaternion(_latest.Rqx, _latest.Rqy, _latest.Rqz, _latest.Rqw));
 
-        bool freshFingers = fresh && Plugin.ShowOtherFingers.Value;
-        _left.Fingers?.Follow(freshFingers && (_latestFingers.Flags & HandCodec.FlagLeft) != 0, _latestFingers.Left, Time.deltaTime);
-        _right.Fingers?.Follow(freshFingers && (_latestFingers.Flags & HandCodec.FlagRight) != 0, _latestFingers.Right, Time.deltaTime);
+        // At the helm, the fingers of a hand that isn't sent close around the wheel by the game's own animation.
+        int shown = !fresh || !Plugin.ShowOtherFingers.Value ? 0 : atHelm ? _latestFingers.Flags & _latest.Flags : _latestFingers.Flags;
+        _left.Fingers?.Follow((shown & HandCodec.FlagLeft) != 0, _latestFingers.Left, Time.deltaTime);
+        _right.Fingers?.Follow((shown & HandCodec.FlagRight) != 0, _latestFingers.Right, Time.deltaTime);
     }
 
     private void UpdateArm(Arm arm, bool fresh, float a, Vector3 position, Quaternion rotation)
@@ -247,6 +250,12 @@ internal sealed class RemoteVrHands : MonoBehaviour
     {
         if (!_active || !_ik || !_body)
         {
+            return;
+        }
+
+        if (_helm)
+        {
+            ApplyAtHelm(_ik.solver);
             return;
         }
 
@@ -292,33 +301,38 @@ internal sealed class RemoteVrHands : MonoBehaviour
             return false;
         }
         arm.Driving = true;
-
-        Vector3 shoulder = arm.Chain.nodes[0].transform.position;
-        Vector3 elbow = arm.Chain.nodes[1].transform.position;
-        Vector3 wrist = arm.Chain.nodes[2].transform.position;
-
-        // Keep the target within arm's reach, or the solver would pull the whole torso toward it.
-        float reach = 0.97f * (Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist));
-        Vector3 toTarget = position - shoulder;
-        if (reach > 0.05f && toTarget.magnitude > reach)
-        {
-            position = shoulder + toTarget.normalized * reach;
-        }
+        position = WithinReach(arm, position);
 
         arm.Target.SetPositionAndRotation(position, rotation);
         arm.Effector.target = arm.Target;
         arm.Effector.positionWeight = arm.Weight;
         arm.Effector.rotationWeight = arm.Weight;
-
-        // Guide the elbow down, out and back from the arm, firmly when the hand is low and gently when it is
-        // raised, so it doesn't swing with wrist roll or flip when the hand goes overhead.
-        arm.BendGoal.position = (shoulder + position) * 0.5f + yaw * new Vector3(arm.Side * 0.25f, -0.2f, -0.15f);
-        bend.bendGoal = arm.BendGoal;
-        bend.weight = Mathf.Lerp(0.8f, 0.3f, Mathf.InverseLerp(-0.2f, 0.4f, position.y - shoulder.y)) * arm.Weight;
+        GuideElbow(arm, bend, position, yaw);
 
         // Don't let the arm drag the torso toward the hand.
         arm.Chain.reach = 0f;
         return true;
+    }
+
+    // Keep the target within arm's reach, or the solver would pull the whole torso toward it.
+    private static Vector3 WithinReach(Arm arm, Vector3 position)
+    {
+        Vector3 shoulder = arm.Chain.nodes[0].transform.position;
+        Vector3 elbow = arm.Chain.nodes[1].transform.position;
+        Vector3 wrist = arm.Chain.nodes[2].transform.position;
+        float reach = 0.97f * (Vector3.Distance(shoulder, elbow) + Vector3.Distance(elbow, wrist));
+        Vector3 toTarget = position - shoulder;
+        return reach > 0.05f && toTarget.magnitude > reach ? shoulder + toTarget.normalized * reach : position;
+    }
+
+    private static void GuideElbow(Arm arm, IKConstraintBend bend, Vector3 position, Quaternion yaw)
+    {
+        // Guide the elbow down, out and back from the arm, firmly when the hand is low and gently when it is
+        // raised, so it doesn't swing with wrist roll or flip when the hand goes overhead.
+        Vector3 shoulder = arm.Chain.nodes[0].transform.position;
+        arm.BendGoal.position = (shoulder + position) * 0.5f + yaw * new Vector3(arm.Side * 0.25f, -0.2f, -0.15f);
+        bend.bendGoal = arm.BendGoal;
+        bend.weight = Mathf.Lerp(0.8f, 0.3f, Mathf.InverseLerp(-0.2f, 0.4f, position.y - shoulder.y)) * arm.Weight;
     }
 
     private static void Release(Arm arm, IKConstraintBend bend, bool restoreBend, bool clearTarget)

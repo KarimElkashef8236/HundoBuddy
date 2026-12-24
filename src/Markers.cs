@@ -11,6 +11,8 @@ namespace HundoBuddy;
 /// it is out of view. SubmersedVR draws those icons on the display in front of your eyes and hides them with the rest
 /// of it, which is why there is a dot as well.
 ///
+/// In a Cyclops you can point out of its windows, also from the helm. A marker on the ship itself sails along with it.
+///
 /// Nitrox watches the game's signal icons to save their colours. It warns about any it doesn't know, except those
 /// named like the game's own signals, and sends colours that are set the normal way. So the name below matters, and
 /// the colour is only given to the icon on screen.
@@ -68,23 +70,28 @@ internal static class Markers
             return;
         }
         Transform aim = PointerInput.Aim();
-        Vector3 from = aim.position, at = Target(from, aim.forward);
+        Vector3 from = aim.position, at = Target(from, aim.forward, out Collider thing);
         if (step == HoldToPlace.Step.Aiming)
         {
             ShowBeam(from, at);
             return;
         }
         HideBeam();
-        if (PeerEvents.Send(PeerEvents.Marker, 0, at, Quaternion.identity) && NitroxBridge.InSession(out ushort me))
+        SubRoot ship = thing ? thing.GetComponentInParent<SubRoot>() : null;
+        Transform deck = ship && ship.isCyclops ? ship.transform : null;
+        // Where it is in the world always goes along, for a friend with a HundoBuddy that doesn't know about ships.
+        Vector3 aboard = deck ? deck.InverseTransformPoint(at) : Vector3.zero;
+        if (PeerEvents.Send(PeerEvents.Marker, deck ? MarkerRules.OnShip : (byte)0, at, new Quaternion(aboard.x, aboard.y, aboard.z, 1f))
+            && NitroxBridge.InSession(out ushort me))
         {
-            Place(me, at, "Look here", Color.cyan);
+            Place(me, at, "Look here", Color.cyan, deck);
             Haptics.Buzz(Haptics.Hand.Right, 0.04f, 60f, 0.4f);
         }
     }
 
     /// <summary>
-    /// Free to point: on foot or swimming, nothing in the right hand, no menu, and someone there to see it. Not inside
-    /// a Cyclops, because the marker would stay behind when it moves.
+    /// Free to point: on foot, swimming or at the helm of a Cyclops, nothing in the right hand, no menu or camera, and
+    /// someone there to see it.
     /// </summary>
     private static bool CanPoint()
     {
@@ -97,28 +104,38 @@ internal static class Markers
         return Inventory.main.GetHeld() == null
                && !(pda && pda.isInUse)
                && AvatarInputHandler.main.IsEnabled()
-               && player.IsFreeToInteract() && !player.isPiloting && !player.currentMountedVehicle
-               && !(player.currentSub && player.currentSub.isCyclops);
+               && !player.currentMountedVehicle
+               // At the helm the game doesn't call you free, because your hands are on the wheel.
+               && (player.GetMode() == Player.Mode.Piloting ? player.currentSub && player.currentSub.isCyclops : player.IsFreeToInteract());
     }
 
-    /// <summary>The first solid thing along the pointer that isn't a player.</summary>
-    private static Vector3 Target(Vector3 from, Vector3 direction)
+    /// <summary>
+    /// The first solid thing along the pointer that isn't a player. From inside a Cyclops it goes out through the
+    /// windows, and is then past the ship: there is more hull right in front of the glass, which you hardly see.
+    /// </summary>
+    /// <param name="thing">What was hit, or null for open water.</param>
+    private static Vector3 Target(Vector3 from, Vector3 direction, out Collider thing)
     {
         int solid = ~((1 << LayerID.Trigger) | (1 << LayerID.OnlyVehicle) | (1 << LayerID.Player));
         Transform me = Player.main.transform;
+        Transform ship = Player.main.currentSub && Player.main.currentSub.isCyclops ? Player.main.currentSub.transform : null;
+        bool outside = !ship;
         float start = 0f;
-        for (int i = 0; i < 4 && start < MarkerRules.Reach; i++)
+        for (int i = 0; i < 12 && start < MarkerRules.Reach; i++)
         {
             if (!Physics.Raycast(from + direction * start, direction, out RaycastHit hit, MarkerRules.Reach - start, solid, QueryTriggerInteraction.Ignore))
             {
                 break;
             }
-            if (!hit.collider.transform.IsChildOf(me))
+            Transform part = hit.collider.transform;
+            if (!part.IsChildOf(me) && !(ship && part.IsChildOf(ship) && MarkerRules.SeesPast(part.name, ref outside)))
             {
+                thing = hit.collider;
                 return hit.point;
             }
             start += hit.distance + 0.02f;
         }
+        thing = null;
         return from + direction * MarkerRules.NothingHit;
     }
 
@@ -163,16 +180,42 @@ internal static class Markers
         {
             return;
         }
+        Transform ship = null;
+        if (data == MarkerRules.OnShip)
+        {
+            // The ship is somewhere else by now, and never at exactly the same place in both games.
+            var aboard = new Vector3(rotation.x, rotation.y, rotation.z);
+            ship = ShipAt(at, aboard);
+            at = ship ? ship.TransformPoint(aboard) : at;
+        }
         if (!FriendInfo.TryColor(remote, out Color color))
         {
             color = Color.yellow;
         }
-        Place(sender, at, $"{NitroxBridge.NameOf(remote, sender)}: look here", color);
+        Place(sender, at, $"{NitroxBridge.NameOf(remote, sender)}: look here", color, ship);
         Haptics.Buzz(Haptics.Hand.Both, 0.05f, 60f, 0.3f);
         Haptics.Buzz(Haptics.Hand.Both, 0.05f, 60f, 0.3f, delay: 0.15f);
     }
 
-    private static void Place(ushort player, Vector3 at, string label, Color color)
+    /// <summary>The Cyclops that has this spot nearest to where it was marked, or null.</summary>
+    private static Transform ShipAt(Vector3 at, Vector3 aboard)
+    {
+        Transform found = null;
+        float nearest = MarkerRules.ShipWithin;
+        foreach (SubControl helm in Object.FindObjectsOfType<SubControl>())
+        {
+            float distance = Vector3.Distance(helm.transform.TransformPoint(aboard), at);
+            if (distance < nearest)
+            {
+                nearest = distance;
+                found = helm.transform;
+            }
+        }
+        return found;
+    }
+
+    /// <param name="ship">The ship it sails along with, or null.</param>
+    private static void Place(ushort player, Vector3 at, string label, Color color, Transform ship)
     {
         Remove(player);
         var marker = new Marker { Color = color, Material = SolidMaterial(color), EndsOnArrival = MarkerRules.EndsOnArrival(NearestPlayer(at)) };
@@ -180,6 +223,7 @@ internal static class Markers
         marker.Root = new GameObject(IgnoredByNitrox);
         Placed[player] = marker; // Before the rest, so it is cleaned up even if that fails.
         marker.Root.SetActive(false); // The icon registers itself once it is active, and has to be complete by then.
+        marker.Root.transform.SetParent(ship, false);
         marker.Root.transform.position = at;
         marker.Dot = MakeDot(marker.Root.transform, marker.Material);
 
@@ -270,7 +314,7 @@ internal static class Markers
 
     // ---------- Looks ----------
 
-    private static Transform MakeDot(Transform parent, Material material)
+    internal static Transform MakeDot(Transform parent, Material material)
     {
         GameObject dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         Object.DestroyImmediate(dot.GetComponent<Collider>()); // Nothing should bump into it.
@@ -282,7 +326,7 @@ internal static class Markers
     }
 
     /// <summary>The plain, unlit look SubmersedVR uses for its own pointer.</summary>
-    private static Material SolidMaterial(Color color)
+    internal static Material SolidMaterial(Color color)
     {
         var material = new Material(ShaderManager.preloadedShaders.DebugDisplaySolid);
         material.SetColor(ShaderPropertyID._Color, color);

@@ -282,17 +282,33 @@ internal static class HelmWheelTests
             for (int turned = -55; turned <= 55; turned += 11)
             {
                 float radius = Shape.Radius(angle);
-                foreach (float reach in new[] { -0.05f, 0.05f, 0.2f, 0.3f })
+                bool upper = Math.Sin((angle + turned) * Math.PI / 180) >= -1e-3;
+                foreach (float reach in upper ? new[] { -0.05f, 0.05f, 0.2f, 0.3f } : new[] { -0.05f, 0.05f, 0.1f })
                 {
                     all &= Shape.Near(Shape.Place(At(angle + turned, radius, reach)), turned);
                 }
                 none &= !Shape.Near(Shape.Place(At(angle + turned, radius, 0.45f)), turned) && !Shape.Near(Shape.Place(At(angle + turned, radius + 0.2f)), turned);
             }
         }
-        Check("wheel: a hand anywhere at the rim gets it, up to 30 cm short of it", all);
+        Check("wheel: a hand anywhere at the rim gets it, up to 30 cm short of it, or 10 below the middle", all);
         Check("wheel: a hand well away from it doesn't", none);
         Check("wheel: the middle belongs to the horn", !Shape.Near(Shape.Place(At(30f, 0.05f)), 0f));
         Check("wheel: hands in the lap don't get it", !Shape.Near(Shape.Place(new Vector3(0.15f, 0.55f, -23.75f)), 0f) && !Shape.Near(Shape.Place(new Vector3(-0.25f, 0.6f, -23.7f)), 0f));
+
+        // A seated player's eyes are above and behind the wheel, and the knees half an arm's length below them.
+        bool resting = false;
+        foreach (float aside in new[] { -0.28f, -0.2f, -0.12f, 0.12f, 0.2f, 0.28f })
+        {
+            for (float down = 0.5f; down < 0.72f; down += 0.02f)
+            {
+                for (float ahead = 0.1f; ahead < 0.36f; ahead += 0.02f)
+                {
+                    var palm = new Vector3(Shape.Centre.x + aside, 1.09f - down, -23.66f - ahead);
+                    resting |= Shape.Near(Shape.Place(palm), 0f);
+                }
+            }
+        }
+        Check("wheel: hands that rest on the knees don't either", !resting);
 
         bool gap = true;
         for (int angle = -720; angle <= 720; angle += 5) gap &= Shape.Spot(angle) is >= -35f and <= 215f;
@@ -361,6 +377,21 @@ internal static class HelmWheelTests
         grip.Step(false, false, false, 9.1f);
         grip.Step(true, false, true, 9.15f);
         Check("grip: closing again away from the wheel ends that", !grip.Claimed);
+
+        var fist = new WheelGrip();
+        fist.Step(false, false, false, 0f);
+        bool away = fist.Trigger(0f) == TriggerUse.Press;
+        fist.Step(false, true, true, 1f);
+        Check("trigger: it waits for the grip only at the wheel", away && fist.Trigger(1f) == TriggerUse.Wait);
+        fist.Step(true, true, true, 1.1f);
+        Check("trigger: one that closes with the hand around the wheel is no press", fist.Trigger(1.1f) == TriggerUse.Grab && fist.Trigger(1.4f) == TriggerUse.Grab);
+        fist.Step(true, true, true, 2f);
+        Check("trigger: pulling it later, with the wheel in hand, is", fist.Trigger(2f) == TriggerUse.Press);
+        var diving = new WheelGrip();
+        diving.Step(false, false, false, 0f);
+        diving.Step(true, false, false, 0.1f);
+        diving.Step(true, true, true, 0.2f);
+        Check("trigger: a grip that is closed already isn't waited for", diving.Trigger(0.2f) == TriggerUse.Press);
 
         Check("grip: only the hand on the wheel stops being a button",
             WheelGrip.Buttons(false, true, true, true, false, false) == 1f && WheelGrip.Buttons(false, true, false, true, false, true) == -1f

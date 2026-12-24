@@ -46,6 +46,7 @@ internal static class HelmWheelShape
     private const float OverTheMiddle = 0.08f;             // Closer to the middle than this, a hand has no clear angle.
     private const float MostTwist = 70f;                   // From the real hand to the game's own pose on the rim.
     private const float HalfAPalm = 0.04f;                 // From the middle of the rim's tube to the middle of the palm.
+    private const float KneeHigh = 0.12f;                  // This far below the middle, a hand may rest on a knee.
     private const float PlugHeight = -0.243f;              // Of the game's wrist poses, along the wheel bone's y axis.
     private static readonly Vector3 Hub = new(-0.051f, 0.545f, -24.388f); // The wheel bone.
 
@@ -88,14 +89,19 @@ internal static class HelmWheelShape
         return Length(place.Across - radius * (float)Math.Cos(at), place.Up - radius * (float)Math.Sin(at));
     }
 
-    /// <summary>Whether a hand that closes here takes hold of the wheel.</summary>
+    /// <summary>
+    /// Whether a hand that closes here takes hold of the wheel. It may be well short of it, but less so further down: the
+    /// line from the lower ends of the rim to the shoulders goes right over a seated player's knees and lap, where the
+    /// hands rest and the grips are for rising and diving.
+    /// </summary>
     public static bool Near(RimPlace place, float turned)
     {
-        if (place.Reach < -0.15f || place.Reach > 0.32f || !HasAngle(place))
+        float low = Mathf.Clamp01(-place.Up / KneeHigh);
+        if (place.Reach < -0.15f || place.Reach > Mathf.Lerp(0.32f, 0.12f, low) || !HasAngle(place))
         {
             return false;
         }
-        return Miss(place, Spot(Angle(place.Across, place.Up) - turned), turned) <= 0.16f;
+        return Miss(place, Spot(Angle(place.Across, place.Up) - turned), turned) <= Mathf.Lerp(0.16f, 0.08f, low);
     }
 
     /// <summary>Whether a holding hand is so far from its spot that it can't be holding it any more.</summary>

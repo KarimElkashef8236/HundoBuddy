@@ -133,13 +133,36 @@ internal static class ShipCrewTests
     {
         var stick = new HelmStick();
         bool held = false;
-        for (int i = 0; i < 100; i++) held |= stick.TakesOver(new Vector3(0f, 0f, 1f));
+        for (int i = 0; i < 100; i++) held |= stick.TakesOver(new Vector3(0f, 0f, 1f), false);
         Check("cruise: still holding the stick forward after setting it doesn't end it", !held);
-        Check("cruise: letting go doesn't either, nor a thumb that rests on it", !stick.TakesOver(Vector3.zero) && !stick.TakesOver(new Vector3(0.3f, 0f, 0.2f)));
-        Check("cruise: a clear pull does", stick.TakesOver(new Vector3(0f, 0f, -0.8f)));
-        Check("cruise: and so do steering and diving", stick.TakesOver(new Vector3(0.7f, 0f, 0f)) && stick.TakesOver(new Vector3(0f, -1f, 0f)));
+        Check("cruise: letting go doesn't either, nor a thumb that rests on it", !stick.TakesOver(Vector3.zero, false) && !stick.TakesOver(new Vector3(0.3f, 0f, 0.2f), false));
+        Check("cruise: a clear pull does", stick.TakesOver(new Vector3(0f, 0f, -0.8f), false));
+        Check("cruise: and so do steering and diving", stick.TakesOver(new Vector3(0.7f, 0f, 0f), false) && stick.TakesOver(new Vector3(0f, -1f, 0f), false));
         stick.Restart();
-        Check("cruise: walking up to the chair and sitting down doesn't", !stick.TakesOver(new Vector3(0f, 0f, 1f)));
+        Check("cruise: walking up to the chair and sitting down doesn't", !stick.TakesOver(new Vector3(0f, 0f, 1f), false));
+
+        // With the wheel in hand, the first two numbers are the wheel's. The thumb pushes the stick until it is set.
+        bool Ends(float set, params float[] then)
+        {
+            var wheel = new HelmStick();
+            bool ends = wheel.TakesOver(new Vector3(set, 0f, 1f), true);
+            foreach (float turned in then) ends |= wheel.TakesOver(new Vector3(turned, 0f, 0f), true);
+            return ends;
+        }
+        float Turned(float degrees) => HelmWheelShape.Steer(degrees);
+        Check("cruise: turning the wheel by hand ends it", Ends(0f, 0f, Turned(13f)) && Ends(0f, Turned(-13f)));
+        Check("cruise: a hand that isn't quite still on the wheel doesn't", !Ends(0f, Turned(8f), Turned(-8f), 0f));
+        Check("cruise: with the wheel turned when it was set, turning on or the other way does",
+            Ends(Turned(20f), Turned(20f), Turned(30f)) && Ends(Turned(20f), Turned(-13f)));
+        Check("cruise: bringing it back to the middle doesn't, but turning it again does",
+            !Ends(Turned(20f), Turned(10f), 0f) && Ends(Turned(20f), 0f, Turned(20f)));
+        stick = new HelmStick();
+        bool early = stick.TakesOver(new Vector3(0.3f, 0f, 1f), true) || stick.TakesOver(new Vector3(0.3f, 0f, 0f), true);
+        Check("cruise: a turned wheel doesn't block the stick", !early && stick.TakesOver(new Vector3(0.3f, 0f, -0.8f), true));
+        stick = new HelmStick();
+        early = stick.TakesOver(new Vector3(0.4f, 0f, 0f), true) || stick.TakesOver(Vector3.zero, false) || stick.TakesOver(new Vector3(0.3f, 0f, 0f), true);
+        Check("cruise: letting go of the wheel or taking it again doesn't end it", !early);
+        Check("cruise: pulling the wheel does", stick.TakesOver(new Vector3(0.3f, 0.7f, 0f), true));
     }
 
     private static void Stuck()

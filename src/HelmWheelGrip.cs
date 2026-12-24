@@ -3,6 +3,16 @@ using UnityEngine;
 
 namespace HundoBuddy;
 
+/// <summary>What it means when a hand's trigger goes down at the helm.</summary>
+internal enum TriggerUse
+{
+    Press,
+    /// <summary>The open hand is at the wheel. When its grip closes in a moment, the trigger was part of that.</summary>
+    Wait,
+    /// <summary>The hand is just closing around the wheel, index finger and all.</summary>
+    Grab,
+}
+
 /// <summary>
 /// One hand's grip button at the helm, and whether it belongs to the wheel.
 ///
@@ -15,9 +25,11 @@ internal sealed class WheelGrip
     /// <summary>Seconds a grip still belongs to the wheel after it opened.</summary>
     public const float AfterOpening = 0.2f;
 
+    private const float FistTime = 0.5f; // Seconds in which the index finger follows the others.
+
     private bool _wasClosed = true; // Until it was seen open. A grip that was closed before you sat down takes nothing.
-    private bool _open;
-    private float _openedAt;
+    private bool _open, _reaching;
+    private float _openedAt, _tookAt;
 
     /// <summary>The hand has the wheel.</summary>
     public bool Holding { get; private set; }
@@ -32,9 +44,11 @@ internal sealed class WheelGrip
     {
         bool pressed = closed && !_wasClosed;
         _wasClosed = closed;
+        _reaching = near && !closed;
         if (pressed)
         {
             Claimed = Holding = near;
+            _tookAt = now;
             _open = false;
             return near;
         }
@@ -50,6 +64,10 @@ internal sealed class WheelGrip
         }
         return false;
     }
+
+    /// <summary>What this hand's trigger means when it goes down now.</summary>
+    public TriggerUse Trigger(float now) =>
+        Holding && now - _tookAt < FistTime ? TriggerUse.Grab : _reaching ? TriggerUse.Wait : TriggerUse.Press;
 
     /// <summary>What the grips and other up and down buttons still ask for: 1 up, -1 down.</summary>
     public static float Buttons(bool leftUp, bool leftDown, bool leftClaimed, bool rightUp, bool rightDown, bool rightClaimed)

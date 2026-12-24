@@ -12,8 +12,8 @@ namespace HundoBuddy;
 /// ItemPosition. Nitrox never sends ItemPosition, and a client without HundoBuddy ignores it.
 ///
 /// Sending: about 30 times a second, while at least one other player has asked for hands, read SubmersedVR's
-/// live hand targets, express them relative to the local body model in its yaw frame, and send them as a
-/// tagged VehicleMovements (see HandCodec), with finger curls if someone asked for those too. A Nitrox client
+/// live hand targets, express them relative to the eyes in the body's yaw frame, and send them as a tagged
+/// VehicleMovements (see HandCodec), with finger curls if someone asked for those too. A Nitrox client
 /// without HundoBuddy ignores those entries, even while it is still loading into the game.
 ///
 /// Receiving: take tagged entries out before Nitrox's own processor sees the packet, and hand the pose to
@@ -278,6 +278,12 @@ internal static class HandSync
         return true;
     }
 
+    /// <summary>
+    /// Where the player's eyes are, from the origin of the body model Nitrox copies: the camera's place in the
+    /// game's own first-person setup, measured without VR.
+    /// </summary>
+    internal static readonly Vector3 AvatarEyes = new(0f, 0.063f, -0.15f);
+
     private static bool TryCapture(out HandPose pose)
     {
         pose = default;
@@ -294,9 +300,8 @@ internal static class HandSync
         GameObject right = _rigRight.GetValue(rig) as GameObject;
         Player player = Player.main;
         Transform viewModel = MainCameraControl.main ? MainCameraControl.main.viewModel : null;
-        GameObject body = NitroxBridge.LocalBody();
-        Transform origin = body ? body.transform : viewModel;
-        if (!left || !right || !player || !viewModel || !origin)
+        Transform eyes = MainCamera.camera ? MainCamera.camera.transform : null;
+        if (!left || !right || !player || !viewModel || !eyes)
         {
             return false;
         }
@@ -305,11 +310,12 @@ internal static class HandSync
             return false; // The avatar's hands follow the game's own handles and animations here.
         }
 
-        // Relative to the body model's origin, in the yaw Nitrox sends as the body's rotation. The avatar is a
-        // copy of this model, so the offsets land in the same place relative to it.
+        // Measured from your eyes, in the yaw Nitrox sends as the body's rotation, then placed the same way from the
+        // avatar's eyes. The avatar's origin won't do: in VR the game moves your own body's origin to your eyes,
+        // but Nitrox puts the avatar's 15 cm in front of them, so hands used to end up too far out.
         Quaternion frameInv = Quaternion.Euler(0f, -viewModel.rotation.eulerAngles.y, 0f);
-        Vector3 lp = frameInv * (left.transform.position - origin.position);
-        Vector3 rp = frameInv * (right.transform.position - origin.position);
+        Vector3 lp = AvatarEyes + frameInv * (left.transform.position - eyes.position);
+        Vector3 rp = AvatarEyes + frameInv * (right.transform.position - eyes.position);
         Quaternion lq = frameInv * left.transform.rotation;
         Quaternion rq = frameInv * right.transform.rotation;
 

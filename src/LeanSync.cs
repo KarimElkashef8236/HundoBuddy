@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
+using HarmonyLib;
 using UnityEngine;
 
 namespace HundoBuddy;
@@ -15,7 +18,9 @@ namespace HundoBuddy;
 /// doesn't move. The server also saves that place as where you come back to, so it must stay somewhere you could
 /// stand: never further than MaxLean from your character, and it stops at anything your character would bump into.
 ///
-/// Walking inside a Cyclops uses a different message, which this leaves alone.
+/// Inside a Cyclops Nitrox sends something else: where your stand-in walks in a level copy of the ship, far above.
+/// There the lean is added while that place is read for the message. The stand-in itself is never moved, so nothing
+/// can leave it, and you, in the wrong place.
 /// </summary>
 internal static class LeanSync
 {
@@ -35,9 +40,13 @@ internal static class LeanSync
     private static int _inTheWay;
     private static int _failures;
 
-    /// <summary>Queues the hook. Only with SubmersedVR: on a monitor your view never leaves your character.</summary>
-    public static void Register() =>
+    /// <summary>Queues the hooks. Only with SubmersedVR: on a monitor your view never leaves your character.</summary>
+    public static void Register()
+    {
         Hooks.Add(Hooks.Client, "NitroxClient.GameLogic.LocalPlayer", "BroadcastLocation", typeof(LeanSync), prefix: nameof(BroadcastLocation_Prefix));
+        Hooks.Add(Hooks.Client, "NitroxClient.MonoBehaviours.PlayerMovementBroadcaster", "BroadcastPlayerInCyclopsMovement", typeof(LeanSync),
+            transpiler: nameof(Aboard_Transpiler));
+    }
 
     // Prefix on NitroxClient.GameLogic.LocalPlayer.BroadcastLocation(location, velocity, bodyRotation, aimingRotation).
     // Nitrox calls it every frame, but not while piloting or inside a Cyclops. The location is in the world's axes.
@@ -53,9 +62,50 @@ internal static class LeanSync
         }
         catch (Exception e)
         {
-            _failures++;
-            Plugin.LogOnce("lean", $"Couldn't work out how far you lean; friends see your character's own place instead if this keeps happening. {e}");
+            Failed(e);
         }
+    }
+
+    // Transpiler on Nitrox's PlayerMovementBroadcaster.BroadcastPlayerInCyclopsMovement, every frame while you walk
+    // aboard. It reads the stand-in's localPosition once, for the message, and gets PlaceAboard instead.
+    public static IEnumerable<CodeInstruction> Aboard_Transpiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var code = new List<CodeInstruction>(instructions);
+        MethodInfo read = AccessTools.PropertyGetter(typeof(Transform), nameof(Transform.localPosition));
+        List<CodeInstruction> found = code.FindAll(instruction => instruction.Calls(read));
+        if (found.Count != 1)
+        {
+            Plugin.Log.LogWarning("This Nitrox version sends your place in a Cyclops in another way, so friends won't see you lean there.");
+            return code;
+        }
+        found[0].opcode = OpCodes.Call;
+        found[0].operand = AccessTools.Method(typeof(LeanSync), nameof(PlaceAboard));
+        return code;
+    }
+
+    /// <summary>The place to send for your stand-in, in the ship's axes: where it stands, and how far you lean.</summary>
+    public static Vector3 PlaceAboard(Transform standIn)
+    {
+        Vector3 place = standIn.localPosition;
+        if (_failures > MaxFailures || !Plugin.ShareLeaning.Value)
+        {
+            return place;
+        }
+        try
+        {
+            return place + LeanAboard(standIn);
+        }
+        catch (Exception e)
+        {
+            Failed(e);
+            return place;
+        }
+    }
+
+    private static void Failed(Exception e)
+    {
+        _failures++;
+        Plugin.LogOnce("lean", $"Couldn't work out how far you lean; friends see your character's own place instead if this keeps happening. {e}");
     }
 
     /// <summary>Whether this SubmersedVR has what's needed. Looked up once.</summary>
@@ -78,27 +128,63 @@ internal static class LeanSync
 
     private static Vector3 Lean()
     {
-        Player player = Player.main;
-        MainCameraControl control = MainCameraControl.main;
-        // In animations, chairs and vehicles the game decides where you are.
-        if (!Resolve() || !player || !control || player.cinematicModeActive || player.GetMode() != Player.Mode.Normal || player.currentMountedVehicle)
+        if (!CanLean(out Player player, out Vector3 eyes))
         {
             return Vector3.zero;
         }
-        if (!TryEyes(out Vector3 eyes))
-        {
-            return Vector3.zero;
-        }
+        PlayerMotor motor = player.playerController ? player.playerController.activeController : null;
         Vector3 from = player.transform.position;
-        Offset(eyes.x - from.x, eyes.z - from.z, control.viewModel.eulerAngles.y, out float x, out float z);
-        float distance = Mathf.Sqrt(x * x + z * z);
-        float wanted = Wanted(distance);
-        if (wanted <= 0f)
+        Vector3 lean = Over(eyes - from, MainCameraControl.main.viewModel.eulerAngles.y);
+        if (!motor || lean == Vector3.zero)
         {
             return Vector3.zero;
         }
-        var direction = new Vector3(x / distance, 0f, z / distance);
-        return direction * Clear(player, from, direction, wanted);
+        if (_inTheWay == 0)
+        {
+            _inTheWay = LayerID.GetAllCollisionsMask(LayerID.Player);
+        }
+        return lean * Clear(from, lean, motor.GetColliderPosition().y, motor.GetControllerHeight(), motor.GetControllerRadius(),
+            _inTheWay, player.transform);
+    }
+
+    /// <summary>
+    /// The same in the ship's axes, which your character has aboard. What is in the way is asked around the stand-in,
+    /// because only the level copy of the ship has what you really bump into.
+    /// </summary>
+    private static Vector3 LeanAboard(Transform standIn)
+    {
+        if (!CanLean(out Player player, out Vector3 eyes) || !standIn.parent || !standIn.TryGetComponent(out CharacterController shape))
+        {
+            return Vector3.zero;
+        }
+        Transform body = player.transform;
+        Vector3 ahead = body.InverseTransformDirection(MainCameraControl.main.viewModel.forward);
+        Vector3 lean = Over(body.InverseTransformDirection(eyes - body.position), ShipLadders.Yaw(ahead));
+        if (lean == Vector3.zero)
+        {
+            return Vector3.zero;
+        }
+        return lean * Clear(standIn.position, standIn.parent.TransformDirection(lean), shape.center.y, shape.height, shape.radius,
+            ~(1 << LayerID.Player), null);
+    }
+
+    /// <summary>In animations, chairs and vehicles the game decides where you are.</summary>
+    private static bool CanLean(out Player player, out Vector3 eyes)
+    {
+        eyes = default;
+        player = Player.main;
+        return Resolve() && player && MainCameraControl.main && !player.cinematicModeActive && player.GetMode() == Player.Mode.Normal
+            && !player.currentMountedVehicle && TryEyes(out eyes);
+    }
+
+    /// <summary>How far to lean and which way, as one arrow over the ground, before looking at what is in the way.</summary>
+    /// <param name="eyes">Your eyes, from your character's origin.</param>
+    internal static Vector3 Over(Vector3 eyes, float yaw)
+    {
+        Offset(eyes.x, eyes.z, yaw, out float x, out float z);
+        float distance = (float)Math.Sqrt(x * x + z * z);
+        float wanted = Wanted(distance);
+        return wanted > 0f ? new Vector3(x, 0f, z) * (wanted / distance) : Vector3.zero;
     }
 
     /// <summary>
@@ -118,22 +204,15 @@ internal static class LeanSync
         return true;
     }
 
-    /// <summary>How much of the way is free, by pushing a body like yours along it.</summary>
-    private static float Clear(Player player, Vector3 from, Vector3 direction, float wanted)
+    /// <summary>How much of the way is free, from 0 to 1, by pushing a body like yours along it.</summary>
+    /// <param name="self">Whose own parts aren't in the way. Null aboard, where players are the only character controllers.</param>
+    private static float Clear(Vector3 from, Vector3 way, float middle, float height, float radius, int mask, Transform self)
     {
-        PlayerMotor motor = player.playerController ? player.playerController.activeController : null;
-        if (!motor)
-        {
-            return 0f;
-        }
-        if (_inTheWay == 0)
-        {
-            _inTheWay = LayerID.GetAllCollisionsMask(LayerID.Player);
-        }
-        float radius = motor.GetControllerRadius() * BodyShare;
-        Span(motor.GetColliderPosition().y, motor.GetControllerHeight(), radius, out float low, out float high);
-        int count = Physics.CapsuleCastNonAlloc(from + Vector3.up * low, from + Vector3.up * high, radius, direction, Hits,
-            wanted + Gap, _inTheWay, QueryTriggerInteraction.Ignore);
+        float wanted = way.magnitude, free = wanted;
+        radius *= BodyShare;
+        Span(middle, height, radius, out float low, out float high);
+        int count = Physics.CapsuleCastNonAlloc(from + Vector3.up * low, from + Vector3.up * high, radius, way / wanted, Hits,
+            wanted + Gap, mask, QueryTriggerInteraction.Ignore);
         if (count >= Hits.Length)
         {
             return 0f; // There may be more, so nothing is certain.
@@ -141,12 +220,13 @@ internal static class LeanSync
         for (int i = 0; i < count; i++)
         {
             // Something you are already touching or inside of comes back at distance 0, so then there is no lean.
-            if (!Hits[i].collider.transform.IsChildOf(player.transform))
+            Collider hit = Hits[i].collider;
+            if (self ? !hit.transform.IsChildOf(self) : !(hit is CharacterController))
             {
-                wanted = StopShort(wanted, Hits[i].distance);
+                free = StopShort(free, Hits[i].distance);
             }
         }
-        return wanted;
+        return free / wanted;
     }
 
     // ---------- Plain numbers, so they can be tested ----------

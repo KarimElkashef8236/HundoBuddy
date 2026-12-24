@@ -80,6 +80,9 @@ internal static class HandSync
         }
     }
 
+    /// <summary>Whether another player in this session has HundoBuddy.</summary>
+    internal static bool AnyPeer => _inSession && Peers.Count > 0;
+
     private static bool CanTalk => NitroxBridge.Ready && Hooks.IsInstalled(VehicleProcessor) && Hooks.IsInstalled(ItemProcessor);
 
     // Only ask for hands when this game can show them. Until the first remote body is built that isn't known
@@ -374,8 +377,15 @@ internal static class HandSync
         }
         try
         {
-            if (NitroxBridge.ReadControl(__0, out byte[] id)
-                && HandCodec.TryDecodeControl(id, out byte protocol, out byte type, out ushort sender, out byte flags, out ModVersion mod))
+            if (!NitroxBridge.ReadControl(__0, out byte[] id))
+            {
+                return true;
+            }
+            if (PeerEvents.Receive(__0, id))
+            {
+                return false;
+            }
+            if (HandCodec.TryDecodeControl(id, out byte protocol, out byte type, out ushort sender, out byte flags, out ModVersion mod))
             {
                 OnControl(protocol, type, sender, flags, mod);
                 return false;

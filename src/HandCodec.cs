@@ -195,6 +195,41 @@ internal static class HandCodec
         return true;
     }
 
+    // ---------- Events (see PeerEvents) ----------
+
+    public const byte FirstEvent = 0x20, LastEvent = 0x3F; // Since 0.3.0. Older versions leave these to Nitrox, which ignores them.
+    private static byte _eventCount;
+
+    public static byte[] EncodeEvent(byte type, ushort sender, byte data)
+    {
+        byte[] id = EncodeControl(type, sender, data, default);
+        id[11] = _eventCount++; // Two equal events in a row still differ.
+        ushort check = (ushort)IdChecksum(id, 14);
+        id[14] = (byte)(check & 0xFF);
+        id[15] = (byte)(check >> 8);
+        return id;
+    }
+
+    public static bool TryDecodeEvent(byte[] id, out byte type, out ushort sender, out byte data)
+    {
+        type = 0;
+        sender = 0;
+        data = 0;
+        if (!HasMagic(id) || id[2] != Version || id[3] < FirstEvent || id[3] > LastEvent)
+        {
+            return false;
+        }
+        ushort check = (ushort)IdChecksum(id, 14);
+        if (id[14] != (byte)(check & 0xFF) || id[15] != (byte)(check >> 8))
+        {
+            return false;
+        }
+        type = id[3];
+        sender = (ushort)(id[4] | (id[5] << 8));
+        data = id[6];
+        return true;
+    }
+
     // ---------- Helpers ----------
 
     [StructLayout(LayoutKind.Explicit)]

@@ -38,13 +38,14 @@ internal static class ShipDoors
     private const float HatchEvery = 0.2f, FriendsEvery = 1f;
     private const float InSight = 50f;
     private const int MaxFailures = 5;
+    private const float TellAfter = 2f;
 
     private static readonly List<Locker> Lockers = new();
     private static readonly List<Hatch> Hatches = new();
     private static readonly List<ushort> Friends = new();
     private static AccessTools.FieldRef<CyclopsLocker, bool> _lockerOpen;
     private static AccessTools.FieldRef<CyclopsEntryHatch, bool> _hatchOpen;
-    private static float _nextHatch, _nextFriends;
+    private static float _nextHatch, _nextFriends, _tellAt = float.PositiveInfinity;
     private static int _failures;
 
     public static void Register()
@@ -62,6 +63,8 @@ internal static class ShipDoors
         Hooks.Add(Hooks.Game, "CyclopsLocker", "ToggleDoor", typeof(ShipDoors), prefix: nameof(Toggle_Prefix), postfix: nameof(Toggle_Postfix));
         Hooks.Add(Hooks.Game, "CyclopsEntryHatch", "Start", typeof(ShipDoors), postfix: nameof(HatchStart_Postfix));
         PeerEvents.Listen(PeerEvents.ShipDoor, Received);
+        // Somebody new doesn't know what you have open. Their game needs a moment to learn which ship you are in.
+        HandSync.PeerFound += () => _tellAt = Time.unscaledTime + TellAfter;
     }
 
     // ---------- Lockers ----------
@@ -103,15 +106,20 @@ internal static class ShipDoors
         {
             __state.Mine = ___openState;
             ___openState = __state.IsOpen;
-            if (__state.Ship)
-            {
-                Vector3 place = __state.Ship.transform.InverseTransformPoint(__state.Door.transform.position);
-                PeerEvents.Send(PeerEvents.ShipDoor, (byte)(__state.Mine ? 1 : 0), place, Quaternion.identity);
-            }
+            Tell(__state);
         }
         catch (Exception e)
         {
             Failed(e);
+        }
+    }
+
+    private static void Tell(Locker locker)
+    {
+        if (locker.Ship && locker.Door)
+        {
+            Vector3 place = locker.Ship.transform.InverseTransformPoint(locker.Door.transform.position);
+            PeerEvents.Send(PeerEvents.ShipDoor, (byte)(locker.Mine ? 1 : 0), place, Quaternion.identity);
         }
     }
 
@@ -263,6 +271,17 @@ internal static class ShipDoors
             _nextFriends = now + FriendsEvery;
             NitroxBridge.RemotePlayerIds(Friends);
             CheckLockers();
+        }
+        if (now >= _tellAt)
+        {
+            _tellAt = float.PositiveInfinity;
+            foreach (Locker locker in Lockers)
+            {
+                if (locker.Mine)
+                {
+                    Tell(locker);
+                }
+            }
         }
         CheckHatches();
     }

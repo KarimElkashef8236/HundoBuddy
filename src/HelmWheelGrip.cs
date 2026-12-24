@@ -142,8 +142,26 @@ internal sealed class WheelTurn
             _atStop = Math.Abs(Turned) >= HelmWheelShape.FullTurn;
             _lifting = false;
         }
+        _holds[hand].On = true;
+        StartFrom(hand, place);
+    }
+
+    /// <summary>
+    /// A holding hand is somewhere else without having moved, because the player's view was moved. The wheel stays as
+    /// it is, and where the hand is now is the new "neither pulled nor pushed".
+    /// </summary>
+    public void CarryOn(int hand, RimPlace place)
+    {
+        if (_holds[hand].On)
+        {
+            Pulled = 0f;
+            StartFrom(hand, place);
+        }
+    }
+
+    private void StartFrom(int hand, RimPlace place)
+    {
         Hold hold = _holds[hand];
-        hold.On = true;
         hold.Reach = place.Reach;
         hold.Clear = HelmWheelShape.HasAngle(place);
         hold.Angle = HelmWheelShape.Angle(place.Across, place.Up);

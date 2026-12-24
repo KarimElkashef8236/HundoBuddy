@@ -224,6 +224,32 @@ internal static class HelmWheelTests
         }
         Check("wheel: turning with one hand doesn't dive", most == 0f && one.Turned > 54f, $"{most:F2}");
 
+        // The seat goes up 20 cm and forward 10 while both hands hold a turned wheel.
+        var moved = new WheelTurn();
+        moved.Take(0, Shape.Place(At(35f)), 20f);
+        moved.Take(1, Shape.Place(At(185f)), 20f);
+        Vector3 shift = new Vector3(0f, 0.2f, 0.1f);
+        most = 0f;
+        for (int i = 1; i <= 90; i++)
+        {
+            moved.CarryOn(0, Shape.Place(At(35f) + shift * (i / 90f)));
+            moved.CarryOn(1, Shape.Place(At(185f) + shift * (i / 90f)));
+            moved.Step(true, 1f / 90);
+            most = Math.Max(most, Math.Abs(moved.Lift));
+        }
+        Check("wheel: moving the seat neither turns, lifts nor dives", most == 0f && Math.Abs(moved.Turned - 20f) < 0.01f, $"{moved.Turned:F1} degrees, {most:F2}");
+        for (int i = 1; i <= 60; i++)
+        {
+            Vector3 pull = Shape.PullWay * (0.14f * i / 60f);
+            moved.Move(0, Shape.Place(At(35f) + shift + pull));
+            moved.Move(1, Shape.Place(At(185f) + shift + pull));
+            moved.Step(true, 1f / 90);
+        }
+        Check("wheel: and afterwards it still pulls from where the hands are", moved.Lift > 0.9f, $"{moved.Lift:F2}");
+        Check("wheel: a view that jumps isn't an arm that moves",
+            Shape.Jumped(Vector3.zero, new Vector3(0f, 0.15f, 0f), 6f, 1f / 90) && !Shape.Jumped(Vector3.zero, new Vector3(0f, 0.04f, 0f), 6f, 1f / 90)
+            && !Shape.Jumped(Vector3.zero, new Vector3(0f, 0.15f, 0f), 6f, 0.1f) && !Shape.Jumped(Vector3.zero, Vector3.one, 6f, 0f));
+
         var sinking = new WheelTurn();
         sinking.Take(0, Shape.Place(At(15f)), 0f);
         most = 0f;

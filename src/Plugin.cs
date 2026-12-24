@@ -20,7 +20,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string Guid = "gg.hundobuddy.nitroxvr";
     public const string Name = "HundoBuddy";
-    public const string Version = "0.3.0";
+    public const string Version = "0.4.0";
 
     private const string TestedNitrox = "1.8.1";
     private const string TestedSubmersedVr = "0.2";

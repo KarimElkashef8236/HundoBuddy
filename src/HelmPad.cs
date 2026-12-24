@@ -94,7 +94,7 @@ internal static class HelmPad
             }
         }
         Refresh();
-        if (HelmCameras.Open || HelmSeat.Adjusting || !HelmControls.HandsFree() || Player.main.GetPDA().isInUse)
+        if (HelmCameras.Open || HelmSeat.Shifting || !HelmControls.HandsFree() || Player.main.GetPDA().isInUse)
         {
             foreach (Panel panel in Panels)
             {

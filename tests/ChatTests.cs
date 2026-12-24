@@ -51,6 +51,11 @@ internal static class ChatTests
         Check("messages: trouble goes first, and left out chat is mentioned once",
             shownLines.Count == 22 && shownLines[0] == "help" && shownLines[1] == "line 0" && shownLines[20] == "line 19" && shownLines[21].Contains("left out"));
 
+        GameMessages.Clear();
+        GameMessages.ShowChat("same");
+        GameMessages.ShowChat("same");
+        Check("messages: a friend may say the same thing twice", GameMessages.Next() == "same" && GameMessages.Next() == "same" && GameMessages.Next() == null);
+
         Check("chat: a slash makes it a server command", ChatText.IsCommand("/help me", out string rest) && rest == "help me" && !ChatText.IsCommand("either/or", out rest) && rest == "either/or");
 
         string[] good = { "Sam", "a.b_c-1", new string('a', 25) }, bad = { null, "", "ab", new string('a', 26), "Sam Smith", "Zoë", "Sam\n" };

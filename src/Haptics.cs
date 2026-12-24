@@ -11,6 +11,9 @@ namespace HundoBuddy;
 /// SubmersedVR's own vibrations are off unless the player turns them on. This calls the method underneath that
 /// setting, so HundoBuddy has a switch of its own (Together.Vibration). Later pulses of a pattern wait here instead of
 /// using SteamVR's start delay, which SubmersedVR never uses either.
+///
+/// A new pulse can end the one that is still playing. So a hand that feels something strong, like a hit on the ship,
+/// gets nothing weaker until that is over: turning the wheel would cut it off with its first tick.
 /// </summary>
 internal static class Haptics
 {
@@ -27,6 +30,7 @@ internal static class Haptics
 
     private static readonly List<Pulse> Waiting = new(MaxWaiting);
     private static readonly object[] Hands = new object[3]; // The same three, as SubmersedVR's type.
+    private static readonly float[] BusyUntil = new float[2], Playing = new float[2]; // Left and right.
     private static bool _resolved;
     private static MethodInfo _play;
 
@@ -77,12 +81,37 @@ internal static class Haptics
                 continue;
             }
             Waiting.RemoveAt(i); // First, so a pulse that fails isn't tried again.
-            if (Resolve())
+            if (Free(ref pulse.Hand, pulse.Strength, pulse.Seconds, Time.unscaledTime) && Resolve())
             {
                 _play.Invoke(null, new[] { Hands[(int)pulse.Hand], 0f, pulse.Seconds, pulse.Hertz, pulse.Strength });
             }
         }
     }
 
-    public static void Reset() => Waiting.Clear();
+    /// <summary>Whether a pulse gets through now, and in which hands. Remembers it if so.</summary>
+    internal static bool Free(ref Hand hand, float strength, float seconds, float now)
+    {
+        bool left = hand != Hand.Right && !(now < BusyUntil[0] && strength < Playing[0]);
+        bool right = hand != Hand.Left && !(now < BusyUntil[1] && strength < Playing[1]);
+        if (!left && !right)
+        {
+            return false;
+        }
+        hand = left && right ? Hand.Both : left ? Hand.Left : Hand.Right;
+        for (int i = 0; i < 2; i++)
+        {
+            if (i == 0 ? left : right)
+            {
+                BusyUntil[i] = now + seconds;
+                Playing[i] = strength;
+            }
+        }
+        return true;
+    }
+
+    public static void Reset()
+    {
+        Waiting.Clear();
+        BusyUntil[0] = BusyUntil[1] = 0f;
+    }
 }

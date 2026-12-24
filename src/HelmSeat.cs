@@ -21,6 +21,7 @@ internal static class HelmSeat
     internal const float MaxForward = 0.3f, MaxHeight = 0.4f; // Metres.
     private const float TextFor = 6f;                         // Seconds.
     private const float DeadZone = 0.35f;
+    private const float SettleTime = 0.2f;
 
     private static readonly HookGuard Guard = new("the seat at the helm");
     private static readonly StraightHead Head = new();
@@ -28,15 +29,21 @@ internal static class HelmSeat
 
     private static ConfigEntry<float> _forward, _height;
     private static int _muted;
-    private static float _satAt = -100f;
+    private static float _satAt = -100f, _shiftedAt = -100f;
     private static bool _moved, _adjusting;
     private static float _newForward, _newHeight;
     private static Vector3 _seat, _usualPlace; // Where your view is now, from the place the game gave it.
     private static string _text;
     private static int _textForward, _textHeight;
 
-    /// <summary>While X and the stick move the seat. The finger buttons and the pointer wait then.</summary>
+    /// <summary>While X and the stick move the seat. The pointer waits then.</summary>
     public static bool Adjusting => _adjusting;
+
+    /// <summary>
+    /// While your view is being put somewhere else, and for the few frames until the headset's numbers follow. Your
+    /// hands jump along with it then, seen from the ship, without having moved.
+    /// </summary>
+    public static bool Shifting => _adjusting || Time.unscaledTime - _shiftedAt < SettleTime;
 
     public static void Bind(ConfigFile config)
     {
@@ -72,6 +79,7 @@ internal static class HelmSeat
             return false;
         }
         Head.Forget(); // Everything is measured from the new forward from now on.
+        _shiftedAt = Time.unscaledTime;
         return true;
     }
 
@@ -200,6 +208,7 @@ internal static class HelmSeat
         }
         _seat = wanted; // At once, also when a setting changes: a view that drifts by itself makes people sick.
         view.localPosition = _usualPlace + wanted;
+        _shiftedAt = Time.unscaledTime;
     }
 
     // ---------- Moving the seat with the stick ----------

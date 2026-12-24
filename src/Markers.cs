@@ -105,6 +105,7 @@ internal static class Markers
                && !(pda && pda.isInUse)
                && AvatarInputHandler.main.IsEnabled()
                && !player.currentMountedVehicle
+               && !HelmSeat.Adjusting // With the same button.
                // At the helm the game doesn't call you free, because your hands are on the wheel.
                && (player.GetMode() == Player.Mode.Piloting ? player.currentSub && player.currentSub.isCyclops : player.IsFreeToInteract());
     }

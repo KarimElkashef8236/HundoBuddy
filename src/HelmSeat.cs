@@ -14,13 +14,13 @@ namespace HundoBuddy;
 /// Holding the right stick in for a second does it whenever you like.
 ///
 /// The seat itself is the same for everyone. SeatForward and SeatHeight move your view in it, and you can set them right
-/// there: hold X and move the right stick.
+/// there: hold X and move the right stick. Until the stick moves, X is for pointing at something (see Markers).
 /// </summary>
 internal static class HelmSeat
 {
     internal const float MaxForward = 0.3f, MaxHeight = 0.4f; // Metres.
-    private const float SlideSpeed = 0.25f;                   // Metres per second when a setting changes.
     private const float TextFor = 6f;                         // Seconds.
+    private const float DeadZone = 0.35f;
 
     private static readonly HookGuard Guard = new("the seat at the helm");
     private static readonly StraightHead Head = new();
@@ -29,13 +29,13 @@ internal static class HelmSeat
     private static ConfigEntry<float> _forward, _height;
     private static int _muted;
     private static float _satAt = -100f;
-    private static bool _snap, _moved, _adjusting;
+    private static bool _moved, _adjusting;
     private static float _newForward, _newHeight;
-    private static Vector3 _seat; // Where your view is now, from its usual place.
+    private static Vector3 _seat, _usualPlace; // Where your view is now, from the place the game gave it.
     private static string _text;
     private static int _textForward, _textHeight;
 
-    /// <summary>While X is held to move the seat. The finger buttons wait then.</summary>
+    /// <summary>While X and the stick move the seat. The finger buttons and the pointer wait then.</summary>
     public static bool Adjusting => _adjusting;
 
     public static void Bind(ConfigFile config)
@@ -129,7 +129,6 @@ internal static class HelmSeat
     public static void SitDown()
     {
         _satAt = Time.unscaledTime;
-        _snap = true;
         Head.Sit();
     }
 
@@ -145,7 +144,7 @@ internal static class HelmSeat
             _seat = Vector3.zero;
             if (MainCameraControl.main)
             {
-                MainCameraControl.main.cameraUPTransform.localPosition = Vector3.zero;
+                MainCameraControl.main.cameraUPTransform.localPosition = _usualPlace;
             }
         }
     }
@@ -174,7 +173,7 @@ internal static class HelmSeat
             VRUtil.Recenter();
             Haptics.Buzz(Haptics.Hand.Right, 0.08f, 80f, 0.6f);
         }
-        if (!cameras && HelmControls.HandsFree() && PointerInput.Held())
+        if (!cameras && HelmControls.HandsFree() && PointerInput.Held() && (_adjusting || IsPushed(HelmInput.RightStick())))
         {
             Adjust();
         }
@@ -188,16 +187,19 @@ internal static class HelmSeat
     private static void MoveSeat()
     {
         var wanted = new Vector3(0f, _adjusting ? _newHeight : _height.Value, _adjusting ? _newForward : _forward.Value);
-        Vector3 next = _snap ? wanted : Vector3.MoveTowards(_seat, wanted, SlideSpeed * Time.unscaledDeltaTime);
-        _snap = false;
-        if (next == _seat || !MainCameraControl.main)
+        if (wanted == _seat || !MainCameraControl.main)
         {
             return;
         }
         // Everything of yours hangs from this: your view and, through SubmersedVR's rig, your hands. The game only turns it.
-        _seat = next;
-        _moved = true;
-        MainCameraControl.main.cameraUPTransform.localPosition = next;
+        Transform view = MainCameraControl.main.cameraUPTransform;
+        if (!_moved)
+        {
+            _moved = true;
+            _usualPlace = view.localPosition;
+        }
+        _seat = wanted; // At once, also when a setting changes: a view that drifts by itself makes people sick.
+        view.localPosition = _usualPlace + wanted;
     }
 
     // ---------- Moving the seat with the stick ----------
@@ -245,10 +247,12 @@ internal static class HelmSeat
         }
     }
 
+    private static bool IsPushed(Vector2 stick) => Mathf.Max(Mathf.Abs(stick.x), Mathf.Abs(stick.y)) > DeadZone;
+
     /// <summary>A setting after the stick was pushed for a moment. Small pushes don't count, so it stays put when you let go.</summary>
     internal static float Pushed(float value, float stick, float seconds, float limit)
     {
-        const float DeadZone = 0.35f, Speed = 0.2f; // Metres per second.
+        const float Speed = 0.2f; // Metres per second.
         float push = Mathf.Max(0f, Mathf.Abs(stick) - DeadZone) / (1f - DeadZone);
         return Mathf.Clamp(value + (stick < 0f ? -push : push) * Speed * seconds, -limit, limit);
     }

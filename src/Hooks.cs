@@ -131,6 +131,8 @@ internal static class Hooks
 
         // High fives, "look here" markers, warnings about friends and shared doors. See Social.
         Social.Register();
+        // Creatures you kill die for everyone. See CreatureKills.
+        CreatureKills.Register();
 
         if (submersed)
         {

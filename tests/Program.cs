@@ -60,6 +60,7 @@ internal static class Program
                     CompatTests.Run();
                     BodyTests.Run();
                     QueueTests.Run();
+                    KillTests.Run();
                     NoticeTests.Run();
                     ChatTests.Run();
                     WireTests.Run();

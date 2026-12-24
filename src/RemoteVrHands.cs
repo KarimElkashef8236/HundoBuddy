@@ -105,7 +105,7 @@ internal sealed partial class RemoteVrHands : MonoBehaviour
         _right.Fingers = RemoteFingers.Create(_right.Chain.nodes[2].transform, left: false);
         _left.Palm = MiddleOfPalm(_left.Chain.nodes[2].transform, "hand_L_midl_base");
         _right.Palm = MiddleOfPalm(_right.Chain.nodes[2].transform, "hand_R_midl_base");
-        _helmOf = NitroxBridge.HelmOf(remote);
+        _helmOf = NitroxBridge.HelmWatcher(remote);
         _active = true;
     }
 

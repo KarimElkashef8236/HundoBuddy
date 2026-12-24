@@ -39,7 +39,7 @@ internal static class Knocking
     private static Vector3 _stoodAt;
     private static float _stoodSince, _nextHeard;
 
-    public static void Register() => PeerEvents.Listen(PeerEvents.InteriorSpare, Received);
+    public static void Register() => PeerEvents.Listen(PeerEvents.Knock, Received);
 
     public static void Tick()
     {
@@ -138,7 +138,7 @@ internal static class Knocking
         byte data = Pack(fist.Detector.Speed);
         Play(place, Volume(data));
         Haptics.Buzz(left ? Haptics.Hand.Left : Haptics.Hand.Right, 0.04f, 90f, Volume(data));
-        PeerEvents.Send(PeerEvents.InteriorSpare, data, _ship.transform.InverseTransformPoint(place), Quaternion.identity);
+        PeerEvents.Send(PeerEvents.Knock, data, _ship.transform.InverseTransformPoint(place), Quaternion.identity);
     }
 
     /// <summary>The part of this ship that the knuckles ran into. You, friends and docked vehicles aren't part of it.</summary>

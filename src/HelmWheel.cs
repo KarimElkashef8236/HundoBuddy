@@ -24,6 +24,7 @@ internal static class HelmWheel
     private const int MaxFailures = 5;
     private const float ShownPerTurn = 90f / HelmWheelShape.FullTurn; // The game counts a full turn as 90.
     private const float TiltSpeed = 360f;                             // Of the drawn wheel, in the game's own degrees.
+    private const float FastestHand = 6f;                             // Metres per second, seen from the ship.
 
     private sealed class Helm
     {
@@ -40,6 +41,7 @@ internal static class HelmWheel
         public readonly HornSlap[] Slaps = { new(), new() };
         public readonly WheelTurn Turn = new();
         public readonly float[] Spots = new float[2];
+        public readonly Vector3[] Palms = new Vector3[2]; // Where they were, in the ship's axes.
     }
 
     private static ConfigEntry<bool> _grabWheel, _pushPull, _pushHorn;
@@ -227,8 +229,11 @@ internal static class HelmWheel
             WheelGrip grip = _helm.Grips[hand];
             bool tracked = HelmWheelHands.IsTracked(hand, now);
             bool there = HelmWheelHands.TryWrist(hand, out Vector3 wrist, out Quaternion wristWay) && tracked && matter;
-            Vector3 palm = wrist + wristWay * HelmWheelHands.Palm(hand);
-            RimPlace place = there ? HelmWheelShape.Place(_helm.Ship.InverseTransformPoint(palm)) : default;
+            Vector3 palm = there ? _helm.Ship.InverseTransformPoint(wrist + wristWay * HelmWheelHands.Palm(hand)) : default;
+            RimPlace place = there ? HelmWheelShape.Place(palm) : default;
+            // The seat was moved, or the view was made to face the bow, here or with the headset's own button.
+            bool jumped = HelmSeat.Shifting || HelmWheelShape.Jumped(_helm.Palms[hand], palm, FastestHand, Time.unscaledDeltaTime);
+            _helm.Palms[hand] = palm;
             float turned = turn.Hands > 0 ? turn.Turned : ShownTurn();
 
             bool had = grip.Holding;
@@ -237,6 +242,10 @@ internal static class HelmWheel
             if (took)
             {
                 TakeHold(hand, place, turned, wristWay);
+            }
+            else if (grip.Holding && jumped)
+            {
+                turn.CarryOn(hand, place);
             }
             else if (grip.Holding)
             {
@@ -248,7 +257,7 @@ internal static class HelmWheel
                 HelmWheelHands.TakeOffWheel(hand);
             }
 
-            if (_helm.Slaps[hand].Step(place, there && _pushHorn.Value && !grip.Claimed, Time.deltaTime))
+            if (_helm.Slaps[hand].Step(place, there && _pushHorn.Value && !grip.Claimed && !HelmSeat.Shifting, Time.deltaTime))
             {
                 Honk(hand);
             }

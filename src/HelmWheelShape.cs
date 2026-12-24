@@ -104,6 +104,10 @@ internal static class HelmWheelShape
         return Miss(place, Spot(Angle(place.Across, place.Up) - turned), turned) <= Mathf.Lerp(0.16f, 0.08f, low);
     }
 
+    /// <summary>Whether a hand got from one place to the other faster than an arm can move.</summary>
+    public static bool Jumped(Vector3 from, Vector3 to, float fastest, float seconds) =>
+        seconds > 0f && (to - from).sqrMagnitude > fastest * fastest * seconds * seconds;
+
     /// <summary>Whether a holding hand is so far from its spot that it can't be holding it any more.</summary>
     public static bool Lost(RimPlace place, float spot, float turned) =>
         place.Reach < -0.35f || place.Reach > 0.6f || Miss(place, spot, turned) > 0.42f;

@@ -20,6 +20,10 @@ internal static class GameMessages
     /// <param name="logged">What to write in the log instead, for a message with a player's name in it.</param>
     public static void Show(string message, string logged = null)
     {
+        if (Waiting.Contains(message))
+        {
+            return; // Once is enough, for example when someone keeps pressing a switch that is off.
+        }
         Plugin.Log.LogWarning(logged ?? message);
         if (Plugin.ShowMessages.Value)
         {

@@ -21,7 +21,8 @@ still works together with older versions, but then you miss what needs both side
 - **Hold the wheel.** Close your grip on it with one hand or both, and turn it to steer. Pull it towards you to rise,
   push it away to dive. The stick still works. Hit the middle for the horn. Your friend sees your real hands on it.
 - **Cruise control.** Push the stick forward and click it. The ship keeps its speed, heading and depth, so whoever drives
-  can get up, cook and craft. It slows down and stops by itself before the sea floor, a wreck or a base.
+  can get up, cook and craft. It slows down and stops by itself before the sea floor, a wreck or a base. It doesn't
+  work at flank speed, which would overheat the engine.
 - **Buttons for your fingers.** Small copies of the helm's buttons sit left and right of the wheel.
 - **All three outside cameras work:** right trigger for the next, left trigger for the one before, A for the lamp, B to
   go back. They no longer tilt your view.
@@ -244,7 +245,7 @@ shortcut. It checks for a new version, installs it, then opens Nitrox, so everyo
 
 Work through these in order. `BepInEx/LogOutput.log` has the details if one fails.
 
-1. **Log:** lines starting `Hooked`, ending at `(147/147)`. Without SubmersedVR there are 98.
+1. **Log:** lines starting `Hooked`, ending at `(149/149)`. Without SubmersedVR there are 100.
 2. **Menu:** you get past the warning screen, and the controllers work in the main menu.
 3. **Solo join:** you can join a server and move around.
 4. **Friend visible:** your friend appears with a body and name, and animates.
@@ -293,7 +294,7 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Cyclops.HelmPad` | `true` | In VR, show small copies of the helm's buttons beside the Cyclops's wheel, which you press with a fingertip. The big ones keep working |
 | `Cyclops.SeatForward` | `0` | In VR, moves you forward (metres) in the Cyclops's pilot seat, or back below 0. At the helm you can also hold X and push the right stick right or left |
 | `Cyclops.SeatHeight` | `0` | In VR, moves you up (metres) in the Cyclops's pilot seat, or down below 0. At the helm you can also hold X and push the right stick up or down |
-| `Cyclops.CruiseControl` | `true` | At the helm, push the stick forward and click it (keyboard: hold W and press X, gamepad: stick and jump) to keep the Cyclops sailing while you walk around. It stops before it hits something |
+| `Cyclops.CruiseControl` | `true` | At the helm, push the stick forward and click it (keyboard: hold W and press X, gamepad: stick and jump) to keep the Cyclops sailing while you walk around. It stops before it hits something. Not at flank speed, which would overheat the engine |
 | `Cyclops.VehicleUpgradesAboard` | `true` | Make Seamoth and Prawn Suit upgrades at the Cyclops's own fabricator, without building a moonpool |
 | `Cyclops.LaunchBayTerminal` | `true` | Switch on the terminal in the Cyclops's launch bay, where you name and paint the docked Seamoth or Prawn Suit |
 | `Cyclops.LightMoods` | `true` | Hold the Cyclops's inside light switch for half a second to change the mood: normal, evening, deep blue, red night watch. You both see it |

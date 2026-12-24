@@ -18,6 +18,9 @@ internal static class SmallFixes
         Hooks.Add(Hooks.Client, "NitroxClient.GameLogic.CyclopsPawn", "MaintainPosition", typeof(RemoteMotion),
             postfix: nameof(RemoteMotion.MaintainPosition_Postfix));
 
+        // Riding along is as smooth as driving. See SmoothRide.
+        SmoothRide.Register();
+
         // Keep friends in the vehicle they just got into. RemoteMotion's prefixes ask it. See VehicleSeats.
         Hooks.Add(Hooks.Client, RemotePlayer, "SetVehicle", typeof(VehicleSeats), postfix: nameof(VehicleSeats.SetVehicle_Postfix));
         NitroxBridge.SessionEnded += VehicleSeats.Clear;

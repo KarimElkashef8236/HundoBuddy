@@ -1,0 +1,174 @@
+using System;
+using System.Runtime.CompilerServices;
+using UnityEngine;
+
+namespace HundoBuddy;
+
+/// <summary>
+/// Makes riding along as smooth as driving.
+///
+/// Whoever drives a Cyclops, Seamoth or Prawn Suit sees it move evenly. Everyone else sees it placed, every frame, by the
+/// PC's clock at whatever moment Nitrox's code happens to run in that frame. That moment moves by some milliseconds, so the
+/// speed you see jumps up and down by a tenth or more from one frame to the next, and at every one of the 30 positions a
+/// second it changes again. Aboard a Cyclops in VR, that is the whole sea shaking outside the windows.
+///
+/// It also gets worse with every hour a world is played: Nitrox counts the seconds since the world began, and rounds that
+/// to a number format whose steps grow with it. After 18 hours they are 8 ms, most of a frame.
+///
+/// So positions are sent with an evenly running, unrounded time, and shown by the same kind of clock on a line with its
+/// corners rounded off (see RideTrack). It helps already when only the rider has it. Nitrox still decides how late to show
+/// things, who moves what, and everything else about the vehicle.
+/// </summary>
+internal static class SmoothRide
+{
+    private const string Replicator = "NitroxClient.MonoBehaviours.MovementReplicator";
+    private const string Broadcaster = "NitroxClient.MonoBehaviours.MovementBroadcaster";
+    private const double Interpolation = 4.0 / 30.0; // MovementReplicator.INTERPOLATION_TIME
+    private const int MaxFailures = 5;
+
+    private sealed class Ride
+    {
+        public readonly RideTrack Track = new();
+        public readonly RideDelay Delay = new();
+    }
+
+    private static readonly ConditionalWeakTable<object, Ride> Rides = new();
+    private static readonly SteadyClock Clock = new();
+    private static double _now;
+    private static int _frame = -1;
+    private static double _packetTime = double.NaN;
+    private static bool _broadcasting;
+    private static int _failures;
+
+    private static bool On => _failures <= MaxFailures && Plugin.SmoothRides.Value;
+
+    public static void Register()
+    {
+        Hooks.Add(Hooks.Client, Broadcaster, "BroadcastLocalData", typeof(SmoothRide), prefix: nameof(Broadcast_Prefix), finalizer: nameof(Broadcast_Finalizer));
+        Hooks.Add(Hooks.ModelSn, "Nitrox.Model.Subnautica.Packets.VehicleMovements", ".ctor", typeof(SmoothRide), prefix: nameof(NewPacket_Prefix));
+        Hooks.Add(Hooks.Client, "NitroxClient.Communication.Packets.Processors.VehicleMovementsProcessor", "Process", typeof(SmoothRide),
+            prefix: nameof(Process_Prefix), finalizer: nameof(Process_Finalizer));
+        Hooks.Add(Hooks.Client, Replicator, "AddSnapshot", typeof(SmoothRide), postfix: nameof(AddSnapshot_Postfix));
+        Hooks.Add(Hooks.Client, Replicator, "ClearBuffer", typeof(SmoothRide), postfix: nameof(ClearBuffer_Postfix));
+        Hooks.Add(Hooks.Client, Replicator, "Update", typeof(SmoothRide), postfix: nameof(Update_Postfix));
+    }
+
+    /// <summary>The time all players share, for this frame. False while there is none.</summary>
+    private static bool Now(out double now)
+    {
+        if (_frame != Time.frameCount)
+        {
+            if (!NitroxBridge.SharedTime(out double shared))
+            {
+                now = 0;
+                return false;
+            }
+            // A frame in which nobody asked is time that passed too, which the clock then takes from the shared one.
+            _now = Clock.Tick(shared, Time.unscaledDeltaTime);
+            _frame = Time.frameCount;
+        }
+        now = _now;
+        return true;
+    }
+
+    // ---------- Sending ----------
+
+    // Around MovementBroadcaster.BroadcastLocalData(float time), the only place where Nitrox makes this packet to send.
+    public static void Broadcast_Prefix() => _broadcasting = true;
+
+    public static Exception Broadcast_Finalizer(Exception __exception)
+    {
+        _broadcasting = false;
+        return __exception;
+    }
+
+    // Prefix on the constructor VehicleMovements(List<MovementData> data, double realTime). Also runs for received packets
+    // and for HundoBuddy's own hand packets, which are left alone.
+    public static void NewPacket_Prefix(ref double __1)
+    {
+        if (!_broadcasting || !On)
+        {
+            return;
+        }
+        try
+        {
+            // The driver's vehicle is drawn where it is at the start of the frame, so that is the time to send with it.
+            if (Now(out double now) && Math.Abs(now - __1) < 0.25)
+            {
+                __1 = now;
+            }
+        }
+        catch (Exception e)
+        {
+            Failed(e);
+        }
+    }
+
+    // ---------- Receiving ----------
+
+    // Around VehicleMovementsProcessor.Process(packet): Nitrox rounds the packet's time before it hands it on.
+    public static void Process_Prefix(object __0)
+    {
+        _packetTime = On && NitroxBridge.TimeOfMovements(__0, out double time) ? time : double.NaN;
+    }
+
+    public static Exception Process_Finalizer(Exception __exception)
+    {
+        _packetTime = double.NaN;
+        return __exception;
+    }
+
+    // Postfix on MovementReplicator.AddSnapshot(MovementData movementData, float time).
+    public static void AddSnapshot_Postfix(object __instance, object __0, float __1)
+    {
+        if (!On)
+        {
+            return;
+        }
+        try
+        {
+            double time = Math.Abs(_packetTime - __1) < 0.25 ? _packetTime : __1;
+            NitroxBridge.ReadMovement(__0, out Vector3 position, out Quaternion rotation);
+            Rides.GetOrCreateValue(__instance).Track.Add(time, position, rotation);
+        }
+        catch (Exception e)
+        {
+            Failed(e);
+        }
+    }
+
+    // Postfix on MovementReplicator.ClearBuffer(): it was just undocked.
+    public static void ClearBuffer_Postfix(object __instance)
+    {
+        if (Rides.TryGetValue(__instance, out Ride ride))
+        {
+            ride.Track.Clear();
+        }
+    }
+
+    // Postfix on MovementReplicator.Update(), which has just put the vehicle where it belongs by its own reckoning.
+    public static void Update_Postfix(MonoBehaviour __instance, float ___maxAllowedLatency)
+    {
+        if (!On || !Rides.TryGetValue(__instance, out Ride ride))
+        {
+            return;
+        }
+        try
+        {
+            if (Now(out double now) && ride.Track.At(now - ride.Delay.Tick(Interpolation + ___maxAllowedLatency, Time.unscaledDeltaTime), out Vector3 position, out Quaternion rotation))
+            {
+                __instance.transform.SetPositionAndRotation(position, rotation);
+            }
+        }
+        catch (Exception e)
+        {
+            Failed(e);
+        }
+    }
+
+    private static void Failed(Exception e)
+    {
+        _failures++;
+        Plugin.LogOnce("ride", $"Couldn't smooth a vehicle another player drives; Nitrox's own movement is used if this keeps happening. {e}");
+    }
+}

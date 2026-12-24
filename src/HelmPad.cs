@@ -476,10 +476,10 @@ internal static class HelmPadLayout
     /// <summary>Metres per unit.</summary>
     internal const float UnitSize = 0.0004f;
 
-    // From the pilot's seat, in its own axes: right, up, towards the bow.
+    // From the pilot's seat, in its own axes: right, up, towards the bow. Just below the real displays, without covering them.
     internal static readonly Vector3 Eyes = new(0f, 0.063f, -0.15f);
-    internal static readonly Vector3 LeftCentre = new(-0.5f, -0.16f, 0.33f);
-    internal static readonly Vector3 RightCentre = new(0.5f, -0.17f, 0.34f);
+    internal static readonly Vector3 LeftCentre = new(-0.5f, -0.205f, 0.33f);
+    internal static readonly Vector3 RightCentre = new(0.5f, -0.2f, 0.34f);
 
     internal static readonly Spot Engine = new(-92f, 270f, 200f, 200f);
     internal static readonly Spot[] Speeds = { new(10f, 72f, 290f, 160f), new(38f, -100f, 277f, 161f), new(51f, -271f, 258f, 160f) };

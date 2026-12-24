@@ -27,6 +27,8 @@ internal static class SmoothRide
     private const float GlideTime = 1.5f;
     private const float FurthestGlide = 25f;
     private const float FastestHandOver = 30f;
+    /// <summary>The last few positions can be late just then. Longer than this without any, and it may have stopped.</summary>
+    private const float HandOverWithin = 0.5f;
     private const int MaxFailures = 5;
 
     private sealed class Ride
@@ -240,7 +242,7 @@ internal static class SmoothRide
         {
             return;
         }
-        ride.Speed = ride.Spin = Vector3.zero;
+        // How fast it went is kept: whoever takes the helm in the next moment needs it, see OnDestroy_Postfix.
         vehicle.transform.SetPositionAndRotation(ride.Position, ride.Rotation);
         if (body && !body.isKinematic)
         {
@@ -258,7 +260,7 @@ internal static class SmoothRide
             return;
         }
         Rides.Remove(__instance);
-        if (___rigidbody && !___rigidbody.isKinematic && Time.unscaledTime - ride.ShownAt < 0.2f && ride.Speed.sqrMagnitude < FastestHandOver * FastestHandOver)
+        if (___rigidbody && !___rigidbody.isKinematic && Time.unscaledTime - ride.ShownAt < HandOverWithin && ride.Speed.sqrMagnitude < FastestHandOver * FastestHandOver)
         {
             ___rigidbody.velocity = ride.Speed;
             ___rigidbody.angularVelocity = ride.Spin;

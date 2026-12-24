@@ -112,7 +112,7 @@ internal static class NitroxBridge
 
     private static bool _resolved, _ok;
     private static ConstructorInfo _idFromBytes, _vec3, _quat, _vehicleMovements, _simpleMovement, _itemPosition, _movementList;
-    private static PropertyInfo _idGuid, _vmData, _vmRealTime, _mdId, _mdPosition, _mdRotation, _ipId;
+    private static PropertyInfo _idGuid, _vmData, _vmRealTime, _mdId, _mdPosition, _mdRotation, _ipId, _ipPosition, _ipRotation;
     private static FieldInfo _v3X, _v3Y, _v3Z, _qX, _qY, _qZ, _qW;
     private static MethodInfo _locateService, _sendOpen, _tryFind, _getAll;
     private static Type _senderType, _playerManagerType, _localPlayerType, _multiplayerType, _remotePlayerType;
@@ -167,6 +167,8 @@ internal static class NitroxBridge
             _mdRotation = Prop(movementData, "Rotation");
             _itemPosition = Ctor(itemPos, id, vec3, quat);
             _ipId = Prop(itemPos, "Id");
+            _ipPosition = Prop(itemPos, "Position");
+            _ipRotation = Prop(itemPos, "Rotation");
 
             Type locator = Need(Model, "Nitrox.Model.Core.NitroxServiceLocator");
             _locateService = locator.GetMethod("LocateService", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null)
@@ -368,6 +370,18 @@ internal static class NitroxBridge
 
     internal static object ControlPacket(byte[] id) =>
         _itemPosition.Invoke(new[] { NewId(id), Vec3(HandCodec.Version, 0, 0), Quat(0, 0, 0, 1) });
+
+    public static bool SendEvent(byte[] id, Vector3 position, Quaternion rotation) => Send(EventPacket(id, position, rotation));
+
+    internal static object EventPacket(byte[] id, Vector3 p, Quaternion r) =>
+        _itemPosition.Invoke(new[] { NewId(id), Vec3(p.x, p.y, p.z), Quat(r.x, r.y, r.z, r.w) });
+
+    internal static void ReadEvent(object packet, out Vector3 position, out Quaternion rotation)
+    {
+        object p = _ipPosition.GetValue(packet), r = _ipRotation.GetValue(packet);
+        position = new Vector3((float)_v3X.GetValue(p), (float)_v3Y.GetValue(p), (float)_v3Z.GetValue(p));
+        rotation = new Quaternion((float)_qX.GetValue(r), (float)_qY.GetValue(r), (float)_qZ.GetValue(r), (float)_qW.GetValue(r));
+    }
 
     /// <summary>
     /// Takes HundoBuddy's hand entries out of a VehicleMovements packet. Real vehicle entries stay in it.

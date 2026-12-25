@@ -47,10 +47,11 @@ internal static class ShipHome
 
     /// <summary>
     /// With Nitrox, leaving closes the game at once. No session ends then, and no Tick or Reset comes any more, so what
-    /// changed in the last seconds was lost.
+    /// changed in the last seconds was lost, and the air in the tank on your back was up to a minute old.
     /// </summary>
     internal static void Closing()
     {
+        SaveNow(TankAir.Reset); // Makes its last note.
         SaveNow(HomeMemory.SaveNow);
         SaveNow(PhotoWall.SaveNow);
     }

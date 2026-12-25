@@ -5,12 +5,90 @@ Play Subnautica multiplayer in VR, with motion controls. HundoBuddy is a BepInEx
 [SubmersedVR](https://github.com/Okabintaro/SubmersedVR) run together.
 
 > **Status:** 0.1.3 has been played for over an hour by two players in VR. What's new since then has passed its
-> automated tests, and 0.5.0 was also tried in the real game with two players, one of them in a simulated headset, also
-> over a slow connection and together with 0.4.0. It hasn't been tried in a real headset yet. Back up your saves.
+> automated tests, and 0.6.0 was also tried in the real game with two players, one of them in a simulated headset, also
+> over a slow connection, together with 0.5.0, and with a friend who only has Nitrox. It hasn't been tried in a real
+> headset yet. Back up your saves.
 
 **Already have HundoBuddy?** Download
 [HundoBuddy-Updater.zip](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest/download/HundoBuddy-Updater.zip),
 extract it and double-click `Update HundoBuddy.bat`. You only need to do that once; see [Updating](#updating).
+
+## Changes in 0.6.0
+
+The Seaglide, the Seamoth, the Prawn Suit, your tools and the sea. Everyone should have 0.6.0. It still works together
+with 0.5.0, and with friends who only have Nitrox, but then you miss what needs both sides.
+
+**Seaglide**
+
+- **The torch and the map no longer switch together, in VR.** The right trigger is the torch and A is the map. Before, A
+  also switched the map when you picked something up, the trigger switched the torch whatever you pointed at, and a new
+  battery or a friend's game could light it too. Now point the Seaglide at an item, a small fish, an outcrop or a plant,
+  and the trigger picks it up.
+- **A map you can read, in VR.** A steady model of the sea floor stands over the front of the Seaglide, and hills hide
+  what is behind them. You are the arrow. Friends, the Cyclops, vehicles, beacons and "look here" markers are on it, and
+  what is too far away is at its rim with a name and a distance. Hold A to change its size.
+- **It stays the way you left it** when you surface, board the Cyclops or put the Seaglide away.
+- **Hold on to a friend's back or shoulder** with an empty hand while they have a Seaglide, and they pull you along.
+- You hear a friend's Seaglide coming and see its propeller turn. Small lamps on yours show how full the battery is, and
+  you feel the motor start. If you like, fly where the Seaglide points instead of where you look.
+
+**Seamoth and Prawn Suit**
+
+- **The Seamoth stays level in VR** however you turn, also while diving or climbing, so your horizon never tips. The
+  nose stops just before straight up or down, where the game used to roll you over.
+- **Each Prawn arm follows your hand on that side.** It drills, punches, grabs and grapples where that hand points, and
+  your friend sees both arms move.
+- **Torpedoes fly where your hand points,** not where you look.
+- **Shift your seat:** hold X and press the right stick in to face forward, then keep holding X and move the stick.
+- **Getting out is a short blink** to the side you look at, with a level horizon.
+- **Launch from a sailing Cyclops** without its hull hitting you. Your friend sees the hatch lower the vehicle, reads
+  who launches, and sees it glide back into the bay.
+- You hear a friend's sonar and see its wave. You can point at things from the seat. The rocket says so when somebody
+  isn't aboard yet.
+
+**Tools**
+
+- **Throw things with your arm, in VR.** Hold the trigger, swing and let go: flares, floaters, gravity traps and live
+  fish. A plain press still just drops them.
+- **The tool wheel waits for you.** It shows the tool you point at, and draws it once, when you let go of the stick.
+- **The propulsion cannon grabs what your hand points at,** and a fire extinguisher pushes you away from where you point
+  it under water.
+- **Your friend's tools come to life.** You see and hear their builder, repair tool, scanner, cannons, extinguisher,
+  flares and heated knife.
+- **You both see a Pathfinder trail,** each in their own colour.
+- **Doctor Scanner.** Scan your friend for their health, air, food and water, and an opinion nobody asked for.
+- Knives don't hurt friends any more.
+
+**The sea**
+
+- **Share your air, in VR.** Hold an empty hand to the face of a friend who is nearly out of air, and you both breathe
+  from your tank until you have the same. You always keep about 10 seconds.
+- **A cuddlefish knows whose friend it is.** It follows whoever let it go or last told it to follow, stays where you
+  tell it to, and is still there after you join again. One that HundoBuddy doesn't know yet waits until you tell it to
+  follow. Lay an empty hand on it to stroke it.
+- **Two laser cutters on one sealed door** no longer undo each other's work.
+- **A stalker you fed** leaves you alone for a minute.
+
+**Settings in the game**
+
+- The options menu has a **HundoBuddy** page with all settings. Point at a line to read what it does.
+
+**Fixed**
+
+- **A friend who was knocked out could stay invisible** for the rest of the evening, and couldn't join again. Fish that
+  nibbled at them removed their body from your game.
+- **Supply crates and databoxes** one of you opened are open for both, and stay open after you swim away or join again.
+- **Things lie in the same place for both of you:** thrown light sticks, waterproof lockers and beacons.
+- **A cuddlefish let go** no longer leaves a frozen copy of itself behind.
+- **An oxygen tank keeps its air** when you hand it over, put it in a locker or join again.
+- **What you shoot with the propulsion cannon** can be picked up by your friend right away. One press of A lets go or
+  picks up, never both.
+- **Big ore rocks** keep the pieces you drilled away, also after loading and when you both drill the same one.
+- **Your friend's torch** no longer goes dark on your screen while theirs still shines. Whoever joins later sees what
+  you hold and whether it is lit.
+- **Your controllers** no longer buzz for your friend's punches, or for a vehicle you aren't in.
+- **Your friend's game no longer drains your Seaglide's battery.**
+- Glancing aside while you get in, or during a launch, no longer leaves the cockpit turned for the whole trip.
 
 ## Changes in 0.5.0
 
@@ -244,6 +322,11 @@ Everyone should have 0.3.0 for the new things. It still works together with 0.1.
 | Lying down leaves a black screen | The server keeps the time, and never answers | Wakes you, and skips the night when everyone sleeps |
 | The Cyclops is thrown away | The game that doesn't move the ship keeps the speed of every bump, and uses it when it takes over | Hands over the ship's real speed, and takes away what a bump adds |
 | A swapped power cell or battery leaves an empty slot | Nitrox can apply taking out and putting in in the wrong order | Puts the right one in |
+| The Seaglide's torch and map seem to switch together | A is also the button for taking things, the trigger switches the torch whatever you point at, and a new battery or a friend's game lights it too | One press does one thing, and only you switch your torch |
+| A friend stays invisible after being knocked out | A fish that nibbles at them eats their body in your game | Fish leave friends' bodies alone, and a lost one doesn't stop them from joining again |
+| A thrown light stick or locker lies somewhere else for your friend | Nitrox reads its place wrongly, or never sends where it drifts to | Sends the right place, until it lies still |
+| An opened crate or databox is closed again | Nitrox doesn't share or save that somebody opened it | Whoever opens it says so, and every game remembers it |
+| A tank from a friend has no air in it | Nitrox shares the tank, but not what is in it | Shares and remembers how much is left when a tank comes off |
 | The game crashes after Discord closes | Nitrox calls into the connection it has already freed | Skips those calls until it has reconnected |
 
 If Nitrox isn't loaded, HundoBuddy patches nothing, so single-player VR is unaffected.
@@ -279,7 +362,7 @@ Everyone playing needs:
 
 1. Back up your saves.
 2. Remove `BepInEx/plugins/NitroxVrCompat` if you have it. Don't run both.
-3. Extract `HundoBuddy-0.5.0.zip` from the
+3. Extract `HundoBuddy-0.6.0.zip` from the
    [latest release](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest) into the folder containing
    `Subnautica.exe`.
 4. In the Nitrox launcher's options, replace the Subnautica launch arguments (`-vrmode none`) with
@@ -308,7 +391,7 @@ shortcut. It checks for a new version, installs it, then opens Nitrox, so everyo
 
 Work through these in order. `BepInEx/LogOutput.log` has the details if one fails.
 
-1. **Log:** lines starting `Hooked`, ending at `(164/164)`. Without SubmersedVR there are 113.
+1. **Log:** lines starting `Hooked`, ending at `(275/275)`. Without SubmersedVR there are 173.
 2. **Menu:** you get past the warning screen, and the controllers work in the main menu.
 3. **Solo join:** you can join a server and move around.
 4. **Friend visible:** your friend appears with a body and name, and animates.
@@ -343,7 +426,14 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 28. **Machines:** turn an empty wall locker into a burner and put in a plant. The label is the same in both games.
 29. **Pictures:** hang a picture in a frame aboard. It hangs in your friend's game within a few seconds.
 30. **Ship's log:** open the Photo Manager in the PDA and press Ship's log. You both read the same.
-31. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
+31. **Seaglide:** in VR, the right trigger only switches the torch, and A only the map. Your friend is on the map.
+32. **Seamoth:** turn and dive in VR. The horizon stays level. Your friend launches from the moving ship without a bump.
+33. **Prawn Suit:** move both hands. Each arm follows its own hand, and your friend sees it.
+34. **Throwing:** hold the trigger, swing and let go of a flare. It lands in the same place for both of you.
+35. **Shared air:** under water, hold an empty hand to your friend's face when they are nearly out. Your air evens out.
+36. **Crates:** open a supply crate, swim far away and come back. It is still open for both of you.
+37. **Settings:** the options menu has a HundoBuddy page, and a switch there works at once.
+38. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
 
 ## Config
 
@@ -403,6 +493,37 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Cyclops.TakePictures` | `true` | Adds a button to the Photo Manager in your PDA that takes a picture after three seconds, and tells you when a friend near you takes one |
 | `Cyclops.ShipsLog` | `true` | Keeps a log of what you did together in the Cyclops, to read in the PDA's Photo Manager or in a picture frame. It is stored on your PCs only |
 | `Cyclops.WelcomeBack` | `true` | Says after loading where you two left off, from the ship's log |
+| `Seaglide.TriggerTakes` | `true` | In VR, the right trigger picks up what you point the Seaglide at. When you point at nothing, it is the torch |
+| `Seaglide.ClearMap` | `true` | In VR, show the Seaglide's map as a steady, clear model of the sea floor with you, your friends, the Cyclops, vehicles and beacons on it. Turn off for the game's own map |
+| `Seaglide.MapOpens` | `Button` | What opens the Seaglide's map. Button: the map button (A in VR). Always: it is always open. Raise: in VR, hold the Seaglide up in front of your face |
+| `Seaglide.MapOn` | `true` | Whether the map is switched on. The map button changes this, so you find the map as you left it |
+| `Seaglide.MapSize` | `2` | How big the clear map is: 1, 2 or 3. In VR, hold A to change it |
+| `Seaglide.Gauge` | `true` | In VR, show the Seaglide's battery as a row of small lamps on its housing |
+| `Seaglide.Steering` | `Head` | Where the Seaglide takes you in VR. Head: where you look. Nose: where you point the Seaglide, so you can look around freely. Halfway: between the two |
+| `Seaglide.HoldOnToFriends` | `true` | In VR, close your empty hand on the back or shoulder of a friend with a Seaglide, and they pull you along. Open your hand to let go |
+| `Seaglide.HearFriends` | `true` | Hear the motor of a friend's Seaglide when they come near. It gets louder the closer they are |
+| `Seaglide.FeelMotor` | `true` | In VR, feel the Seaglide's motor softly in your hand while it speeds up. It fades out when you keep going. Two short ticks every ten seconds mean the battery is nearly empty |
+| `Vehicles.SeamothStaysLevel` | `true` | In VR, the Seamoth stays level however you turn, with the nose up or down as well, so the horizon never tips. It steers the same, but the nose stops just before straight up or down, where the game would roll you over |
+| `Vehicles.PrawnArmsFollowHands` | `true` | In VR, each steel arm of the Prawn Suit turns to where your hand on that side points, and works there. Off: both arms work where your right hand points |
+| `Vehicles.PrawnSnapTurning` | `true` | In VR, if you chose snap turning in SubmersedVR's options, the Prawn Suit turns in the same steps. Off: it always turns smoothly |
+| `Vehicles.SeamothSeatForward` | `0` | In VR, moves you forward (metres) in the Seamoth's seat, or back below 0. In the seat you can also hold X, press the right stick in and then move it |
+| `Vehicles.SeamothSeatHeight` | `0` | In VR, moves you up (metres) in the Seamoth's seat, or down below 0. In the seat you can also hold X, press the right stick in and then move it |
+| `Vehicles.PrawnSeatForward` | `0` | In VR, moves you forward (metres) in the Prawn Suit, or back below 0. In the seat you can also hold X, press the right stick in and then move it |
+| `Vehicles.PrawnSeatHeight` | `0` | In VR, moves you up (metres) in the Prawn Suit, or down below 0. In the seat you can also hold X, press the right stick in and then move it |
+| `Vehicles.SayWhoLaunches` | `true` | Show a short note when another player launches the Seamoth or Prawn Suit from the Cyclops you are in |
+| `Vehicles.ShareSonar` | `true` | When another player pings with the Seamoth's sonar near you, you hear it and see the wave, too. Aboard a ship or a base you only hear it |
+| `Vehicles.RocketWaitsForEveryone` | `true` | When you start the Neptune while another player isn't in its cockpit, it says so first, because they would be left behind. Press again within ten seconds to start it anyway |
+| `Tools.ThrowByHand` | `true` | VR: hold the trigger, swing your arm and let go to throw flares, floaters, gravity traps and live fish. They fly the way your arm moved. A plain press still just drops them |
+| `Tools.WheelMiddleEmptiesHand` | `false` | VR: letting go of the tool wheel in the middle puts your tool away. Off, you keep the tool you had. B always puts it away |
+| `Tools.ExtinguisherPushesFromHand` | `true` | VR: under water, a fire extinguisher pushes you away from where you point it. Off, away from where you look, as in the game |
+| `Tools.ToolSounds` | `true` | You hear the tools in your friend's hand: the repair tool, scanner, builder, fire extinguisher, flare and cannons |
+| `Tools.ToolBeams` | `true` | You see the beams of your friend's habitat builder and propulsion cannon, and the flash when they fire a cannon or the stasis rifle |
+| `Tools.ShareTrail` | `true` | You both see the glowing discs of a Pathfinder trail. Your friend's are in their colour |
+| `Tools.DoctorScanner` | `true` | Scan your friend with the scanner for a check-up: health, air, food, water, and an opinion |
+| `Tools.NoFriendlyFire` | `true` | Knives don't hurt friends: yours doesn't hurt them, and theirs doesn't hurt you |
+| `World.ShareYourAir` | `true` | Under water in VR, hold an empty hand to the face of a friend who is nearly out of air: you both breathe from your tank. You always keep about 10 seconds |
+| `World.StrokeTheCuddlefish` | `true` | In VR: lay an empty hand on a cuddlefish to stroke it. It makes a happy sound and a little move, and your friends see it too |
+| `World.SettingsInOptionsMenu` | `true` | Show a HundoBuddy page with all these settings in the game's options menu, so you can change them with the headset on |
 | `Hands.ShareMyHands` | `true` | Send your VR hand and finger movements to other HundoBuddy players, and let them see you use your PDA and tools |
 | `Hands.ShowOtherHands` | `true` | Show other players' VR hand movements, PDA and tool sparks |
 | `Hands.ShowOtherFingers` | `true` | Also curl their fingers the way they do |

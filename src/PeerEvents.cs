@@ -31,6 +31,14 @@ internal static class PeerEvents
     public const byte LookoutLamp = 0x35;
     public const byte Carried = 0x36;
     public const byte Keeper = 0x37;
+    public const byte GlideMotor = 0x38;
+    public const byte Tow = 0x39;
+    public const byte ToolWork = 0x3A;
+    public const byte ToolShot = 0x3B;
+    public const byte TankAir = 0x3C;
+    public const byte VehicleWork = 0x3D;
+    public const byte VehicleHit = 0x3E;
+    public const byte WorldState = 0x3F;
 
     /// <param name="sender">The player it came from.</param>
     /// <param name="data">One byte with a meaning of the event's own.</param>

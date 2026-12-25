@@ -85,6 +85,13 @@ internal static class HelmControlsTests
         bool first = head.Step(0.011f, Toward(60f), moved);
         head.Forget();
         Check("helm: recentring by hand ends the waiting", !first && !Enumerable.Range(0, 900).Any(_ => head.Step(0.011f, Toward(0f), moved)));
+        head.Follow(2f, Toward(0f));
+        head.Sit();
+        bool atOnce = head.Step(0.011f, Toward(0f), moved) && !head.Late;
+        head.Sit();
+        head.Step(0.011f, Toward(60f), moved);
+        bool later = Enumerable.Range(0, 90).Any(_ => head.Step(0.011f, Toward(0f), moved)) && head.Late;
+        Check("helm: it says whether you will see your view jump", atOnce && later);
         head.Sit();
         head.Stand();
         Check("helm: so does standing up", !head.Step(0.011f, Toward(0f), moved));

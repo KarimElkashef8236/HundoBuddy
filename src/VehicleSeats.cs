@@ -22,7 +22,11 @@ internal static class VehicleSeats
     private static readonly Dictionary<object, float> SeatedAt = new();
 
     // Postfix on NitroxClient...RemotePlayer.SetVehicle(vehicle). The vehicle is null when they get out.
-    public static void SetVehicle_Postfix(object __instance, Vehicle __0) => Note(__instance, __0, Time.unscaledTime);
+    public static void SetVehicle_Postfix(object __instance, Vehicle __0)
+    {
+        Note(__instance, __0, Time.unscaledTime);
+        FriendVehicles.Settle(__instance, __0);
+    }
 
     internal static void Note(object remote, bool seated, float now)
     {

@@ -10,11 +10,12 @@ namespace HundoBuddy;
 
 /// <summary>
 /// What HundoBuddy remembers about your home on this PC, because Nitrox's server doesn't: the ships and bases you were
-/// in, when each medical cabinet is ready again, the pictures in your frames, and what lockers were called before they
-/// became machines.
+/// in, when each medical cabinet is ready again, the pictures in your frames, the air in each tank, which crates and
+/// databoxes are open, whom each cuddlefish follows, and what lockers were called before they became machines.
 ///
 /// Everything is listed under Nitrox's ids. Those are never the same twice, so one file does for every server. It is
-/// written a few seconds after something changed, away from the game's own thread, and never into Nitrox's saves.
+/// written a few seconds after something changed, away from the game's own thread, and never into Nitrox's saves. What
+/// is still waiting when the game closes is written right then.
 /// </summary>
 internal sealed class HomeMemory
 {
@@ -125,6 +126,15 @@ internal sealed class HomeMemory
     /// <summary>The file name of the screenshot in a picture frame.</summary>
     public readonly Shelf Pictures = new(200);
 
+    /// <summary>The seconds of air in an oxygen tank, and when that was. See TankAir.</summary>
+    public readonly Shelf Tanks = new(50);
+
+    /// <summary>Supply crates and databoxes that somebody opened.</summary>
+    public readonly Shelf Opened = new(800);
+
+    /// <summary>Whose each cuddlefish is, and what it was told. See PetSync.</summary>
+    public readonly Shelf Pets = new(60);
+
     /// <summary>The own name of a wall locker that is a machine now. See ShipMachines.</summary>
     public readonly Shelf Lockers = new(200);
 
@@ -137,6 +147,12 @@ internal sealed class HomeMemory
         text.Append(",\n");
         Pictures.Write(text, "pictures");
         text.Append(",\n");
+        Tanks.Write(text, "tanks");
+        text.Append(",\n");
+        Opened.Write(text, "opened");
+        text.Append(",\n");
+        Pets.Write(text, "pets");
+        text.Append(",\n");
         Lockers.Write(text, "lockers");
         return text.Append("\n}\n").ToString();
     }
@@ -148,6 +164,9 @@ internal sealed class HomeMemory
         memory.Places.Read(text, "places");
         memory.Cabinets.Read(text, "cabinets");
         memory.Pictures.Read(text, "pictures");
+        memory.Tanks.Read(text, "tanks");
+        memory.Opened.Read(text, "opened");
+        memory.Pets.Read(text, "pets");
         memory.Lockers.Read(text, "lockers");
         return memory;
     }

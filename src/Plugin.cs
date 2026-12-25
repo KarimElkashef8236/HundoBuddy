@@ -20,7 +20,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string Guid = "gg.hundobuddy.nitroxvr";
     public const string Name = "HundoBuddy";
-    public const string Version = "0.5.0";
+    public const string Version = "0.6.0";
 
     private const string TestedNitrox = "1.8.1";
     private const string TestedSubmersedVr = "0.2";
@@ -92,6 +92,7 @@ public sealed class Plugin : BaseUnityPlugin
         ShowFriendDepth = Config.Bind("Together", "ShowFriendDepth", true,
             "Show how deep other players are on their markers.");
         ShipFeatures.Bind(Config);
+        DiveFeatures.Bind(Config);
 
         Hooks.Initialize(new Harmony(Guid));
         Log.LogInfo($"{Name} {Version} loaded. Waiting for Nitrox; nothing is patched in single-player.");
@@ -130,6 +131,7 @@ public sealed class Plugin : BaseUnityPlugin
         GameMessages.Tick();
         Social.Tick();
         ShipFeatures.Tick();
+        DiveFeatures.Tick();
     }
 
     private static bool _handSyncScheduled, _handSyncFromUpdate;

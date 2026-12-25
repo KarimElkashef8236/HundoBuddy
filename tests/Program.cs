@@ -79,6 +79,13 @@ internal static class Program
                     PeerMailTests.Run();
                     PhotoWallTests.Run();
                     ShipsLogTests.Run();
+                    GlideMapTests.Run();
+                    GlideTogetherTests.Run();
+                    ToolsTogetherTests.Run();
+                    ToolsInHandTests.Run();
+                    VehiclesTogetherTests.Run();
+                    VehiclesInHandTests.Run();
+                    WorldTogetherTests.Run();
                     BodyTests.Run();
                     QueueTests.Run();
                     KillTests.Run();

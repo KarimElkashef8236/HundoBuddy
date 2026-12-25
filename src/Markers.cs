@@ -12,6 +12,7 @@ namespace HundoBuddy;
 /// of it, which is why there is a dot as well.
 ///
 /// In a Cyclops you can point out of its windows, also from the helm. A marker on the ship itself sails along with it.
+/// From the seat of a Seamoth or Prawn Suit you point past its own parts.
 ///
 /// Nitrox watches the game's signal icons to save their colours. It warns about any it doesn't know, except those
 /// named like the game's own signals, and sends colours that are set the normal way. So the name below matters, and
@@ -90,8 +91,8 @@ internal static class Markers
     }
 
     /// <summary>
-    /// Free to point: on foot, swimming or at the helm of a Cyclops, nothing in the right hand, no menu or camera, and
-    /// someone there to see it.
+    /// Free to point: on foot, swimming, at the helm of a Cyclops or driving a vehicle, nothing in the right hand, no
+    /// menu or camera, and someone there to see it.
     /// </summary>
     private static bool CanPoint()
     {
@@ -104,11 +105,20 @@ internal static class Markers
         return Inventory.main.GetHeld() == null
                && !(pda && pda.isInUse)
                && AvatarInputHandler.main.IsEnabled()
-               && !player.currentMountedVehicle
                && !HelmSeat.Adjusting // With the same button.
                && !CameraStand.Open    // The same: there it marks a creature.
-               // At the helm the game doesn't call you free, because your hands are on the wheel.
-               && (player.GetMode() == Player.Mode.Piloting ? player.currentSub && player.currentSub.isCyclops : player.IsFreeToInteract());
+               && IsFree(player);
+    }
+
+    /// <summary>At the helm and in a vehicle the game doesn't call you free, because your hands are on the controls.</summary>
+    private static bool IsFree(Player player)
+    {
+        Vehicle vehicle = player.currentMountedVehicle;
+        if (vehicle)
+        {
+            return !vehicle.docked && player.GetMode() == Player.Mode.LockedPiloting && !player.cinematicModeActive;
+        }
+        return player.GetMode() == Player.Mode.Piloting ? player.currentSub && player.currentSub.isCyclops : player.IsFreeToInteract();
     }
 
     /// <summary>
@@ -120,6 +130,7 @@ internal static class Markers
     {
         int solid = ~((1 << LayerID.Trigger) | (1 << LayerID.OnlyVehicle) | (1 << LayerID.Player));
         Transform me = Player.main.transform;
+        Transform vehicle = Player.main.currentMountedVehicle ? Player.main.currentMountedVehicle.transform : null;
         Transform ship = Player.main.currentSub && Player.main.currentSub.isCyclops ? Player.main.currentSub.transform : null;
         bool outside = !ship;
         float start = 0f;
@@ -130,7 +141,7 @@ internal static class Markers
                 break;
             }
             Transform part = hit.collider.transform;
-            if (!part.IsChildOf(me) && !(ship && part.IsChildOf(ship) && MarkerRules.SeesPast(part.name, ref outside)))
+            if (!part.IsChildOf(me) && !(vehicle && part.IsChildOf(vehicle)) && !(ship && part.IsChildOf(ship) && MarkerRules.SeesPast(part.name, ref outside)))
             {
                 thing = hit.collider;
                 return hit.point;
@@ -272,6 +283,21 @@ internal static class Markers
             Remove(player);
         }
         Ended.Clear();
+    }
+
+    /// <summary>The colour of a marker, by its icon. False for an icon that isn't one of ours.</summary>
+    internal static bool TryColor(PingInstance icon, out Color color)
+    {
+        foreach (Marker marker in Placed.Values)
+        {
+            if (ReferenceEquals(marker.Icon, icon))
+            {
+                color = marker.Color;
+                return true;
+            }
+        }
+        color = Color.white;
+        return false;
     }
 
     private static float NearestPlayer(Vector3 at)

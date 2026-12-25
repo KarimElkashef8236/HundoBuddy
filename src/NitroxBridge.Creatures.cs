@@ -11,7 +11,7 @@ internal static partial class NitroxBridge
     private static MethodInfo _hasLock, _requestLock, _announcesDeath, _watchEntity, _unwatchEntity, _reportMovement;
     private static PropertyInfo _corpseId;
     private static object _politeLock, _firmLock;
-    private static Type _ownershipType, _liveMixinsType;
+    private static Type _ownershipType, _liveMixinsType, _worldEntityType;
     private static object _ownership, _liveMixins;
 
     /// <summary>Resolves everything here once, or throws with what is missing. After that it is just false.</summary>
@@ -37,6 +37,7 @@ internal static partial class NitroxBridge
             _reportMovement = broadcaster.GetMethod("RegisterSplineMovementChange", new[] { id, typeof(GameObject), typeof(Vector3), typeof(Vector3), typeof(float) })
                               ?? throw Missing("EntityPositionBroadcaster.RegisterSplineMovementChange");
             _corpseId = Prop(Need(ModelSn, "Nitrox.Model.Subnautica.Packets.RemoveCreatureCorpse"), "CreatureId");
+            _worldEntityType = Need(ModelSn, "Nitrox.Model.Subnautica.DataStructures.GameLogic.Entities.WorldEntity");
 
             SessionEnded += () => _ownership = _liveMixins = null;
             _creaturesOk = true;
@@ -73,6 +74,17 @@ internal static partial class NitroxBridge
         return liveMixins == null || (bool)_announcesDeath.Invoke(liveMixins, new object[] { creature });
     }
 
+    /// <summary>What is already here of something the server wants to have in the open world, or null.</summary>
+    public static GameObject AlreadyHere(object entity)
+    {
+        if (!ResolveCreatures() || !ResolveHeld() || !_worldEntityType.IsInstanceOfType(entity))
+        {
+            return null;
+        }
+        object[] args = { _spawnId.GetValue(entity), null };
+        return args[0] != null && (bool)_tryGetObject.Invoke(null, args) ? args[1] as GameObject : null;
+    }
+
     /// <summary>
     /// Asks the server for the creature. Refused when another player has it. The answer goes to
     /// SimulationOwnership.ReceivedSimulationLockResponse.
@@ -86,6 +98,18 @@ internal static partial class NitroxBridge
         // agrees nothing is sent. Doing it now also covers a fish the owner cooks just before losing it.
         _watchEntity.Invoke(null, new[] { id });
         _requestLock.Invoke(Ownership(), new[] { id, _firmLock });
+    }
+
+    /// <summary>
+    /// Has Nitrox tell the others where this is, four times a second, as long as this game is the one that moves it.
+    /// Nitrox stops by itself once somebody picks it up or takes it over.
+    /// </summary>
+    public static void ReportPlace(GameObject thing)
+    {
+        if (ResolveCreatures() && thing.GetComponent(_entityType) is Component entity && entity)
+        {
+            _watchEntity.Invoke(null, new[] { _entityId.GetValue(entity) });
+        }
     }
 
     /// <summary>TakeCreature was refused, so there is nothing to report about this creature.</summary>

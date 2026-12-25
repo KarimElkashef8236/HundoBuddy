@@ -36,8 +36,8 @@ internal static class HelmSeat
     private static string _text;
     private static int _textForward, _textHeight;
 
-    /// <summary>While X and the stick move the seat. The pointer waits then.</summary>
-    public static bool Adjusting => _adjusting;
+    /// <summary>While X and the stick move the seat, here or in a vehicle. The pointer waits then.</summary>
+    public static bool Adjusting => _adjusting || CockpitSeat.Adjusting;
 
     /// <summary>
     /// While your view is being put somewhere else, and for the few frames until the headset's numbers follow. Your
@@ -284,6 +284,9 @@ internal sealed class StraightHead
     private float _seen, _waited, _still;
     private bool _waiting, _first;
 
+    /// <summary>Whether that moment came only after you had sat down, so that you see your view jump.</summary>
+    public bool Late { get; private set; }
+
     /// <summary>Every frame while you aren't at the helm.</summary>
     public void Follow(float seconds, Vector3 facing)
     {
@@ -303,6 +306,7 @@ internal sealed class StraightHead
     {
         _waiting = _first = true;
         _waited = _still = 0f;
+        Late = false;
     }
 
     public void Stand() => _waiting = false;
@@ -334,6 +338,7 @@ internal sealed class StraightHead
             return false;
         }
         _waiting = false;
+        Late = true;
         // Now it would be noticed, so not when the seat already fits.
         return Between(facing, Vector3.forward) > FitsTurn || place.sqrMagnitude > FitsPlace * FitsPlace;
     }

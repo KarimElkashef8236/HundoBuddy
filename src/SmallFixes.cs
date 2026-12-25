@@ -24,10 +24,15 @@ internal static class SmallFixes
 
         // Everything about the Cyclops itself. See ShipFeatures.
         ShipFeatures.Register();
+        // The Seaglide, tools, vehicles and the world around the ship. See DiveFeatures.
+        DiveFeatures.Register();
 
         // Keep friends in the vehicle they just got into. RemoteMotion's prefixes ask it. See VehicleSeats.
         Hooks.Add(Hooks.Client, RemotePlayer, "SetVehicle", typeof(VehicleSeats), postfix: nameof(VehicleSeats.SetVehicle_Postfix));
         NitroxBridge.SessionEnded += VehicleSeats.Clear;
+
+        // Fish don't eat a friend who was knocked out. See FriendBody.
+        FriendBody.Register();
 
         // Walk over small steps again. See StepHeightFix.
         Hooks.Add(Hooks.Client, "NitroxClient.MonoBehaviours.Cyclops.CyclopsMotor", "Initialize", typeof(StepHeightFix),

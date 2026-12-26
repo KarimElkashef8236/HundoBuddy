@@ -174,6 +174,7 @@ internal static class VehicleTurns
             {
                 return Vector2.zero; // The stick moves your seat.
             }
+            look += SeamothSticks.Look(vehicle);
             if (vehicle.controlSheme != Vehicle.ControlSheme.Mech || !VehiclesInHand.PrawnSteps.Value || !Resolve() || !_snaps())
             {
                 return look;

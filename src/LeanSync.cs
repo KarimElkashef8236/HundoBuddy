@@ -86,6 +86,10 @@ internal static class LeanSync
     /// <summary>The place to send for your stand-in, in the ship's axes: where it stands, and how far you lean.</summary>
     public static Vector3 PlaceAboard(Transform standIn)
     {
+        if (HundoBuddy.Tennis.TennisStand.TryPlaceAboard(out Vector3 ours))
+        {
+            return ours;
+        }
         Vector3 place = standIn.localPosition;
         if (_failures > MaxFailures || !Plugin.ShareLeaning.Value)
         {

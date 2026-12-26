@@ -1,3 +1,4 @@
+using HundoBuddy.Tennis;
 using UnityEngine;
 
 namespace HundoBuddy;
@@ -92,15 +93,27 @@ internal static class ShipFeel
         Motion.Clear();
     }
 
+    /// <summary>
+    /// How the ship moves and groans, in both hands. Not while you play table tennis: there each touch means the ball, and
+    /// a hull that scrapes along a rock was felt like a stroke. A hit still is felt, see ShipAlarm.
+    /// </summary>
+    internal static void Buzz(float seconds, float hertz, float strength)
+    {
+        if (!TennisStand.IsLocked)
+        {
+            Haptics.Buzz(Haptics.Hand.Both, seconds, hertz, strength);
+        }
+    }
+
     private static void Feel(ShipMotion.Touch touch)
     {
         if (touch == ShipMotion.Touch.SetOff)
         {
-            Haptics.Buzz(Haptics.Hand.Both, 0.4f, 30f, 0.15f);
+            Buzz(0.4f, 30f, 0.15f);
             return;
         }
         float strength = Mathf.Min(0.2f * Motion.Strength, 0.45f);
-        Haptics.Buzz(Haptics.Hand.Both, 0.25f, touch == ShipMotion.Touch.Stop ? 40f : 60f, strength);
+        Buzz(0.25f, touch == ShipMotion.Touch.Stop ? 40f : 60f, strength);
     }
 
     private static void Hum(SubRoot ship)
@@ -116,6 +129,6 @@ internal static class ShipFeel
             return;
         }
         _nextHum = Time.time + HumEvery;
-        Haptics.Buzz(Haptics.Hand.Both, HumFor, 30f, HumStrength * hum);
+        Buzz(HumFor, 30f, HumStrength * hum);
     }
 }

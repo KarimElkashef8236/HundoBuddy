@@ -64,7 +64,7 @@ internal static class ShipsLogTests
     {
         Deed kind = Deeds[random.Next(Deeds.Length)];
         string[] places = { "dunes", "grandreef", "lostriver", "kelpforest" }, names = { "Anna", "Ben", "Cem" };
-        string what = kind is Deed.ShipPlace or Deed.DivePlace ? places[random.Next(4)] : kind == Deed.Creature ? "reaper" : "";
+        string what = kind is Deed.ShipPlace or Deed.DivePlace ? places[random.Next(4)] : kind == Deed.Match ? "2-0-1-9.11" : kind == Deed.Creature ? "reaper" : "";
         return Make(since, kind, random.Next(1, 1500), what, random.Next(3) == 0 ? "" : places[random.Next(4)], names.Take(random.Next(1, 4)).ToArray());
     }
 
@@ -89,7 +89,7 @@ internal static class ShipsLogTests
         {
             for (int i = 0; i < 16; i++)
             {
-                string what = kind is Deed.ShipPlace or Deed.DivePlace ? "void" : kind == Deed.Creature ? "ampeel" : "";
+                string what = kind is Deed.ShipPlace or Deed.DivePlace ? "void" : kind == Deed.Match ? "1-4-3-11.0-0.11-11.0-0.11-11.0-0.11-11.0" : kind == Deed.Creature ? "ampeel" : "";
                 string[] names = (i & 8) == 0 ? new string[0] : new[] { "ben" };
                 string text = Text(i & 1, kind, (i & 2) == 0 ? 0 : 42, what, (i & 4) == 0 ? "" : "dunes", names);
                 if (i == 14 || i == 15) examples.Add(text);
@@ -235,11 +235,16 @@ internal static class ShipsLogTests
             Entry entry = Sample(random, now);
             if (!(entry.Kind is Deed.CloseCall or Deed.Lost or Deed.Distance or Deed.Start) && book.HasRoomFor(entry)) book.Add(entry);
         }
-        int most = book.Shown.Max(one => book.Shown.Count(other => other.Since >= one.Since && other.Since < one.Since + LogBook.Hour));
-        Check("log: never more than a few entries in an hour", most <= 5 && book.Shown.Count > 20, $"at most {most}, {book.Shown.Count} in ten hours");
+        int Most(bool deaths) => book.Shown.Max(one =>
+            book.Shown.Count(other => other.Since >= one.Since && other.Since < one.Since + LogBook.Hour && (deaths || other.Kind != Deed.Died)));
+        Check("log: never more than a few entries in an hour", Most(false) <= 5 && Most(true) <= 8 && book.Shown.Count > 20,
+            $"at most {Most(false)}, with deaths {Most(true)}, {book.Shown.Count} in ten hours");
 
         LogBook busy = Book(Make(1000, Deed.Died, 1, "", "", "A"), Make(1100, Deed.Died, 1, "", "", "B"), Make(1200, Deed.ShipDepth, 200), Make(1300, Deed.ShipDepth, 300), Make(1400, Deed.ShipDepth, 500));
         Check("log: a lost ship is always written down", busy.HasRoomFor(Make(1500, Deed.Lost)) && busy.HasRoomFor(Make(1500, Deed.CloseCall, 5)) && !busy.HasRoomFor(Make(1500, Deed.ShipDepth, 700)));
+        LogBook sad = Book(Make(1000, Deed.Died, 6), Make(1400, Deed.Died, 30), Make(1800, Deed.Died, 28), Make(2200, Deed.Died, 22), Make(2600, Deed.Died, 21));
+        Check("log: whoever died five times this hour still reads who pulled them out", sad.HasRoomFor(Make(2700, Deed.PulledOut, 12)) && !sad.HasRoomFor(Make(3600, Deed.Died, 5)) && !sad.HasRoomFor(Make(3600, Deed.ShipDepth, 700)),
+            $"{sad.Shown.Count} deaths");
         Check("log: small things wait for a quiet hour", !Book(Make(1000, Deed.ShipDepth, 200), Make(1001, Deed.ShipDepth, 300), Make(1002, Deed.ShipDepth, 500)).HasRoomFor(Make(1100, Deed.ShipPlace, 0, "dunes")));
         LogBook met = Book(Make(1000, Deed.Creature, 9, "crabsquid"), Make(1000, Deed.Creature, 9, "reaper"));
         Check("log: a crabsquid is a story once, a leviathan once an hour", !met.HasRoomFor(Make(90000, Deed.Creature, 9, "crabsquid"))

@@ -5,13 +5,85 @@ Play Subnautica multiplayer in VR, with motion controls. HundoBuddy is a BepInEx
 [SubmersedVR](https://github.com/Okabintaro/SubmersedVR) run together.
 
 > **Status:** 0.1.3 has been played for over an hour by two players in VR. What's new since then has passed its
-> automated tests, and 0.6.0 was also tried in the real game with two players, one of them in a simulated headset, also
-> over a slow connection, together with 0.5.0, and with a friend who only has Nitrox. It hasn't been tried in a real
+> automated tests, and 0.7.0 was also tried in the real game with two players, one of them in a simulated headset, also
+> over a slow connection, together with 0.6.0, and with a friend who only has Nitrox. It hasn't been tried in a real
 > headset yet. Back up your saves.
 
 **Already have HundoBuddy?** Download
 [HundoBuddy-Updater.zip](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest/download/HundoBuddy-Updater.zip),
 extract it and double-click `Update HundoBuddy.bat`. You only need to do that once; see [Updating](#updating).
+
+## Changes in 0.7.0
+
+38 new things to do together. **[How to do things](GUIDE.md)** says which hand and which button. Everyone should have
+0.7.0. It still works together with 0.6.0, and with friends who only have Nitrox, but then you miss what needs both sides.
+
+**Table tennis in the Cyclops**
+
+A folded table stands in the middle room. Take a bat, and it unfolds. [How to play](GUIDE.md#table-tennis)
+
+- **Real strokes.** The ball takes its speed from your swing and its spin from how you brush it: topspin, backspin,
+  sidespin, smashes, and serves you toss with your own hand.
+- **The real rules.** 11 points, two serves each, lets, changing ends, best of 1, 3, 5 or 7. The board says why a point
+  was given, and a wrong call can be taken back.
+- **The ship can do what it wants.** You stand still in a calm hall while it sails, turns and dives. When something
+  attacks it or it burns, the match pauses, and you see your ship again.
+- **Made for two PCs far apart.** Your own strokes count at once, and the time the internet takes is hidden in the ball's
+  flight.
+- **Alone,** you play against the computer in three strengths, or practise with a ball machine.
+- **Records** and unfinished matches are kept.
+
+**The Cyclops**
+
+- **A speed lever** like an old ship's telegraph, with five places and a bell. The ship keeps that speed while you steer.
+- **Take the wheel!** Ask for the helm, and you sit down when your friend lets go. The ship sails on.
+- **Room for four more vehicles** on the outside of the hull. They ride along, and are still there next time.
+  Everybody needs 0.7.0 for that. If a friend without it takes the helm, the clamps let go first, because in that game
+  the vehicles could ram the ship.
+- **A list of everything in the lockers.** Touch a thing, and its locker lights up.
+- **Your own bunk,** where you join and wake up. The ship greets a friend who arrives, and says good night to both.
+- **Turn the dive hatch's wheel by hand.**
+- **The sonar is a wave** that runs through the small 3D map, and creatures light up as it passes.
+- **See through your friend's eyes** from the helm while they are outside, with their depth and air.
+- **A radio** with the game's music or your own files. Everybody aboard hears the same moment of it.
+- **Table games** on tables, desks and counters: noughts and crosses, four in a row, rock, paper, scissors.
+- **Eggs hatch in the ship's aquarium.**
+- **Every leak can be welded.** A Prawn Suit's fist or an explosion used to leave one open for good.
+
+**Vehicles**
+
+- **Fly the Seamoth with your hands on its handles,** and press small buttons in the cockpits.
+- **Hold on** to a friend's Seamoth, ride on their Prawn Suit, or cling to the Cyclops, up to full speed.
+- **Water skiing:** the Prawn Suit's grappling hook is a soft rope behind the Cyclops.
+- **Bump steel fists,** and no Prawn Suit hurts the ship or a vehicle by accident any more.
+- **Reaper rescue:** you both see how long the vehicle will hold, and what helps.
+- **Leave together:** the Neptune starts when everyone in the cockpit has said yes.
+
+**Hands and tools**
+
+- **Tools on your belt:** quick slots 1 to 4 are at your hips and shoulders.
+- **The torch goes into your left hand or on your shoulder** while the right one works.
+- **Take anything out of the PDA,** hand it over, eat it, or heal a friend with it.
+- **Real blades,** two hands on the Seaglide, and two repair tools that work faster together.
+- **A shove with the repulsion cannon, foam from the extinguisher.** Neither hurts.
+- **See what a friend looks at in their PDA.**
+- **Tools sit right in your hand again after you died in a seat.** SubmersedVR left them crooked until you restarted.
+- **Dragging on the PDA starts in every direction,** also when it lies flat in your hand.
+
+**The two of you**
+
+- **Pull me out.** Out of air, with a friend near enough? You pass out instead of dying, and they have 40 seconds. Hold a
+  button to give up; if nobody can make it in time, you don't wait at all.
+- **Voices from where you are:** clear beside you, dull through water, over the radio far away. Off until everyone in the
+  session has turned them on. They only go through your own server, and are neither stored nor encrypted.
+- **Headset off:** your friend sees a cup over your head, and you read what happened when you are back.
+- **Cheers** and **dinner together.**
+
+**The sea and the sky**
+
+- **The moon no longer hangs in your face, in VR.** The game draws it 80 times as wide as ours. It is less than half as
+  wide now and has the soft glow that the game meant it to have.
+- **Ride a reefback.** **Call, feed and high five your cuddlefish;** aboard, it swims along at the window.
 
 ## Changes in 0.6.0
 
@@ -362,7 +434,7 @@ Everyone playing needs:
 
 1. Back up your saves.
 2. Remove `BepInEx/plugins/NitroxVrCompat` if you have it. Don't run both.
-3. Extract `HundoBuddy-0.6.0.zip` from the
+3. Extract `HundoBuddy-0.7.0.zip` from the
    [latest release](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest) into the folder containing
    `Subnautica.exe`.
 4. In the Nitrox launcher's options, replace the Subnautica launch arguments (`-vrmode none`) with
@@ -391,7 +463,7 @@ shortcut. It checks for a new version, installs it, then opens Nitrox, so everyo
 
 Work through these in order. `BepInEx/LogOutput.log` has the details if one fails.
 
-1. **Log:** lines starting `Hooked`, ending at `(275/275)`. Without SubmersedVR there are 173.
+1. **Log:** lines starting `Hooked`, ending at `(350/350)`. Without SubmersedVR there are 218.
 2. **Menu:** you get past the warning screen, and the controllers work in the main menu.
 3. **Solo join:** you can join a server and move around.
 4. **Friend visible:** your friend appears with a body and name, and animates.
@@ -432,8 +504,21 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 34. **Throwing:** hold the trigger, swing and let go of a flare. It lands in the same place for both of you.
 35. **Shared air:** under water, hold an empty hand to your friend's face when they are nearly out. Your air evens out.
 36. **Crates:** open a supply crate, swim far away and come back. It is still open for both of you.
-37. **Settings:** the options menu has a HundoBuddy page, and a switch there works at once.
-38. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
+37. **Table tennis:** in the Cyclops's middle room, close your hand on a bat at the folded table. It unfolds, and your
+    friend takes the other bat. Play a rally: both of you see the same ball and hear the same score.
+38. **At the table:** have someone turn and dive the ship meanwhile, or wait for something to bite it. You stand still,
+    and the match pauses while the ship is in trouble.
+39. **Speed lever:** left of the helm, push it to Slow. The ship keeps that speed, and your friend can move it too.
+40. **Changing seats:** take hold of the wheel while your friend steers. They let go, you sit down, the ship sails on.
+41. **On the hull:** get out of a Seamoth beside a glowing outline on the Cyclops. Clamps hold it, and it rides along.
+42. **Holding on:** under water in VR, close an empty hand on the Seamoth your friend drives. It takes you along.
+43. **Belt:** in VR, reach to your right hip with an empty hand. The tool from quick slot 1 is in it.
+44. **Handing over:** in VR, pull something off the PDA and hold it out. Your friend takes it, and it is in their bag.
+45. **Pull me out:** pass out near your friend. They swim to you and hold on, or you hold the button to give up.
+46. **Voices:** both turn on voices in the options. Your friend sounds near when they are near, and dull under water.
+47. **Moon:** at night, look up in VR. It is a small disc far away, not something in front of your face.
+48. **Settings:** the options menu has a HundoBuddy page, and a switch there works at once.
+49. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
 
 ## Config
 
@@ -493,6 +578,25 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Cyclops.TakePictures` | `true` | Adds a button to the Photo Manager in your PDA that takes a picture after three seconds, and tells you when a friend near you takes one |
 | `Cyclops.ShipsLog` | `true` | Keeps a log of what you did together in the Cyclops, to read in the PDA's Photo Manager or in a picture frame. It is stored on your PCs only |
 | `Cyclops.WelcomeBack` | `true` | Says after loading where you two left off, from the ship's log |
+| `Cyclops.HoldOnToHull` | `true` | Under water in VR, close your empty hand on the outside of the Cyclops while a friend is aboard, and it takes you along |
+| `Cyclops.SpeedLever` | `true` | A speed lever stands left of the Cyclops's wheel: Astern, Stop, Slow, Standard, Flank. In VR, close your hand on it and push or pull. The ship keeps that speed while you steer, or walk around. Your friend can move it too. Needs the setting Cruise control |
+| `Cyclops.TakeTheWheel` | `true` | Ask a friend for the Cyclops's wheel: close your hand on it while they steer, tap them on the shoulder, or click the seat. They let go of the wheel or get up, and you sit down in their place while the ship sails on |
+| `Cyclops.SonarWave` | `true` | Each ping of the Cyclops's sonar runs out from the little ship on the sonar map next to the helm as a glowing wave, and creatures light up as it passes. You both see it |
+| `Cyclops.SonarGrid` | `Never` | With SonarWave on: when the Cyclops's sonar also draws the game's own grid over your whole view, which shows the ground in the dark. Through the outside cameras you always see it |
+| `Cyclops.HatchWheelByHand` | `true` | In VR, close your grip on the wheel of the Cyclops's lower dive hatch, or just above it, and turn it half round to leave. Clicking on the hatch still works |
+| `Cyclops.LockerList` | `true` | Show a list of everything in the Cyclops's lockers on the wall beside them. Touch or click a thing, and the lockers that hold it light up for 15 seconds |
+| `Cyclops.OwnBunk` | `true` | Beds in the Cyclops have a name plate. Touch or click it to make the bunk yours. You then join beside it when you left aboard that ship, and wake up there after dying |
+| `Cyclops.WelcomeAboard` | `true` | When a friend joins, the Cyclops rings a bell, lights up warmly for a moment and says welcome aboard. Not after a short dropout, and not while the ship is in trouble |
+| `Cyclops.GoodNight` | `true` | Rest both open hands on the Cyclops's wheel for three seconds, or sleep together, to end the evening: when all of you agree, the ship stops, the lights go down and you read how it was. The game stays open |
+| `Cyclops.FriendScreen` | `true` | At the Cyclops's helm, show what a friend outside sees on a small screen. Off also means that friends can't look through your eyes |
+| `Cyclops.ShipRadio` | `true` | A radio panel to the left of the Cyclops's pilot seat plays the game's music for everyone aboard, or your own ogg, mp3 and wav files from BepInEx/config/HundoBuddy-Music. If you stream or record, your own songs can get you into trouble over copyright |
+| `Cyclops.RadioVolume` | `0.6` | How loud the ship's radio is, only for you. The - and + on its panel change it too |
+| `Cyclops.RadioFillsIn` | `true` | When a friend plays a file on the ship's radio that you don't have, you hear the game's music instead. Off: you hear nothing |
+| `Cyclops.WarnBeforeHullVehiclesCrush` | `true` | Aboard the Cyclops, warn 50 and 10 metres before a vehicle parked on its hull gets crushed by the depth |
+| `Cyclops.HullVehiclesOnHologram` | `true` | Show vehicles that are parked on the hull in the hologram of the Cyclops next to the helm |
+| `Cyclops.EggsInTheAquarium` | `true` | Eggs hatch in an aquarium in the Cyclops, as fast as in alien containment. Point at the aquarium to see how long it takes. Set it the same in both games |
+| `Cyclops.HatchDangerousEggs` | `true` | Also hatch eggs of creatures that can hurt you, such as Stalkers. They stay in the aquarium until you take them out. When this is off, the aquarium doesn't take such eggs, and those inside wait. Set it the same in both games |
+| `Cyclops.CuddlefishSwimsAlong` | `true` | While you are in the Cyclops, a cuddlefish that follows you swims along in front of the bow window instead of staying behind. Set it the same in both games |
 | `Seaglide.TriggerTakes` | `true` | In VR, the right trigger picks up what you point the Seaglide at. When you point at nothing, it is the torch |
 | `Seaglide.ClearMap` | `true` | In VR, show the Seaglide's map as a steady, clear model of the sea floor with you, your friends, the Cyclops, vehicles and beacons on it. Turn off for the game's own map |
 | `Seaglide.MapOpens` | `Button` | What opens the Seaglide's map. Button: the map button (A in VR). Always: it is always open. Raise: in VR, hold the Seaglide up in front of your face |
@@ -503,6 +607,7 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Seaglide.HoldOnToFriends` | `true` | In VR, close your empty hand on the back or shoulder of a friend with a Seaglide, and they pull you along. Open your hand to let go |
 | `Seaglide.HearFriends` | `true` | Hear the motor of a friend's Seaglide when they come near. It gets louder the closer they are |
 | `Seaglide.FeelMotor` | `true` | In VR, feel the Seaglide's motor softly in your hand while it speeds up. It fades out when you keep going. Two short ticks every ten seconds mean the battery is nearly empty |
+| `Seaglide.BothHands` | `true` | VR: close your left hand at the Seaglide's left handle to hold it with both hands. It goes where they point it, calmer than with one wrist, and a tenth faster |
 | `Vehicles.SeamothStaysLevel` | `true` | In VR, the Seamoth stays level however you turn, with the nose up or down as well, so the horizon never tips. It steers the same, but the nose stops just before straight up or down, where the game would roll you over |
 | `Vehicles.PrawnArmsFollowHands` | `true` | In VR, each steel arm of the Prawn Suit turns to where your hand on that side points, and works there. Off: both arms work where your right hand points |
 | `Vehicles.PrawnSnapTurning` | `true` | In VR, if you chose snap turning in SubmersedVR's options, the Prawn Suit turns in the same steps. Off: it always turns smoothly |
@@ -513,6 +618,16 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Vehicles.SayWhoLaunches` | `true` | Show a short note when another player launches the Seamoth or Prawn Suit from the Cyclops you are in |
 | `Vehicles.ShareSonar` | `true` | When another player pings with the Seamoth's sonar near you, you hear it and see the wave, too. Aboard a ship or a base you only hear it |
 | `Vehicles.RocketWaitsForEveryone` | `true` | When you start the Neptune while another player isn't in its cockpit, it says so first, because they would be left behind. Press again within ten seconds to start it anyway |
+| `Vehicles.HangOnToSeamoth` | `true` | Under water in VR, close your empty hand on the Seamoth a friend drives, and it takes you along. Open your hand to let go |
+| `Vehicles.RideOnPrawnSuit` | `true` | Under water in VR, close your empty hand on a shoulder or the back of a friend's Prawn Suit, and it carries you. Your other hand can use a tool. Open your hand to let go |
+| `Vehicles.WaterSkiing` | `true` | Shoot the grappling hook of the Prawn Suit into the Cyclops, and it tows you on a rope. Left stick forward makes the rope shorter, back makes it longer. Let go of the trigger to end it. Off, the hook pulls you against the ship as in the game |
+| `Vehicles.SeamothHandles` | `true` | In VR, close your grip at one of the Seamoth's two handles to steer with that hand. Move it to the side to turn, tip it for the nose, push, pull, raise or lower it to drive. The sticks keep working |
+| `Vehicles.CockpitButtons` | `true` | In VR, show small buttons beside the controls of the Seamoth and the Prawn Suit: lights, modules, torpedoes, storage and getting out. Press them with a fingertip, or look at one, point the laser at it and pull a trigger |
+| `Vehicles.LightsOnlyByButton` | `false` | In VR, the right trigger no longer switches the Seamoth's lights, only the button in its cockpit does |
+| `Vehicles.SteelFist` | `true` | When the arms of two Prawn Suits meet, both of you hear it clang and feel it. While you play together, the suit's claw and drill don't damage vehicles or the Cyclops |
+| `Vehicles.ReaperRescue` | `true` | When a Reaper Leviathan grabs a Seamoth or Prawn Suit, both of you see a countdown and what helps, and the driver's marker turns red. Electricity, gas or any torpedo makes it let go in both games |
+| `Vehicles.ParkOnHull` | `true` | Park a Seamoth or Prawn Suit in one of four places on the outside of the Cyclops: get out next to a glowing outline, and clamps hold it. Get in to let it go. Out there it isn't protected as in the bay: the depth can crush it, and creatures can attack it |
+| `Vehicles.LeaveTogether` | `true` | The Neptune takes off when everyone in the cockpit agrees. Pressing the launch button asks the others, who have twenty seconds to press it as well, or to give a thumbs up in VR. Both of you need this on: whoever has it off is never asked, and starts the rocket for everyone in the cockpit with a single press |
 | `Tools.ThrowByHand` | `true` | VR: hold the trigger, swing your arm and let go to throw flares, floaters, gravity traps and live fish. They fly the way your arm moved. A plain press still just drops them |
 | `Tools.WheelMiddleEmptiesHand` | `false` | VR: letting go of the tool wheel in the middle puts your tool away. Off, you keep the tool you had. B always puts it away |
 | `Tools.ExtinguisherPushesFromHand` | `true` | VR: under water, a fire extinguisher pushes you away from where you point it. Off, away from where you look, as in the game |
@@ -521,9 +636,23 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Tools.ShareTrail` | `true` | You both see the glowing discs of a Pathfinder trail. Your friend's are in their colour |
 | `Tools.DoctorScanner` | `true` | Scan your friend with the scanner for a check-up: health, air, food, water, and an opinion |
 | `Tools.NoFriendlyFire` | `true` | Knives don't hurt friends: yours doesn't hurt them, and theirs doesn't hurt you |
+| `Tools.ToolsOnBelt` | `true` | VR: your first four quick slots are on your body: right hip, left hip, right shoulder, left shoulder. Close your empty right hand there to take that tool, and close it there again to put it back |
+| `Tools.BeltReach` | `0.13` | VR: how near your hand has to be to a tool on your belt, in metres. Smaller if you take tools by accident |
+| `Tools.BeltHeight` | `0` | VR: moves the tools at your hips up or down, in metres |
+| `Tools.TorchInOtherHand` | `true` | VR: with the flashlight in your right hand, close your left hand on it to take it over, or close either hand at your left shoulder to wear it as a lamp. Close your empty right hand on it to take it back. The left trigger switches it |
+| `Tools.SwingToCut` | `true` | VR: a real swing of the knife or heat blade through something cuts it, once per swing. The trigger still works |
+| `Tools.BladesClash` | `true` | When your knife meets your friend's, there are sparks and a clang, and in VR you both feel it |
+| `Tools.WeldTogether` | `true` | Two repair tools on the same thing are faster than two alone, with brighter sparks and a shared pulse in your hands |
+| `Tools.ShoveFriends` | `true` | The repulsion cannon gives a friend a harmless shove in the water, if you both have this on. Never inside, and at most once every three seconds |
+| `Tools.FoamFight` | `true` | Spray a friend with the fire extinguisher and they get foam at the edge of their view, never over the middle. It slides off, or you wave it off with a hand. Never while someone is in danger |
 | `World.ShareYourAir` | `true` | Under water in VR, hold an empty hand to the face of a friend who is nearly out of air: you both breathe from your tank. You always keep about 10 seconds |
 | `World.StrokeTheCuddlefish` | `true` | In VR: lay an empty hand on a cuddlefish to stroke it. It makes a happy sound and a little move, and your friends see it too |
 | `World.SettingsInOptionsMenu` | `true` | Show a HundoBuddy page with all these settings in the game's options menu, so you can change them with the headset on |
+| `World.RideReefbacks` | `true` | Stand or lie still on the back of a reefback for a moment, and it takes you along. In VR you can also hold on to it with an empty hand |
+| `World.CallTheCuddlefish` | `true` | Hold an empty hand to your mouth for a moment to call your cuddlefish. It comes to you, or to the bow window when you are in the Cyclops |
+| `World.CallTheCuddlefishKey` | `K` | The key that does the same on the keyboard, such as K or J |
+| `World.FeedTheCuddlefish` | `true` | Hold a small live fish out to a cuddlefish. It comes to your hand and eats it |
+| `World.HighFiveTheCuddlefish` | `true` | In VR: clap an empty hand against a cuddlefish and it gives you a high five with its fin. Your friends see it too |
 | `Hands.ShareMyHands` | `true` | Send your VR hand and finger movements to other HundoBuddy players, and let them see you use your PDA and tools |
 | `Hands.ShowOtherHands` | `true` | Show other players' VR hand movements, PDA and tool sparks |
 | `Hands.ShowOtherFingers` | `true` | Also curl their fingers the way they do |
@@ -533,8 +662,41 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Together.LookHereMarkers` | `true` | Place and see "look here" markers |
 | `Together.WarnWhenFriendInTrouble` | `true` | Say so when a friend is running out of air or badly hurt |
 | `Together.ShowFriendDepth` | `true` | Show how deep friends are on their markers |
+| `Together.ThingsInYourHand` | `true` | VR: pull anything off the PDA to take it in your hand. Point at it, hold the trigger, move off the PDA and let go. B puts it back in your bag. To drop something into the water, use the button that the PDA shows for it |
+| `Together.EatWithYourHands` | `true` | VR: hold food, a drink or a first aid kit in your hand to your mouth to use it. For a live fish, or something you could plant, also pull the trigger |
+| `Together.HandThingsOver` | `true` | VR: close your grip on a tool, a bottle or anything else in a friend's hand to take it. Turn it off and nobody can take things out of your hand |
+| `Together.FirstAidForFriends` | `true` | VR: hold a first aid kit in your hand against a hurt friend's body for a moment to heal them. The kit is only used up when it helped |
+| `Together.Cheers` | `true` | VR: when you and a friend each hold a drink, knock them together for a toast. Aboard your Cyclops it goes into the ship's log, once an evening |
+| `Together.DinnerTogether` | `true` | Eat or drink within a minute of a friend, close together aboard a Cyclops, and you both get hungry and thirsty 20 percent slower for 15 minutes |
+| `Together.PullMeOut` | `true` | When you run out of air and a friend could reach you, you pass out instead of dying. They get 40 seconds to pull you to air. You can give up at any time by holding a button. Works at most once every ten minutes, and both of you need it on |
+| `Together.HeadsetOff` | `true` | When somebody takes the VR headset off, a cup and "be right back" show over their head, and the others hear when they are in danger |
+| `Together.LowBattery` | `true` | Tells you and your friend once when the battery of your headset or a controller is below 15 percent, if SteamVR knows it |
+| `Together.ShowMyPda` | `true` | What you look at in your PDA is on a card at the PDA in your avatar's hand, and you see what a friend looks at: an item, a blueprint and what it needs, a databank entry. Messages, beacons and photos are never shown |
+| `Together.ScanNews` | `true` | One line when a friend has scanned something new, such as "scanned Seamoth Fragment: 2 of 3" |
+| `Together.TableGames` | `true` | Noughts and crosses, four in a row, and rock, paper, scissors on a bar table, desk or counter aboard, with a friend or against the computer. In VR, lay an open hand on the table for a second. On a monitor, look at the table top and click |
+| `Together.RockPaperScissors` | `true` | In VR: face a friend and shake your fists three times together, then show rock, paper or scissors. Scissors is the index finger stretched out of the fist. Three rounds win |
 | `Creatures.ShareKills` | `true` | Make creatures you kill die or cook for everyone |
 | `Messages.ShowInGame` | `true` | Show a short note in the game when versions don't match |
+| `Sky.BetterMoon` | `true` | In VR, make the moons look far away: smaller, and with a soft glow at night. Off: as the game draws them |
+| `Sky.MoonSize` | `18` | How wide the big moon is, in degrees. The game's own is 41. A fist at arm's length is about 10 |
+| `Sky.SmallMoonSize` | `5` | How wide the small white moon is, in degrees. The game's own is 11.5 |
+| `Sky.MoonGlow` | `0.6` | How bright the glow around the moons is. 0: none |
+| `TableTennis.Table` | `true` | A table tennis table in the middle room of the Cyclops. Take a bat to play |
+| `TableTennis.Help` | `ALittle` | Saves balls that would only just miss. Your friend sees what you chose. Counts from the next game on |
+| `TableTennis.BestOf` | `Three` | How many games a match has at most |
+| `TableTennis.ServeRules` | `Normal` | How exact a serve has to be. Easy: the first bad serve of each point is played again |
+| `TableTennis.ChangeEnds` | `true` | Change ends after each game, as in a real match |
+| `TableTennis.Bat` | `AllRound` | Spinny is fast and grips more. Slow counts your swing at 70 %. Counts from the next game on |
+| `TableTennis.BallColour` | `White` | The colour of the ball |
+| `TableTennis.TableHeight` | `0` | Raises or lowers the table for you alone, in centimetres |
+| `TableTennis.StepWithStick` | `true` | Small steps with the stick of your free hand, for small rooms |
+| `TableTennis.CalmHall` | `true` | Hides the room around the table while you play |
+| `TableTennis.Vibration` | `1` | How strongly the bat vibrates |
+| `Voice.VoiceChat` | `Off` | Talk with your friends in the game. OpenMic: they hear you whenever you speak. PushToTalk: only while you hold a hand to your ear, or V on the keyboard. All of you have to turn it on. A small lamp is red while your microphone is open and green while you are heard |
+| `Voice.VoiceVolume` | `1` | How loud your friends' voices are |
+| `Voice.VoiceDistance` | `35` | How many metres a voice carries. Under water and through a hull it is less. Further away your friend comes over the radio |
+| `Voice.Microphone` | `(empty)` | Which microphone to use: a part of its name, such as Headset. Empty means the one Windows uses |
+| `Voice.PushToTalkKey` | `V` | The key you hold to talk with PushToTalk, such as V, B or CapsLock. In a headset a hand on your ear does the same |
 
 ## Build
 

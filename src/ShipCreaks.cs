@@ -152,7 +152,7 @@ internal static class ShipCreaks
         _emitter.Play();
         if ((eyes - Spots[spot]).sqrMagnitude < Close * Close)
         {
-            Haptics.Buzz(Haptics.Hand.Both, 0.6f, 28f, 0.08f + 0.04f * level);
+            ShipFeel.Buzz(0.6f, 28f, 0.08f + 0.04f * level);
         }
     }
 

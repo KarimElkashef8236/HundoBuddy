@@ -140,7 +140,7 @@ internal sealed class FingerPad
         }
     }
 
-    private static void Press(FingerPlate plate, Haptics.Hand hand, float now)
+    internal static void Press(FingerPlate plate, Haptics.Hand hand, float now)
     {
         if (plate.State != FingerPlate.Look.Ready || !plate.Button || !plate.Button.enabled || !plate.Button.gameObject.activeInHierarchy)
         {
@@ -193,8 +193,8 @@ internal sealed class FingerPad
 
     // ---------- Building ----------
 
-    /// <summary>Starts an empty pad that hangs in this ship.</summary>
-    public void Open(SubRoot ship)
+    /// <summary>Starts an empty pad that hangs in this ship or vehicle.</summary>
+    public void Open(Component ship)
     {
         Remove();
         _root = new GameObject(_name);
@@ -241,6 +241,17 @@ internal sealed class FingerPad
         var plate = new FingerPlate { Button = button, Click = click, Real = image, Copy = copy, Spot = spot };
         panel.Plates.Add(plate);
         return plate;
+    }
+
+    /// <summary>A button of its own, without a real one behind it.</summary>
+    /// <param name="picture">Where its picture is on the card.</param>
+    public static FingerPlate AddOwn(FingerPanel panel, HelmPadLayout.Spot spot, HelmPadLayout.Spot picture, UnityAction press, out Image card)
+    {
+        card = AddImage("Card", panel.Root, spot);
+        Image image = AddImage("Button", panel.Root, picture);
+        var click = new UnityEvent();
+        click.AddListener(press);
+        return new FingerPlate { Button = image, Click = click, Real = image, Copy = image, Spot = spot };
     }
 
     /// <summary>A second picture in the middle of a button.</summary>

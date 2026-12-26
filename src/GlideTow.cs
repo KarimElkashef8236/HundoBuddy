@@ -15,7 +15,7 @@ namespace HundoBuddy;
 /// </summary>
 internal static class GlideTow
 {
-    private const byte LetsGo = 0, Holds = 1;
+    private const byte LetsGo = 0, HoldsOn = 1;
     private const float Nearby = 3f;         // Only then the grips are looked at.
     internal const float TooFar = 6f;        // Metres. Only a wall between you or a jump gets you there; see the tests.
     private const float HeldUp = 0.25f;      // Seconds against something solid.
@@ -47,6 +47,25 @@ internal static class GlideTow
             Hooks.Add(Hooks.Game, "UnderwaterMotor", "UpdateMove", typeof(GlideTow),
                 prefix: nameof(Move_Prefix), postfix: nameof(Move_Postfix));
         }
+    }
+
+    /// <summary>Whether this hand holds on to a friend. 0 left, 1 right.</summary>
+    public static bool Holds(int hand) => _friend != null && _hand == hand;
+
+    /// <summary>Whether this friend's Seaglide pulls you, or would if this hand closed now.</summary>
+    public static bool Wants(int hand, ushort friend)
+    {
+        if (_friend != null)
+        {
+            return _friend.Id == friend;
+        }
+        Player player = Player.main;
+        if (!Hooks.SubmersedVr || _failures > MaxFailures || !GlideTogether.HoldOn.Value || !player || !CanBePulled(player))
+        {
+            return false;
+        }
+        GlideFriends.Friend near = Nearest(player.transform.position);
+        return near != null && near.Id == friend && Touches(hand, near);
     }
 
     /// <summary>Called every frame.</summary>
@@ -113,6 +132,10 @@ internal static class GlideTow
 
     private static bool IsFree(int hand, Player player)
     {
+        if (HandDesk.Busy(hand))
+        {
+            return false;
+        }
         if (hand == 0)
         {
             PDA pda = player.GetPDA();
@@ -147,7 +170,7 @@ internal static class GlideTow
         _heldUp = 0f;
         _checkedIn = Time.frameCount;
         Haptics.Buzz((Haptics.Hand)hand, 0.1f, 50f, 0.7f);
-        PeerEvents.Send(PeerEvents.Tow, Holds, new Vector3(friend.Id, 0f, 0f), Quaternion.identity);
+        PeerEvents.Send(PeerEvents.Tow, HoldsOn, new Vector3(friend.Id, 0f, 0f), Quaternion.identity);
         if (!_explained)
         {
             _explained = true;
@@ -252,8 +275,8 @@ internal static class GlideTow
         {
             return;
         }
-        Haptics.Buzz(Haptics.Hand.Both, data == Holds ? 0.15f : 0.06f, 40f, data == Holds ? 0.7f : 0.4f);
-        if (data == Holds && Time.unscaledTime >= _nextNote)
+        Haptics.Buzz(Haptics.Hand.Both, data == HoldsOn ? 0.15f : 0.06f, 40f, data == HoldsOn ? 0.7f : 0.4f);
+        if (data == HoldsOn && Time.unscaledTime >= _nextNote)
         {
             _nextNote = Time.unscaledTime + NoteEvery;
             GameMessages.Show($"{NitroxBridge.NameOf(NitroxBridge.FindRemote(sender), sender)} is holding on to you.",

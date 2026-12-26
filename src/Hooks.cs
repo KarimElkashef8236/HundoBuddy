@@ -115,6 +115,7 @@ internal static class Hooks
             prefix: nameof(RemoteMotion.UpdatePosition_Prefix), postfix: nameof(RemoteMotion.UpdatePosition_Postfix));
 
         SmallFixes.Register();
+        BrokenPackets.Register();
 
         // Hand sharing: take HundoBuddy's tagged packets out before Nitrox's own processors (see HandSync).
         Add(Client, "NitroxClient.Communication.Packets.Processors.VehicleMovementsProcessor", "Process", typeof(HandSync),

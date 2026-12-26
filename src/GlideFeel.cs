@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HundoBuddy;
 
 /// <summary>
-/// The Seaglide's motor, felt in the hand that holds it: a kick when it starts, then a soft purr that rises with the
+/// The Seaglide's motor, felt in every hand that holds it: a kick when it starts, then a soft purr that rises with the
 /// propeller. The purr fades out after a few seconds, because a steady one gets annoying and empties the controllers.
 /// </summary>
 internal static class GlideFeel
@@ -23,18 +23,19 @@ internal static class GlideFeel
             return;
         }
         float spin = runs ? mine.GetActiveScalar() : 0f;
+        Haptics.Hand hand = GlideTwoHands.Holds ? Haptics.Hand.Both : Haptics.Hand.Right;
         switch (Feel.Step(now, runs, runs && mine.toggleLights.energyMixin.GetEnergyScalar() < LowBattery))
         {
             case MotorFeel.Pulse.Kick:
-                Haptics.Buzz(Haptics.Hand.Right, 0.08f, 60f, _kick);
+                Haptics.Buzz(hand, 0.08f, 60f, _kick);
                 break;
             case MotorFeel.Pulse.Purr:
                 // A little longer than the time to the next one, so they run into each other.
-                Haptics.Buzz(Haptics.Hand.Right, MotorFeel.Every * 1.2f, Mathf.Lerp(_slowest, _fastest, spin), _purr * spin * Feel.Share);
+                Haptics.Buzz(hand, MotorFeel.Every * 1.2f, Mathf.Lerp(_slowest, _fastest, spin), _purr * spin * Feel.Share);
                 break;
             case MotorFeel.Pulse.BatteryLow:
-                Haptics.Buzz(Haptics.Hand.Right, 0.04f, 160f, _tick);
-                Haptics.Buzz(Haptics.Hand.Right, 0.04f, 160f, _tick, 0.15f);
+                Haptics.Buzz(hand, 0.04f, 160f, _tick);
+                Haptics.Buzz(hand, 0.04f, 160f, _tick, 0.15f);
                 break;
         }
     }

@@ -89,10 +89,14 @@ internal static class ShipHands
         LadderSpot.Add(ship, Spots, _ladders);
         DecoySpot.Add(ship, Spots, _decoys);
         DoorSpot.Add(ship, Spots, _doors);
+        HatchSpot.Add(ship, Spots, HatchWheel.On);
     }
 
     /// <summary>Whether this hand has hold of something aboard, so it neither knocks nor claps.</summary>
     public static bool IsHolding(bool left) => Hands[left ? 0 : 1].Held != null;
+
+    /// <summary>Whether this hand is open and in reach of something aboard.</summary>
+    public static bool Reaches(int hand) => _ship && Hands[hand].Near != null;
 
     public static void Tick()
     {
@@ -187,7 +191,7 @@ internal static class ShipHands
             }
         }
 
-        HandSpot spot = tracked && hand.Held == null ? Nearest(index, hand.Palm) : null;
+        HandSpot spot = tracked && hand.Held == null && !HandDesk.Busy(index) ? Nearest(index, hand.Palm) : null;
         bool took = hand.Grip.Step(closed, spot != null, tracked && hand.Held != null, now);
         if (hand.Held != null && !hand.Grip.Holding)
         {
@@ -304,8 +308,8 @@ internal static class ShipHands
     {
         Hand right = Hands[1];
         bool climbed = LadderSpot.Resting(now), closed = climbed && HelmWheelInput.Closed(1);
-        bool fist = right.Held != null || now - right.TookAt < TriggerFollows || closed;
-        bool mayClose = right.Grip.Trigger(now) == TriggerUse.Wait || (climbed && !closed);
+        bool fist = right.Held != null || now - right.TookAt < TriggerFollows || closed || RightFist.Closed(now, TriggerFollows);
+        bool mayClose = right.Grip.Trigger(now) == TriggerUse.Wait || (climbed && !closed) || RightFist.MayClose;
         RightTrigger.Step(RightTriggerHeld, fist, mayClose && Inventory.main && Inventory.main.GetHeld() != null, now);
         _triggerFrame = Time.frameCount;
         PlayerTool tool = RightTrigger.GoesUp && Inventory.main ? Inventory.main.GetHeldTool() : null;
@@ -315,8 +319,8 @@ internal static class ShipHands
         }
     }
 
-    // SteamVR is only asked once you have been aboard. In the main menu it doesn't know its buttons yet.
-    private static bool RightTriggerHeld => _ship is not null && HelmInput.RightTriggerHeld();
+    // SteamVR is only asked once a hand could close on something. In the main menu it doesn't know its buttons yet.
+    private static bool RightTriggerHeld => (_ship is not null || RightFist.IsUsed) && HelmInput.RightTriggerHeld();
 
     // When Tick has stopped for good, the trigger is the tool's.
     private static bool FollowsRightTrigger => Time.frameCount - _triggerFrame <= 1;

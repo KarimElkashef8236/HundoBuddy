@@ -9,7 +9,7 @@ internal static partial class NitroxBridge
 {
     private static bool _hullResolved, _hullOk;
     private static Type _shipServiceType, _doorServiceType, _shipLockType;
-    private static MethodInfo _shareShip, _shareHoles, _shareDoor, _hasShipLock;
+    private static MethodInfo _shareShip, _shareHoles, _shareDoor, _hasShipLock, _dropId;
     private static object _shipService, _doorService, _shipLocks;
 
     /// <summary>Resolves everything here once, or throws with what is missing. After that it is just false.</summary>
@@ -30,6 +30,8 @@ internal static partial class NitroxBridge
             _shipLockType = Need(Client, "NitroxClient.GameLogic.SimulationOwnership");
             _hasShipLock = _shipLockType.GetMethod("HasAnyLockType", new[] { id }) ?? throw Missing("SimulationOwnership.HasAnyLockType");
 
+            _dropId = _entityType.GetMethod("RemoveFrom", new[] { typeof(GameObject) }) ?? throw Missing("NitroxEntity.RemoveFrom");
+
             SessionEnded += () => _shipService = _doorService = _shipLocks = null;
             _hullOk = true;
         }
@@ -41,6 +43,15 @@ internal static partial class NitroxBridge
     {
         Component entity = ResolveHull() && thing ? thing.GetComponent(_entityType) : null;
         return entity ? _entityId.GetValue(entity) : null;
+    }
+
+    /// <summary>Nitrox won't find this object any more, so nothing about it is shared, in either direction.</summary>
+    public static void DropSharedId(GameObject thing)
+    {
+        if (ResolveHull() && thing.GetComponent(_entityType))
+        {
+            _dropId.Invoke(null, new object[] { thing });
+        }
     }
 
     /// <summary>Whether this game is the one that works out what happens to the ship.</summary>

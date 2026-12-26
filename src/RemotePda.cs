@@ -11,7 +11,8 @@ namespace HundoBuddy;
 /// hidden. So HundoBuddy sends one extra bit with the hands, and this shows that PDA and lets the avatar hold it the
 /// way the game does.
 ///
-/// Only the device is shown. What is on the screen belongs to your one real PDA, so the copy is never opened.
+/// Only the device is shown. What is on the screen belongs to your one real PDA, so the copy is never opened. What they
+/// read is on a card next to it: see PdaCard.
 /// </summary>
 internal sealed class RemotePda
 {
@@ -20,12 +21,14 @@ internal sealed class RemotePda
     private static int _failures;
 
     private readonly GameObject _pda;
+    private readonly Transform _screen;
     private readonly Animator _animator;
     private bool _shown;
 
-    private RemotePda(GameObject pda, Animator animator)
+    private RemotePda(PDA pda, Animator animator)
     {
-        _pda = pda;
+        _pda = pda.gameObject;
+        _screen = pda.screenAnchor;
         _animator = animator;
     }
 
@@ -35,7 +38,7 @@ internal sealed class RemotePda
     {
         PDA pda = view.GetComponentInChildren<PDA>(true);
         Animator animator = view.GetComponent<Animator>();
-        return pda && animator ? new RemotePda(pda.gameObject, animator) : null;
+        return pda && animator ? new RemotePda(pda, animator) : null;
     }
 
     /// <summary>
@@ -50,6 +53,9 @@ internal sealed class RemotePda
             pda.gameObject.SetActive(false);
         }
     }
+
+    /// <summary>The middle of its screen, or null while it isn't shown.</summary>
+    public Transform Screen => _shown && _screen ? _screen : null;
 
     /// <summary>Called every frame.</summary>
     public void Follow(bool reading)

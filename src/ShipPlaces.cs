@@ -90,7 +90,8 @@ internal static class ShipPlaces
             prefix: nameof(Join_Prefix));
         Hooks.Add(Hooks.Client, "NitroxClient.GameLogic.InitialSync.PlayerPositionInitialSyncProcessor", "Process", typeof(ShipPlaces),
             prefix: nameof(JoinPosition_Prefix));
-        Hooks.Add(Hooks.Game, "Player", "MovePlayerToRespawnPoint", typeof(ShipPlaces), postfix: nameof(Respawn_Postfix));
+        Hooks.Add(Hooks.Game, "Player", "MovePlayerToRespawnPoint", typeof(ShipPlaces),
+            prefix: nameof(Respawn_Prefix), postfix: nameof(Respawn_Postfix));
     }
 
     public static void Reset()
@@ -131,7 +132,7 @@ internal static class ShipPlaces
             {
                 return; // You were outside, or in a base or lifepod. Those stay where they are.
             }
-            Vector3 place = JoinAt(_left);
+            Vector3 place = OwnBunk.Beside(ship, out Vector3 bunk) ? bunk : JoinAt(_left);
             NitroxBridge.Systems.SetJoiningPlace(__0, ship.transform.TransformPoint(place));
             string left = _left.HasValue ? _left.Value.ToString("F2") : "an unknown place";
             Plugin.Log.LogInfo($"You left aboard the Cyclops at {left}, so you join aboard it at {place.ToString("F2")}.");
@@ -142,10 +143,13 @@ internal static class ShipPlaces
         }
     }
 
+    /// <summary>Whether one can stand and stay here. The place is that of your eyes.</summary>
+    internal static bool IsOnDeck(Vector3 place) => Array.FindIndex(Decks, d => d.Holds(place)) >= 0;
+
     /// <summary>Where aboard you join, given where aboard you left, if the server knows.</summary>
     internal static Vector3 JoinAt(Vector3? left)
     {
-        if (!left.HasValue || Array.FindIndex(Decks, d => d.Holds(left.Value)) < 0)
+        if (!left.HasValue || !IsOnDeck(left.Value))
         {
             return Entry;
         }
@@ -154,6 +158,9 @@ internal static class ShipPlaces
     }
 
     // ---------- Dying ----------
+
+    // Prefix on Player.MovePlayerToRespawnPoint(), which wakes you up in the last ship or base you were in.
+    public static void Respawn_Prefix() => OwnBunk.WakeInItsShip();
 
     // Postfix on Player.MovePlayerToRespawnPoint(), while the screen is still dark.
     public static void Respawn_Postfix(Player __instance)
@@ -165,7 +172,8 @@ internal static class ShipPlaces
         }
         try
         {
-            MoveTo(__instance, ship, OutOfTheFloor(ship.transform.InverseTransformPoint(__instance.transform.position)));
+            MoveTo(__instance, ship, OwnBunk.Beside(ship, out Vector3 bunk) ? bunk
+                : OutOfTheFloor(ship.transform.InverseTransformPoint(__instance.transform.position)));
         }
         catch (Exception e)
         {
@@ -258,10 +266,9 @@ internal static class ShipPlaces
     {
         float standing = RoomAround(ship)?.Standing ?? place.y;
         me.SetCurrentSub(ship, forced: true); // Nitrox tells the others.
-        if (place.y < standing)
-        {
-            MoveTo(me, ship, new Vector3(place.x, standing, place.z)); // At most a step up, so your feet aren't in the floor.
-        }
+        // Swimmers are a metre shorter. Under a low ceiling you would stay that way, and grow in the seat of the helm.
+        me.playerController.ForceControllerSize();
+        MoveTo(me, ship, new Vector3(place.x, Mathf.Max(place.y, standing), place.z)); // Your feet shouldn't be in the floor.
         Plugin.Log.LogInfo($"The game had missed that you came into the Cyclops, and you were swimming at {place.ToString("F2")}. Put you aboard.");
     }
 }

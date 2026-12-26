@@ -27,6 +27,8 @@ internal static class FriendWatch
         public string Label;    // As Nitrox made it.
         public int Depth;       // What it says now; 0 for nothing.
         public bool Red;
+        public string Alarm;    // Said instead of the depth, see below. Null for nothing.
+        public float Oxygen;    // Seconds, as of the last message.
     }
 
     private static readonly Dictionary<ushort, Friend> Friends = new();
@@ -54,6 +56,7 @@ internal static class FriendWatch
             {
                 Friends[id] = friend = new Friend();
             }
+            friend.Oxygen = oxygen;
             Trouble news = friend.Trouble.Update(Time.unscaledTime, oxygen, capacity, health);
             if (news != Trouble.None && Plugin.WarnWhenFriendInTrouble.Value)
             {
@@ -67,6 +70,14 @@ internal static class FriendWatch
         }
     }
 
+    /// <summary>How many seconds of air a friend has left. False until their game has said so.</summary>
+    internal static bool TryAir(ushort id, out float seconds)
+    {
+        bool known = Friends.TryGetValue(id, out Friend friend);
+        seconds = known ? friend.Oxygen : 0f;
+        return known;
+    }
+
     private static void Warn(object remote, ushort id, Trouble trouble)
     {
         GameObject body = NitroxBridge.BodyOf(remote);
@@ -78,6 +89,21 @@ internal static class FriendWatch
             Haptics.Buzz(Haptics.Hand.Both, 0.1f, 40f, 0.6f, beat);
             Haptics.Buzz(Haptics.Hand.Both, 0.15f, 40f, 0.35f, beat + 0.25f);
         }
+    }
+
+    /// <summary>Something is really wrong with this friend: their marker is red and says what, until this is called with null.</summary>
+    internal static void Alarm(ushort id, string text)
+    {
+        if (!Friends.TryGetValue(id, out Friend friend))
+        {
+            if (text == null)
+            {
+                return;
+            }
+            Friends[id] = friend = new Friend();
+        }
+        friend.Alarm = text;
+        _nextRefresh = 0f;
     }
 
     public static void Tick()
@@ -125,13 +151,18 @@ internal static class FriendWatch
         }
 
         int depth = Plugin.ShowFriendDepth.Value ? FriendTexts.Depth(friend.Depth, Ocean.GetDepthOf(body)) : 0;
-        if (depth != friend.Depth)
+        if (friend.Alarm != null)
+        {
+            friend.Depth = int.MinValue; // So the label is made anew afterwards.
+            friend.Marker.SetLabel($"{friend.Label}, {friend.Alarm}");
+        }
+        else if (depth != friend.Depth)
         {
             friend.Depth = depth;
             friend.Marker.SetLabel(FriendTexts.Label(friend.Label, depth));
         }
 
-        bool red = Plugin.WarnWhenFriendInTrouble.Value && friend.Trouble.InTrouble;
+        bool red = friend.Alarm != null || (Plugin.WarnWhenFriendInTrouble.Value && friend.Trouble.InTrouble);
         if (red != friend.Red)
         {
             friend.Red = red;

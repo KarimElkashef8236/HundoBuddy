@@ -50,7 +50,7 @@ internal static class HandPicture
             return null;
         }
         Vector3 across = (Quaternion.Inverse(wrist.rotation) * (index.position - little.position)).normalized;
-        float size = Length(type) / longest;
+        float size = Length(type, longest) / longest;
         Quaternion turn = Quaternion.FromToRotation(HandReach.LongWay(model.Size), across);
         // On the palm, not inside the hand.
         Vector3 middle = palm + HandReach.PalmFaces(palm, across, left) * (HandReach.Thickness(model.Size) * size * 0.5f);
@@ -71,8 +71,16 @@ internal static class HandPicture
         return picture;
     }
 
-    /// <summary>How long a picture is, in metres. Smaller than the thing itself, or it hides the view.</summary>
-    private static float Length(TechType type) => type == TechType.CyclopsDecoy ? 0.5f : 0.36f;
+    /// <summary>
+    /// How long a picture is, in metres. Large things are drawn smaller than they are, or they hide the view. A bottle or a
+    /// snack is as large as it really is, within what a hand can hold.
+    /// </summary>
+    internal static float Length(TechType type, float real) => type switch
+    {
+        TechType.CyclopsDecoy => 0.5f,
+        TechType.PowerCell or TechType.PrecursorIonPowerCell => 0.36f,
+        _ => Mathf.Clamp(real, 0.1f, 0.36f),
+    };
 
     private static Renderer Draw(Part part, Transform root, int layer)
     {
@@ -121,23 +129,24 @@ internal static class HandPicture
     {
         LODGroup group = root.GetComponentInChildren<LODGroup>(true);
         Renderer[] nearest = group && group.lodCount > 0 ? group.GetLODs()[0].renderers : null;
+        FPModel tool = root.GetComponentInChildren<FPModel>(true); // One model for your own hand, and one for everywhere else.
+        Transform twin = tool && tool.viewModel && tool.propModel ? tool.viewModel.transform : null;
         Vector3 low = Vector3.one * float.MaxValue, high = -low;
-        foreach (MeshRenderer renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
         {
-            MeshFilter filter = renderer.GetComponent<MeshFilter>();
-            if (!renderer.enabled || !filter || !filter.sharedMesh || !Shown(renderer.transform, root)
-                || (nearest != null && Array.IndexOf(nearest, renderer) < 0))
+            Mesh mesh = MeshOf(renderer, out Vector3 place, out Quaternion turn, out Vector3 scale);
+            if (!renderer.enabled || !mesh || !Shown(renderer.transform, root)
+                || (nearest != null && Array.IndexOf(nearest, renderer) < 0) || (twin && renderer.transform.IsChildOf(twin)))
             {
                 continue;
             }
-            Transform place = renderer.transform;
             var part = new Part
             {
-                Mesh = filter.sharedMesh,
+                Mesh = mesh,
                 Materials = renderer.sharedMaterials,
-                Position = Quaternion.Inverse(root.rotation) * (place.position - root.position),
-                Rotation = Quaternion.Inverse(root.rotation) * place.rotation,
-                Scale = place.lossyScale,
+                Position = Quaternion.Inverse(root.rotation) * (place - root.position),
+                Rotation = Quaternion.Inverse(root.rotation) * turn,
+                Scale = scale,
             };
             model.Parts.Add(part);
             Bounds bounds = part.Mesh.bounds;
@@ -151,6 +160,31 @@ internal static class HandPicture
         }
         model.Middle = (low + high) * 0.5f;
         model.Size = high - low;
+    }
+
+    /// <summary>The mesh of a part and how it stands in the world. Null for sparks, trails and the like.</summary>
+    private static Mesh MeshOf(Renderer renderer, out Vector3 place, out Quaternion turn, out Vector3 scale)
+    {
+        Transform part = renderer.transform;
+        place = part.position;
+        turn = part.rotation;
+        scale = part.lossyScale;
+        if (renderer is SkinnedMeshRenderer skinned)
+        {
+            // A fish hangs on its bones, and those say where it is and how large, not the part itself.
+            Mesh mesh = skinned.sharedMesh;
+            Matrix4x4[] atRest = mesh ? mesh.bindposes : null;
+            Transform bone = skinned.bones.Length > 0 ? skinned.bones[0] : null;
+            if (bone && atRest?.Length > 0)
+            {
+                Matrix4x4 whole = bone.localToWorldMatrix * atRest[0];
+                place = whole.GetColumn(3);
+                turn = whole.rotation;
+                scale = whole.lossyScale;
+            }
+            return mesh;
+        }
+        return renderer is MeshRenderer && renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
     }
 
     /// <summary>Whether the model shows this part. The model itself may be switched off, as models are.</summary>

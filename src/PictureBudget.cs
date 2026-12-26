@@ -11,19 +11,23 @@ namespace HundoBuddy;
 /// now and then, so the more the game stutters, the more has to come on top. When every picture makes a late frame, it
 /// takes six of them to draw less often, and another six to stop.
 ///
-/// It also stops when the game is late all the time, because then there is nothing to spare, and when drawing usually
-/// takes a large share of a frame by itself, in case late frames can't be seen from here. Single slow pictures say
-/// nothing: while the PC is busy with something else, one can take five times as long as the next.
+/// Many PCs can't keep up with a headset in this game even without a picture. There it is drawn only now and then, and
+/// a frame is late when it takes longer than the others do.
+///
+/// It also stops when drawing usually takes a large share of a frame by itself, in case late frames can't be seen from
+/// here. Single slow pictures say nothing: while the PC is busy with something else, one can take five times as long as
+/// the next.
 /// </summary>
 internal sealed class PictureBudget
 {
     private const float LateBy = 1.4f;               // The same rule as SpawnPace.
     private const int Seen = 3, Gap = 4;             // Frames that can show a picture's cost, and where the others begin.
     private const int LeastFrames = Gap + Seen + 1;  // From one picture to the next.
-    private const float Normal = 8f, Slower = 5f;    // Pictures a second.
     private const float Allowed = 0.12f, TooLate = 5f; // One late frame in eight pictures is let pass.
     private const float Chance = 1.5f;               // And this much more, times how often the other frames are late.
-    private const float Struggling = 8f;
+    private const float Struggling = 8f;             // Pictures, more than there were without a late frame.
+    private const float NowAndThen = 3f;             // Pictures a second on a PC that can't keep up anyway.
+    private const float KeepsUp = 1.2f;              // It does again when frames usually take no longer than this.
     private const float LargeShare = 0.6f;
     private const int TooCostly = 20;                // More slow pictures than quick ones. Two to three seconds if all are.
     private const int Tries = 2;
@@ -31,16 +35,25 @@ internal sealed class PictureBudget
     private const float FastEnough = 1f / 90f;       // Nobody sees the difference between 200 and 120 on a monitor.
     private const int LongAgo = 1000;
 
+    private readonly float _normal, _slower;
     private int _since = LongAgo, _costly, _stops;
     private float _waited = LongAgo, _usual = 1f / 60f, _blame, _struggle;
     private float _elseUsually; // How often the other frames are late, from 0 to 1. Kept for good, as that is the game itself.
-    private bool _fair, _lateAfter, _lateElse, _slow;
+    private bool _fair, _lateAfter, _lateElse, _slow, _weak;
+
+    /// <param name="normal">Pictures a second.</param>
+    /// <param name="slower">And when frames come late.</param>
+    public PictureBudget(float normal = 8f, float slower = 5f)
+    {
+        _normal = normal;
+        _slower = slower;
+    }
 
     /// <summary>Why it stopped, for the log, or null while the picture may be drawn.</summary>
     public string Stopped { get; private set; }
 
     /// <summary>Pictures a second.</summary>
-    public float Rate => _slow ? Slower : Normal;
+    public float Rate => _weak ? NowAndThen : _slow ? _slower : _normal;
 
     /// <summary>
     /// Starts afresh, for when you sit down at the helm again: it may have been the place. Not after it stopped twice.
@@ -74,6 +87,11 @@ internal sealed class PictureBudget
             return false;
         }
         Count(lastFrame);
+        if (_weak && _usual <= shouldTake * KeepsUp)
+        {
+            _weak = false;
+            _struggle = 0f;
+        }
         bool late = lastFrame > Normally(shouldTake) * LateBy;
         if (_since <= Seen)
         {
@@ -110,9 +128,10 @@ internal sealed class PictureBudget
         _elseUsually += ((_lateElse ? 1f : 0f) - _elseUsually) * Learn;
         _blame = Mathf.Max(0f, _blame + (_lateAfter ? 1f : 0f) - (_lateElse ? 1f : 0f) - Allowed - Chance * _elseUsually);
         _struggle = Mathf.Max(0f, _struggle + (_lateElse ? 1f : -1f));
-        if (_struggle >= Struggling)
+        if (!_weak && _struggle >= Struggling)
         {
-            Stop("the game is late without it already");
+            Forget();
+            _weak = true;
         }
         else if (_blame >= TooLate)
         {
@@ -134,7 +153,8 @@ internal sealed class PictureBudget
 
     private void Forget() => _blame = _struggle = 0f;
 
-    private float Normally(float shouldTake) => shouldTake > 0f ? shouldTake : Mathf.Max(_usual, FastEnough);
+    private float Normally(float shouldTake) =>
+        shouldTake <= 0f ? Mathf.Max(_usual, FastEnough) : _weak ? Mathf.Max(_usual, shouldTake) : shouldTake;
 
     private void Count(float lastFrame)
     {

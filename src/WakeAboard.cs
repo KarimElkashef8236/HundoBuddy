@@ -48,6 +48,9 @@ internal static class WakeAboard
         _in = null;
     }
 
+    /// <summary>From now on, dying wakes you up in this ship, until you enter another one.</summary>
+    internal static void WakeIn(SubRoot ship) => LastValidSub?.SetValue(Player.main, ship);
+
     private static bool Remember(SubRoot place)
     {
         if (!NitroxBridge.TryGetId(place.gameObject, out Guid id))

@@ -19,7 +19,7 @@ internal static class FishTank
 {
     private const int Day = 1200;
 
-    private static readonly AccessTools.FieldRef<WaterParkCreature, WaterParkCreatureData> Data =
+    internal static readonly AccessTools.FieldRef<WaterParkCreature, WaterParkCreatureData> Data =
         AccessTools.FieldRefAccess<WaterParkCreature, WaterParkCreatureData>("data");
 
     private static ConfigEntry<bool> _enabled;
@@ -94,15 +94,31 @@ internal static class FishTank
     private static bool IsPair(ShipKeeper.Box box, TechType type)
     {
         IList<InventoryItem> fish = box.Storage.container.GetItems(type);
-        return fish != null && fish.Count >= 2 && fish[0].item && fish[0].item.TryGetComponent(out WaterParkCreature kind)
+        return fish != null && fish.Count >= 2 && IsFish(fish[0]) && fish[0].item.TryGetComponent(out WaterParkCreature kind)
                && Data(kind) && Data(kind).canBreed;
+    }
+
+    private static bool IsFish(InventoryItem item) => item.item && item.item.GetComponent<AquariumFish>();
+
+    /// <summary>
+    /// How many of the things in an aquarium swim on one of its tracks. Eggs, and what hatched from them, don't: see
+    /// EggTank.
+    /// </summary>
+    internal static int Fish(ItemsContainer inside)
+    {
+        int fish = 0;
+        foreach (InventoryItem item in (IEnumerable<InventoryItem>)inside)
+        {
+            fish += IsFish(item) ? 1 : 0;
+        }
+        return fish;
     }
 
     /// <summary>One each second, so the game has time to load a kind it hasn't made yet.</summary>
     private static void AddYoung(ShipKeeper.Box box, long day)
     {
         TechType type = box.Due[box.Due.Count - 1];
-        if (!HasPlace(box.Storage.container.count, box.Tank.trackObjects.Length) || !IsPair(box, type))
+        if (!HasPlace(Fish(box.Storage.container), box.Tank.trackObjects.Length) || !IsPair(box, type))
         {
             box.Due.RemoveAt(box.Due.Count - 1);
         }
@@ -116,11 +132,12 @@ internal static class FishTank
     /// <summary>What it says when you point at an aquarium aboard. Null when the game's own text will do.</summary>
     internal static string Describe(ShipKeeper.Box box)
     {
-        if (!IsOn() || box.Storage.container.count == 0)
+        int fish = IsOn() ? Fish(box.Storage.container) : 0;
+        if (fish == 0)
         {
             return null;
         }
-        if (!HasPlace(box.Storage.container.count, box.Tank.trackObjects.Length))
+        if (!HasPlace(fish, box.Tank.trackObjects.Length))
         {
             return "Too full for young fish";
         }

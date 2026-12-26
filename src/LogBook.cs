@@ -22,6 +22,11 @@ internal enum Deed : byte
     Picture = 11,
     Distance = 12,
     Died = 13,
+    Toast = 14,     // Since 0.7.0, as the next two. An older one leaves them out.
+    PulledOut = 15, // Somebody had no air left, and a friend brought them to some. Value: see LogWords.WithDepth.
+    Reaper = 16,    // One had a Seamoth or Prawn Suit in its jaws and let go. Value: the same.
+    Match = 17,     // Table tennis. Value: the longest rally. What: who won and the points, see LogWords.IsScore.
+    LongRally = 18, // A new record at the table. Value: how many strokes.
 }
 
 /// <summary>
@@ -325,6 +330,10 @@ internal sealed class LogBook
             int ago = entry.Since - old.Since;
             bool isAlike = IsAlike(old, entry);
             isFirst &= !isAlike;
+            if (isAlike && ago >= Hour && ago < Pause(entry))
+            {
+                return false;
+            }
             if (ago >= Hour || ago < -SameWithin)
             {
                 continue; // The second one is from before the world was set back to an older save.
@@ -333,7 +342,8 @@ internal sealed class LogBook
             {
                 return true; // It only makes that line longer, see PutTogether.
             }
-            lately++;
+            // Whoever dies a lot in an evening shall still find the good moments in it.
+            lately += old.Kind == Deed.Died && IsGoodMoment(entry.Kind) ? 0 : 1;
             if (isAlike && ago < Pause(entry))
             {
                 return false;
@@ -346,11 +356,14 @@ internal sealed class LogBook
         return lately < MostInAnHour(entry.Kind, isFirst);
     }
 
+    private static bool IsGoodMoment(Deed kind) => kind is Deed.PulledOut or Deed.Reaper or Deed.Toast or Deed.Match or Deed.LongRally;
+
     private static int Pause(Entry entry) => entry.Kind switch
     {
+        Deed.Toast => 3 * Hour, // Once an evening.
         Deed.Creature or Deed.Picture => Hour,
         Deed.Night => Hour / 2,
-        Deed.CloseCall or Deed.Died => Hour / 4,
+        Deed.CloseCall or Deed.Died or Deed.PulledOut or Deed.Reaper or Deed.LongRally => Hour / 4,
         Deed.Lost => SameWithin,
         _ => 0,
     };
@@ -358,7 +371,7 @@ internal sealed class LogBook
     private static int MostInAnHour(Deed kind, bool isFirst) => kind switch
     {
         Deed.Start or Deed.CloseCall or Deed.Lost or Deed.Distance => int.MaxValue,
-        Deed.ShipDepth or Deed.DiveDepth or Deed.Died or Deed.Fires => 5,
+        Deed.ShipDepth or Deed.DiveDepth or Deed.Died or Deed.PulledOut or Deed.Reaper or Deed.Fires or Deed.Toast => 5,
         Deed.Creature when isFirst => 5,
         _ => 3,
     };
@@ -366,7 +379,7 @@ internal sealed class LogBook
     private static bool IsAlike(Entry a, Entry b)
     {
         // These are about one person. The others are about the ship, so the same for everyone aboard.
-        bool isPersonal = a.Kind is Deed.Picture or Deed.Died;
+        bool isPersonal = a.Kind is Deed.Picture or Deed.Died or Deed.PulledOut or Deed.Reaper or Deed.Match or Deed.LongRally;
         return a.Kind == b.Kind && a.What == b.What && (!isPersonal || string.Join("|", a.Names) == string.Join("|", b.Names));
     }
 
@@ -452,8 +465,9 @@ internal sealed class LogBook
 
     private static readonly Deed[] Remarkable =
     {
-        Deed.Lost, Deed.CloseCall, Deed.ShipDepth, Deed.DiveDepth, Deed.Creature, Deed.Distance, Deed.Died, Deed.ShipPlace,
-        Deed.DivePlace, Deed.Fires, Deed.Night, Deed.Picture, Deed.Start,
+        Deed.Lost, Deed.CloseCall, Deed.PulledOut, Deed.Reaper, Deed.ShipDepth, Deed.DiveDepth, Deed.Creature, Deed.Distance,
+        Deed.Died, Deed.Match, Deed.ShipPlace, Deed.DivePlace, Deed.LongRally, Deed.Fires, Deed.Night, Deed.Toast, Deed.Picture,
+        Deed.Start,
     };
 
     // ---------- As text ----------
@@ -532,7 +546,7 @@ internal sealed class LogBook
     {
         entry = null;
         if (parts.Length != 8 || !TryNumber(parts[1], LastSecond, out int since) || !TryNumber(parts[2], LastDay, out int day)
-            || !TryNumber(parts[3], (int)Deed.Died, out int kind) || kind < (int)Deed.Start
+            || !TryNumber(parts[3], (int)Deed.LongRally, out int kind) || kind < (int)Deed.Start
             || !TryNumber(parts[4], LastValue, out int value) || !LogWords.IsKnown((Deed)kind, parts[5]))
         {
             return false;

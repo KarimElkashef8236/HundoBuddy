@@ -266,6 +266,7 @@ internal static class ShipHull
                 ship.Known = true;
                 FirstLook(ship, now);
             }
+            GuardHoles(ship);
             Speak(ship);
             WatchForTheEnd(ship, now, someoneNew);
             if (ship.Doomed || !(ship.Hull.health > 0f))
@@ -485,6 +486,32 @@ internal static class ShipHull
     }
 
     // ---------- Holes ----------
+
+    /// <summary>
+    /// The health of a hole is how far it is welded: 1 when it is torn, 35 when it is closed. But the fist of a Prawn Suit
+    /// or an explosion can take that 1 as well, and the game doesn't mend what is dead, so the hole stayed open for good.
+    ///
+    /// Nitrox made it worse. It looks for the ten holes by their name, which is the same for all of them, so the first
+    /// hole of every ship has a number. When that one died, Nitrox took it away in the games of all friends, and those
+    /// failed at every damage to the ship from then on. So no hole can be hurt here, and none keeps a number, which also
+    /// holds when a friend without HundoBuddy hits it.
+    /// </summary>
+    private static void GuardHoles(Ship ship)
+    {
+        foreach (CyclopsDamagePoint hole in ship.Damage.damagePoints)
+        {
+            if (!hole || !hole.liveMixin)
+            {
+                continue;
+            }
+            hole.liveMixin.invincible = true;
+            if (hole.liveMixin.health <= 0f)
+            {
+                hole.RestoreHealth();
+            }
+            NitroxBridge.DropSharedId(hole.gameObject);
+        }
+    }
 
     private static int HolesIn(Ship ship)
     {

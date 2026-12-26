@@ -1,0 +1,194 @@
+using System;
+
+namespace HundoBuddy.Tennis;
+
+/// <summary>What the panel has to know that only the game itself can say.</summary>
+internal struct AroundPanel
+{
+    public bool HasSeenCard, HasKept;    // See PageFacts.
+    public bool IsTurning, IsFar, IsWindowOpen;
+    public bool IsReached;               // A finger is on its way to a button.
+}
+
+/// <summary>
+/// Which page the panel shows right now, and what a press on it does, as far as no game object is needed for that. The
+/// conductor (TableTennis) draws it and does the rest.
+///
+/// It is on its own so that a test can press anything at any moment, in a real match with a friend: whatever leads into a
+/// dead end there would do so for the players as well. No game objects.
+/// </summary>
+internal sealed class TennisButtons
+{
+    private readonly TennisGame _game;
+    private readonly TennisTalk _talk;
+    private readonly Action<string> _say;
+    private static double _reachFor = 3; // Seconds.
+    private bool _isWindowOpen;
+    private double _reachedAt = double.NaN;
+
+    /// <param name="say">A line for the board.</param>
+    public TennisButtons(TennisGame game, TennisTalk talk, Action<string> say)
+    {
+        _game = game;
+        _talk = talk;
+        _say = say;
+    }
+
+    /// <summary>The page you opened yourself, or None.</summary>
+    public PageKind Opened { get; private set; }
+
+    public PageKind Page { get; private set; }
+
+    public PanelButton[] Buttons { get; private set; } = { };
+
+    /// <summary>
+    /// In a rally the panel is dark and dead, or a wide swing would press something. But when the line dies in the middle of
+    /// one, that rally never ends, and then it has to show the way out.
+    /// </summary>
+    public bool IsDim => TennisPages.IsRally(_game.Phase) && !_game.IsTryingOut && Page != PageKind.Cut;
+
+    public void Open(PageKind page) => Opened = page;
+
+    /// <summary>A new game: no page is open any more.</summary>
+    public void Clear()
+    {
+        Opened = Page = PageKind.None;
+        Buttons = new PanelButton[0];
+    }
+
+    /// <summary>Every frame. Chooses the page, and says with it whether a serve may come.</summary>
+    public void See(in AroundPanel around, double now)
+    {
+        bool isMatchOn = _game.Kind == GameKind.Points && !_game.Match.Truth.Score.IsOver;
+        if (isMatchOn && _talk.IsMyOfferOpen)
+        {
+            // "Play again", and then the last point was corrected. A yes would end the match that goes on now.
+            _talk.Answer(false, now);
+        }
+        _isWindowOpen = around.IsWindowOpen;
+        var facts = new PageFacts
+        {
+            Game = _game.Kind,
+            Phase = _game.Phase,
+            Opened = Opened,
+            HasSeenCard = around.HasSeenCard,
+            IsCut = _game.Picture.IsCut,
+            IsTurning = around.IsTurning,
+            IsFar = around.IsFar,
+            IsWindowOpen = around.IsWindowOpen,
+            DoesFriendOffer = _talk.DoesFriendOffer && !isMatchOn,
+            IsMyOfferOpen = _talk.IsMyOfferOpen,
+            HasKept = _game.Kind == GameKind.WarmUp && around.HasKept,
+            CanFix = _game.WrongCall.CanChange,
+            DoesFriendFix = _game.WrongCall.IsTheirs,
+            IsMyFixOpen = _game.WrongCall.IsMine,
+            HaveSaidReady = _game.HasSaidReady,
+        };
+        Opened = facts.Opened = TennisPages.StillOpened(facts);
+        Page = TennisPages.Choose(facts);
+        Buttons = TennisPages.Buttons(Page, facts);
+        _game.IsReady = TennisPages.IsReady(Page, facts) && !IsReaching(around.IsReached, now);
+    }
+
+    /// <summary>
+    /// "Wrong call?" is only there until the next serve, and a quick friend would serve while you still reach for it. A hand
+    /// that stays there for longer only hangs there, and doesn't hold up the match.
+    /// </summary>
+    private bool IsReaching(bool isReached, double now)
+    {
+        if (!isReached)
+        {
+            _reachedAt = double.NaN;
+            return false;
+        }
+        _reachedAt = double.IsNaN(_reachedAt) ? now : _reachedAt;
+        return now - _reachedAt < _reachFor;
+    }
+
+    /// <summary>
+    /// Whether a finger on this button counts. Not while the game's menu is open, but the page about a lost connection comes
+    /// up together with a window of the game.
+    /// </summary>
+    public bool CanPress(PanelButton button) =>
+        !IsDim && (!_isWindowOpen || Page == PageKind.Cut) && TennisPages.Has(Buttons, button);
+
+    /// <returns>False when there is something left to do for whoever has the things in the game.</returns>
+    public bool Press(PanelButton button, double now)
+    {
+        switch (button)
+        {
+            case PanelButton.WarmUp:
+                _talk.Offer(new MatchRules { Mode = PlayMode.Free, BestOf = 1 }, 0, Side.None, now);
+                return true;
+            case PanelButton.Yes:
+            case PanelButton.NotYet:
+                Answer(button == PanelButton.Yes, now);
+                return true;
+            case PanelButton.TimeOut:
+                _game.Want(TennisPause.TimeOut, true);
+                return true;
+            case PanelButton.Ready:
+                _game.SayReady();
+                return true;
+            case PanelButton.WrongCall:
+                Opened = PageKind.WrongCall;
+                return true;
+            case PanelButton.SitsWrong:
+                Opened = PageKind.Sits;
+                return true;
+            case PanelButton.PlayAgain:
+            case PanelButton.MyPoint:
+            case PanelButton.FriendsPoint:
+                Opened = PageKind.None;
+                if (!_game.TryAskFix(TennisPages.FixFor(button, _game.Me)))
+                {
+                    _say("It was called like that");
+                }
+                return true;
+            case PanelButton.NextPage:
+                Opened = TennisPages.Next(Page);
+                return true;
+            case PanelButton.Back:
+                return GoBack(now);
+            default:
+                return false;
+        }
+    }
+
+    private void Answer(bool isYes, double now)
+    {
+        if (Page == PageKind.FixAsked)
+        {
+            _game.AnswerFix(isYes);
+        }
+        else
+        {
+            _talk.Answer(isYes, now);
+        }
+    }
+
+    private bool GoBack(double now)
+    {
+        switch (Page)
+        {
+            case PageKind.FixWaits:
+                _game.TakeFixBack();
+                return true;
+            case PageKind.OfferWaits:
+                _talk.Answer(false, now);
+                return true;
+            case PageKind.LookAhead:
+            case PageKind.Computer:
+            case PageKind.Over:
+            case PageKind.Machine:
+                return false;
+            case PageKind.Times:
+            case PageKind.TimesMore:
+                Opened = PageKind.Sits;
+                return false; // What was set there has to be kept.
+            default:
+                Opened = PageKind.None;
+                return true;
+        }
+    }
+}

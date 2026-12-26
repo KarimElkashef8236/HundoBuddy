@@ -41,6 +41,7 @@ internal static class HandCodec
     public const byte TypePoseLeft = 0x02;
     public const byte TypePoseRight = 0x03;
     public const byte TypeFingers = 0x04; // Since 0.2.0. 0.1.3 leaves it for Nitrox, which ignores it.
+    // 0x0A belongs to voices, since 0.7.0. See VoicePacket.
     public const byte TypeHello = 0x10;
     public const byte TypeHelloReply = 0x11;
     public const byte TypeMail = 0x40; // Since 0.5.0, in another kind of packet. See MailCodec.
@@ -204,7 +205,9 @@ internal static class HandCodec
 
     // ---------- Events (see PeerEvents) ----------
 
-    public const byte FirstEvent = 0x20, LastEvent = 0x3F; // Since 0.3.0. Older versions leave these to Nitrox, which ignores them.
+    // Older versions leave the types they don't know to Nitrox, which ignores them.
+    public const byte FirstEvent = 0x20, LastEvent = 0x3F;         // Since 0.3.0.
+    public const byte FirstLateEvent = 0x50, LastLateEvent = 0x9F; // Since 0.7.0.
     private static byte _eventCount;
 
     public static byte[] EncodeEvent(byte type, ushort sender, byte data)
@@ -217,12 +220,15 @@ internal static class HandCodec
         return id;
     }
 
+    internal static bool IsEvent(byte type) =>
+        type is >= FirstEvent and <= LastEvent or >= FirstLateEvent and <= LastLateEvent;
+
     public static bool TryDecodeEvent(byte[] id, out byte type, out ushort sender, out byte data)
     {
         type = 0;
         sender = 0;
         data = 0;
-        if (!HasMagic(id) || id[2] != Version || id[3] < FirstEvent || id[3] > LastEvent)
+        if (!HasMagic(id) || id[2] != Version || !IsEvent(id[3]))
         {
             return false;
         }

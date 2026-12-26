@@ -26,6 +26,7 @@ internal static class SmallFixes
         ShipFeatures.Register();
         // The Seaglide, tools, vehicles and the world around the ship. See DiveFeatures.
         DiveFeatures.Register();
+        CrewFeatures.Register();
 
         // Keep friends in the vehicle they just got into. RemoteMotion's prefixes ask it. See VehicleSeats.
         Hooks.Add(Hooks.Client, RemotePlayer, "SetVehicle", typeof(VehicleSeats), postfix: nameof(VehicleSeats.SetVehicle_Postfix));

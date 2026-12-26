@@ -62,7 +62,7 @@ internal static class HookTests
         string[] real = listener.Problems.Except(engineOnly).ToArray();
         Check("hooks: every one installed, or only stopped by Unity not running", installed + engineOnly.Length == expected,
             $"{installed} installed + {engineOnly.Length} need Unity = {expected}");
-        Check("hooks: the number in the README is right", expected == (submersedVr ? 275 : 173), expected.ToString());
+        Check("hooks: the number in the README is right", expected == (submersedVr ? 350 : 218), expected.ToString());
         Check("hooks: no other errors", real.Length == 0, string.Join(" | ", real));
 
         var problems = new List<string>();
@@ -96,6 +96,7 @@ internal static class HookTests
         }
         Check("hooks: every patch fits its target", problems.Count == 0, problems.Count == 0 ? $"{patches} patches" : string.Join(" | ", problems));
 
+        BrokenPacket();
         bool labels = Has("BeaconLabel", "SetLabel") && Has("SubmersedVR.VirtualKeyboard", "OnKeyboardClosed");
         Check("hooks: typed names only with SubmersedVR", labels == submersedVr);
         bool shots = Has("StasisSphere", "Shoot") && Has("NitroxClient.GameLogic.BulletManager", "ShootStasisSphere");
@@ -110,6 +111,27 @@ internal static class HookTests
         }
         bool leaning = Has("NitroxClient.GameLogic.LocalPlayer", "BroadcastLocation");
         Check("hooks: leaning only with SubmersedVR, and everything for it was found", leaning == submersedVr && (!submersedVr || LeanSync.Resolve()));
+    }
+
+    /// <summary>What Nitrox's own receiver does with a message that says it is longer than it is, with our hook on it.</summary>
+    private static void BrokenPacket()
+    {
+        const string Name = "NitroxClient.Communication.NetworkingLayer.LiteNetLib.LiteNetLibClient";
+        MethodInfo receive = Hooks.FindType(Hooks.Client, Name).GetMethod("ReceivedNetworkData", Any);
+        object client = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(receive.DeclaringType);
+        Type reader = receive.GetParameters()[1].ParameterType;
+        object message = Activator.CreateInstance(reader, new object[] { new byte[] { 200, 0, 0, 0, 1, 2, 3 } });
+        string thrown = "nothing";
+        try
+        {
+            receive.Invoke(client, new[] { null, message, (byte)0, Enum.ToObject(receive.GetParameters()[3].ParameterType, 2) });
+        }
+        catch (Exception e)
+        {
+            thrown = (e.InnerException ?? e).Message;
+        }
+        Check("hooks: an unreadable message is left out, and the others that came with it aren't", thrown == "nothing" && BrokenPackets.Dropped == 1,
+            $"thrown: {thrown}, left out {BrokenPackets.Dropped}");
     }
 
     private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;

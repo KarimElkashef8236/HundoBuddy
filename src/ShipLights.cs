@@ -40,6 +40,11 @@ internal static class ShipLights
     private static volatile string _saveProblem;
     private static int _failures, _lastTick = -10;
 
+    // Another light for a moment, only in this game.
+    private static SubRoot _shownIn;
+    private static int _shownMood;
+    private static float _shownUntil;
+
     // The switch you point at, and the press that waits.
     private static Component _pointedAt;
     private static Ship _pointedShip;
@@ -113,7 +118,9 @@ internal static class ShipLights
                 continue; // Lost. Look() forgets it.
             }
             byte state = ship.Id != 0 ? Memory.State(ship.Id) : (byte)0;
-            ship.Painter?.Tick(ShipLife.LightMoods.Value ? MoodLook.Known(LightMemory.Mood(state)) : 0, Time.deltaTime);
+            int mood = ShipLife.LightMoods.Value ? MoodLook.Known(LightMemory.Mood(state)) : 0;
+            bool shown = Time.unscaledTime < _shownUntil && ReferenceEquals(ship.Root, _shownIn);
+            ship.Painter?.Tick(shown ? _shownMood : mood, Time.deltaTime);
             ship.Headlights?.Tick(ShipLife.HighBeams.Value && LightMemory.Beams(state));
         }
         if (_unsaved && Time.unscaledTime >= _saveAt)
@@ -127,9 +134,21 @@ internal static class ShipLights
         }
     }
 
+    /// <summary>The mood the players chose for this ship.</summary>
+    public static int MoodIn(SubRoot ship) => ShipLife.LightMoods.Value ? MoodLook.Known(LightMemory.Mood(Memory.State(ShipId.Of(ship)))) : 0;
+
+    /// <summary>Shows another mood for a while. Nobody is told, nothing is remembered, and after that the chosen one is back.</summary>
+    public static void ShowFor(SubRoot ship, int mood, float seconds)
+    {
+        _shownIn = ship;
+        _shownMood = mood;
+        _shownUntil = Time.unscaledTime + seconds;
+    }
+
     public static void Reset()
     {
         _held = null;
+        _shownIn = null;
         _pointedAt = null;
         _pointedShip = null;
         _tellAll = false;

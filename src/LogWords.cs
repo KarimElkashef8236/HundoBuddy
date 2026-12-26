@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace HundoBuddy;
 
@@ -110,8 +111,29 @@ internal static class LogWords
     {
         Deed.ShipPlace or Deed.DivePlace => IsPlace(what),
         Deed.Creature => Creatures.ContainsKey(what),
+        Deed.Match => IsScore(what),
         _ => what.Length == 0,
     };
+
+    // "2-1-2-7.11-11.9-10.12": the second name won, the games ended 1 to 2, and then the points of each game.
+    private static readonly Regex Score = new(@"^[12]-[0-4]-[0-4](-[0-9]{1,2}\.[0-9]{1,2}){1,7}\z", RegexOptions.CultureInvariant);
+
+    /// <summary>Whether this is how a table tennis match ended. An entry sorts its names, so the winner has to be in here.</summary>
+    internal static bool IsScore(string what) => what.Length <= 48 && Score.IsMatch(what);
+
+    // "2:1 (11:7, 9:11, 12:10)", always from the winner's side.
+    private static string ScoreOf(string what, out int winner)
+    {
+        string[] parts = what.Split('-');
+        winner = parts[0] == "1" ? 0 : 1;
+        var games = new List<string>();
+        for (int i = 3; i < parts.Length; i++)
+        {
+            string[] points = parts[i].Split('.');
+            games.Add($"{points[winner]}:{points[1 - winner]}");
+        }
+        return $"{parts[1 + winner]}:{parts[2 - winner]} ({string.Join(", ", games)})";
+    }
 
     // ---------- One entry ----------
 
@@ -150,6 +172,8 @@ internal static class LogWords
                 return $"The Cyclops was lost{deep}.";
             case Deed.Night:
                 return other ? $"{crew} fell asleep on board{deep}." : $"{crew} slept on board{deep}.";
+            case Deed.Toast:
+                return other ? $"{crew} drank to each other{deep}." : $"Cheers! {crew} raised a glass on board{deep}.";
             case Deed.Picture:
                 return $"{who} hung a new picture on the wall.";
             case Deed.Distance:
@@ -157,10 +181,33 @@ internal static class LogWords
                     : $"{e.Value} km sailed since this log began.";
             case Deed.Died:
                 return other ? $"It ended badly for {(e.Names.Length > 0 ? who : "someone")}{deep}." : $"{who} died{deep}.";
+            case Deed.PulledOut:
+                string at = Where(e.Value / Kinds, e.Place);
+                int first = e.Value % Kinds; // Which of the two names is the friend who did it, counted from 1.
+                return e.Names.Length == 2 && first is 1 or 2
+                    ? $"{ChatText.Literal(e.Names[first - 1])} pulled {ChatText.Literal(e.Names[2 - first])} out{at}, with no air left."
+                    : $"{who} had no air left{at}, and was pulled out in time.";
+            case Deed.Reaper:
+                return $"A reaper leviathan had a {ReaperRules.Vehicle(e.Value % Kinds == 1)} in its jaws{Where(e.Value / Kinds, e.Place)}. {crew} made it let go.";
+            case Deed.Match:
+                string score = ScoreOf(e.What, out int winner);
+                if (e.Names.Length != 2)
+                {
+                    return $"A table tennis match ended {score}.";
+                }
+                string won = ChatText.Literal(e.Names[winner]), lost = ChatText.Literal(e.Names[1 - winner]);
+                return other ? $"Table tennis on board: {won} won against {lost}, {score}." : $"{won} beat {lost} at table tennis, {score}.";
+            case Deed.LongRally:
+                return $"{crew} kept the ball on the table for {e.Value} strokes. That is a record.";
             default:
                 return "";
         }
     }
+
+    private const int Kinds = 4;
+
+    /// <summary>A depth, and one of four things to go with it, as the one number of an entry.</summary>
+    internal static int WithDepth(int depth, int kind) => Math.Max(0, depth) * Kinds + kind;
 
     // " 63 m down in the Kelp Forest", or as much of it as is known.
     private static string Where(int depth, string place)

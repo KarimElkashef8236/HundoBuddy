@@ -11,7 +11,8 @@ namespace HundoBuddy;
 /// <summary>
 /// What HundoBuddy remembers about your home on this PC, because Nitrox's server doesn't: the ships and bases you were
 /// in, when each medical cabinet is ready again, the pictures in your frames, the air in each tank, which crates and
-/// databoxes are open, whom each cuddlefish follows, and what lockers were called before they became machines.
+/// databoxes are open, whom each cuddlefish follows, what lockers were called before they became machines, whose bunk is
+/// whose, and which vehicles are parked on the hull.
 ///
 /// Everything is listed under Nitrox's ids. Those are never the same twice, so one file does for every server. It is
 /// written a few seconds after something changed, away from the game's own thread, and never into Nitrox's saves. What
@@ -138,6 +139,11 @@ internal sealed class HomeMemory
     /// <summary>The own name of a wall locker that is a machine now. See ShipMachines.</summary>
     public readonly Shelf Lockers = new(200);
 
+    /// <summary>Whose bunk it is, and since when. See OwnBunk.</summary>
+    public readonly Shelf Bunks = new(60);
+    /// <summary>Which vehicle is parked at which place on the outside of which ship. See HullParking.</summary>
+    public readonly Shelf Parked = new(20);
+
     internal string Write()
     {
         var text = new StringBuilder("{\n");
@@ -154,6 +160,10 @@ internal sealed class HomeMemory
         Pets.Write(text, "pets");
         text.Append(",\n");
         Lockers.Write(text, "lockers");
+        text.Append(",\n");
+        Bunks.Write(text, "bunks");
+        text.Append(",\n");
+        Parked.Write(text, "parked");
         return text.Append("\n}\n").ToString();
     }
 
@@ -168,6 +178,8 @@ internal sealed class HomeMemory
         memory.Opened.Read(text, "opened");
         memory.Pets.Read(text, "pets");
         memory.Lockers.Read(text, "lockers");
+        memory.Bunks.Read(text, "bunks");
+        memory.Parked.Read(text, "parked");
         return memory;
     }
 

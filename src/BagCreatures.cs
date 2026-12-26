@@ -57,20 +57,25 @@ internal static class BagCreatures
         creature.bornInside = true;
     }
 
+    /// <summary>What the game does with a creature at birth in a tank, so that it is tame and fits into a bag.</summary>
+    internal static void MakeReady(GameObject creature)
+    {
+        var carry = creature.EnsureComponent<Pickupable>();
+        if (creature.TryGetComponent(out WaterParkCreature born))
+        {
+            MakeCarried(born, carry);
+            _bornInTank?.Invoke(born, null);
+        }
+    }
+
     // Prefix on InventoryItemEntitySpawner.SetupObject(entity, GameObject gameObject, parentObject, container).
     public static void Setup_Prefix(GameObject __1)
     {
         try
         {
-            if (!__1 || __1.GetComponent<Pickupable>())
+            if (__1 && !__1.GetComponent<Pickupable>())
             {
-                return;
-            }
-            var carry = __1.AddComponent<Pickupable>();
-            if (__1.TryGetComponent(out WaterParkCreature creature))
-            {
-                MakeCarried(creature, carry);
-                _bornInTank?.Invoke(creature, null);
+                MakeReady(__1);
             }
         }
         catch (Exception e)

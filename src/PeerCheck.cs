@@ -53,6 +53,13 @@ internal static class PeerCheck
         }
     }
 
+    /// <summary>Whether this player's HundoBuddy is at least this new. One like your own always is, also in a test build.</summary>
+    public static bool Knows(ushort id, ModVersion since) =>
+        Answers.TryGetValue(id, out Answer answer) && answer.SameProtocol && (answer.Mod.Equals(ModVersion.Mine) || answer.Mod.CompareTo(since) >= 0);
+
+    /// <summary>Whether this player is surely without it: their HundoBuddy is older, or they are in the game and it never answers.</summary>
+    public static bool Lacks(ushort id, ModVersion since) => Answers.ContainsKey(id) ? !Knows(id, since) : CalledSilent.Contains(id);
+
     public static void Forget(ushort id)
     {
         Answers.Remove(id);

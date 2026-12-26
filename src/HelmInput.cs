@@ -16,7 +16,7 @@ internal static class HelmInput
 
     private static bool _resolved, _lookedUp;
     private static MethodInfo _getButton, _getStick;
-    private static Func<bool> _leftTrigger, _rightTrigger, _rightHeld, _stickHeld;
+    private static Func<bool> _leftTrigger, _leftHeld, _rightTrigger, _rightHeld, _stickHeld;
     private static Func<Vector2> _stick;
 
     /// <summary>Whether this SteamVR plugin has what's needed. Looked up once.</summary>
@@ -31,6 +31,7 @@ internal static class HelmInput
         MethodInfo button = input?.GetMethod("GetBooleanAction", Any, null, new[] { typeof(string), typeof(bool) }, null);
         MethodInfo stick = input?.GetMethod("GetVector2Action", Any, null, new[] { typeof(string), typeof(bool) }, null);
         if (PerHand(button?.ReturnType)?.PropertyType.GetProperty("stateDown")?.PropertyType == typeof(bool)
+            && PerHand(button.ReturnType).PropertyType.GetProperty("state")?.PropertyType == typeof(bool)
             && button.ReturnType.GetProperty("state")?.PropertyType == typeof(bool)
             && button.ReturnType.GetProperty("stateDown")?.PropertyType == typeof(bool)
             && stick?.ReturnType.GetProperty("axis")?.PropertyType == typeof(Vector2))
@@ -46,6 +47,9 @@ internal static class HelmInput
 
     /// <summary>The left trigger went down this frame. Always false when it can't be told apart from A.</summary>
     public static bool LeftTriggerDown() => Ready() && _leftTrigger != null && _leftTrigger();
+
+    /// <summary>The left trigger is pulled. Always false when it can't be told apart from A.</summary>
+    public static bool LeftTriggerHeld() => Ready() && _leftHeld != null && _leftHeld();
 
     /// <summary>
     /// The right trigger went down this frame. The game's own check also knows when SubmersedVR ignores the controllers,
@@ -78,7 +82,9 @@ internal static class HelmInput
         {
             PropertyInfo perHand = PerHand(leftHand.GetType());
             Type hands = perHand.GetIndexParameters()[0].ParameterType;
-            _leftTrigger = Read<bool>(perHand.GetValue(leftHand, new[] { Enum.Parse(hands, "LeftHand") }), "stateDown");
+            object left = perHand.GetValue(leftHand, new[] { Enum.Parse(hands, "LeftHand") });
+            _leftTrigger = Read<bool>(left, "stateDown");
+            _leftHeld = Read<bool>(left, "state");
         }
         object rightHand = _getButton.Invoke(null, new object[] { "RightHand", false });
         _rightTrigger = Read<bool>(rightHand, "stateDown");

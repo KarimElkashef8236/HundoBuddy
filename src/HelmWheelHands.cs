@@ -35,8 +35,8 @@ internal static class HelmWheelHands
         public float HeldAt = -100f;
     }
 
-    // A loose fist around the rim: thumb, index, middle, ring and little finger.
-    private static readonly float[] Grip = { 0.5f, 0.6f, 0.7f, 0.7f, 0.7f };
+    // A loose fist around the rim, or around a bottle: thumb, index, middle, ring and little finger.
+    internal static readonly float[] Grip = { 0.5f, 0.6f, 0.7f, 0.7f, 0.7f };
 
     private static readonly Hand[] Hands = { new(), new() };
     private static bool _resolved;
@@ -78,7 +78,8 @@ internal static class HelmWheelHands
         {
             Learn(0, ___leftHand, ___leftElbow, ___leftTarget);
             Learn(1, ___rightHand, ___rightElbow, ___rightTarget);
-            Draw(HelmWheel.WheelBone, Time.deltaTime, Time.unscaledTime);
+            Transform helm = HelmWheel.WheelBone;
+            Draw(helm ? helm : SeamothSticks.Yoke, Time.deltaTime, Time.unscaledTime);
         }
         catch (Exception e)
         {
@@ -140,6 +141,9 @@ internal static class HelmWheelHands
     /// <summary>The bone your hand is drawn with, or null.</summary>
     public static Transform Wrist(int index) => Hands[index].Bone;
 
+    /// <summary>The bone it hung on before SubmersedVR took it, or null.</summary>
+    internal static Transform Elbow(int index) => Hands[index].Elbow;
+
     /// <summary>The room you play in: it goes where you walk and turns with the stick, but not with your head. Or null.</summary>
     public static Transform Room => _rigGoesTo;
 
@@ -181,13 +185,14 @@ internal static class HelmWheelHands
             {
                 Place(hand, i, wheel);
             }
-            if (hand.Holding)
+            bool isClosed = hand.Holding || InHand.Carries(i);
+            if (isClosed)
             {
                 hand.HeldAt = now;
             }
             if (hand.Fingers != null && now - hand.HeldAt < FingersRest)
             {
-                hand.Fingers.Follow(hand.Holding, Grip, deltaTime);
+                hand.Fingers.Follow(isClosed, Grip, deltaTime);
                 hand.Fingers.Apply(true);
             }
         }

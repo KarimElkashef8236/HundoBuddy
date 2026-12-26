@@ -20,7 +20,8 @@ internal enum GlideSteering
 ///
 /// The game turns your stick by the view's rotation once per physics step. That one rotation is exchanged here. The
 /// view itself is never touched, and without a Seaglide, or with the setting on Head, nothing changes at all. That
-/// includes SubmersedVR's own setting for swimming where your hand points.
+/// includes SubmersedVR's own setting for swimming where your hand points. With both hands on it, the nose always
+/// steers, see GlideTwoHands.
 /// </summary>
 internal static class GlideSteer
 {
@@ -56,7 +57,8 @@ internal static class GlideSteer
     public static Quaternion Forward(Transform view)
     {
         Quaternion rotation = view.rotation;
-        if (GlideTogether.Steering.Value == GlideSteering.Head || _failures > MaxFailures)
+        float hands = GlideTwoHands.Share;
+        if ((GlideTogether.Steering.Value == GlideSteering.Head && hands <= 0f) || _failures > MaxFailures)
         {
             return rotation;
         }
@@ -72,7 +74,12 @@ internal static class GlideSteer
             _nose = now - _at > Forget ? nose : Steady(_nose, nose, Time.deltaTime);
             _at = now;
             Vector3 look = rotation * Vector3.forward;
-            return Quaternion.FromToRotation(look, Wanted(look, _nose, GlideTogether.Steering.Value)) * rotation;
+            Vector3 wanted = Wanted(look, _nose, GlideTogether.Steering.Value);
+            if (hands > 0f)
+            {
+                wanted = Vector3.Slerp(wanted, _nose, hands);
+            }
+            return Quaternion.FromToRotation(look, wanted) * rotation;
         }
         catch (Exception e)
         {

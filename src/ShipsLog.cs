@@ -65,7 +65,7 @@ internal static class ShipsLog
     {
         PeerMail.Listen(PeerMail.Log, Heard);
         HandSync.PeerFound += SomeoneCame;
-        Application.quitting += GameCloses;
+        Application.quitting += SaveNow;
     }
 
     public static void Tick()
@@ -479,12 +479,61 @@ internal static class ShipsLog
         }
     });
 
+    /// <summary>You and a friend knocked your bottles together.</summary>
+    public static void YouToasted(string friend) => Safely(() =>
+    {
+        if (_book != null && _aboard && !_book.IsEmpty)
+        {
+            Write(_book, Deed.Toast, (int)Ocean.GetDepthOf(_ship.gameObject), place: Place(), names: new[] { NitroxBridge.MyName(), friend });
+        }
+    });
+
     /// <summary>You hung a picture that the others can see.</summary>
     public static void YouHungPicture(PictureFrame frame) => Safely(() =>
     {
         if (BookFor(frame) is LogBook book && !book.IsEmpty)
         {
             Write(book, Deed.Picture, 0, names: NitroxBridge.MyName());
+        }
+    });
+
+    /// <summary>You had no air left, and a friend brought you to some.</summary>
+    public static void PulledOut(string me, string friend, int depth) => Safely(() =>
+    {
+        if (_book != null && !_book.IsEmpty)
+        {
+            string[] names = { WallBook.PlayerName(me), WallBook.PlayerName(friend) };
+            int which = string.CompareOrdinal(names[1], names[0]) < 0 ? 1 : 2; // An entry sorts its names.
+            Write(_book, Deed.PulledOut, LogWords.WithDepth(depth, which), place: Place(), names: names);
+        }
+    });
+
+    /// <summary>A Reaper had you in your vehicle, and somebody made it let go.</summary>
+    /// <param name="names">Everyone who was there.</param>
+    public static void FreedFromReaper(string[] names, bool isPrawn, int depth) => Safely(() =>
+    {
+        if (_book != null && !_book.IsEmpty)
+        {
+            Write(_book, Deed.Reaper, LogWords.WithDepth(depth, isPrawn ? 1 : 0), place: Place(), names: names);
+        }
+    });
+
+    /// <summary>You two finished a table tennis match.</summary>
+    /// <param name="score">See LogWords.IsScore.</param>
+    public static void MatchPlayed(string[] names, string score, int longest) => Safely(() =>
+    {
+        if (_book != null && _aboard && !_book.IsEmpty && LogWords.IsScore(score))
+        {
+            Write(_book, Deed.Match, longest, score, Place(), names);
+        }
+    });
+
+    /// <summary>You two kept the ball on the table for longer than ever before.</summary>
+    public static void LongRally(string[] names, int strokes) => Safely(() =>
+    {
+        if (_book != null && _aboard && !_book.IsEmpty)
+        {
+            Write(_book, Deed.LongRally, strokes, place: Place(), names: names);
         }
     });
 
@@ -697,9 +746,12 @@ internal static class ShipsLog
         return LogBook.ToFile(Books.FindAll(book => book.IsWorthKeeping));
     }
 
-    // Through the menu or with Alt+F4. Nitrox doesn't end the session before that, so there is no Reset. Written at once,
-    // because another thread might not get to the end of it any more.
-    private static void GameCloses()
+    /// <summary>
+    /// The game closes, through the menu or with Alt+F4. Nitrox doesn't end the session before that, so there is no Reset.
+    /// Written at once, because another thread might not get to the end of it any more. Whoever writes something down only
+    /// because the game closes has to call it once more.
+    /// </summary>
+    public static void SaveNow()
     {
         try
         {

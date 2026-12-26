@@ -39,7 +39,7 @@ internal static class PetSync
         public bool Named, Known;
         public Word Word;
         public bool Follows, Farewell; // As this game last had it, to notice when you tell it something.
-        public bool LetGo; // By this game, just now.
+        public bool LetGo; // By this game, just now. Or called.
         public bool Taking;
         public float NextTake, AskUntil;
         public Vector3 Place; // Where it was a second ago.
@@ -113,6 +113,10 @@ internal static class PetSync
     // Prefix on CuteFish.WarpToPlayer, every 5 seconds.
     public static bool Warp_Prefix(CuteFish __instance)
     {
+        if (PetEscort.Has(__instance))
+        {
+            return false; // It swims next to the ship you are in, which can be more than 40 m from you.
+        }
         try
         {
             switch (WhoseIs(__instance, out GameObject friend))
@@ -278,6 +282,30 @@ internal static class PetSync
         {
             Steer(pet);
         }
+    }
+
+    /// <summary>You called it, which means the same as telling it to follow you, wherever it is.</summary>
+    internal static void Claim(Pet pet)
+    {
+        if (!pet.Fish.followingPlayer)
+        {
+            pet.Fish.followingPlayer = true;
+        }
+        pet.LetGo = true;
+        _nextLook = 0f; // Tell the others now.
+    }
+
+    /// <summary>Whether it is a friend's by now. Not while the others haven't been told yet that you called it.</summary>
+    internal static bool IsFriends(CuteFish fish)
+    {
+        foreach (Pet pet in Pets)
+        {
+            if (ReferenceEquals(pet.Fish, fish))
+            {
+                return pet.Known && !pet.LetGo && NitroxBridge.InSession(out ushort me) && pet.Word.Owner != me;
+            }
+        }
+        return false;
     }
 
     /// <summary>Whether you told it something, or let it go. Only then does this game say whose it is.</summary>

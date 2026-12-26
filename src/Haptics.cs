@@ -70,6 +70,19 @@ internal static class Haptics
         Waiting.Add(new Pulse { At = Time.unscaledTime + delay, Hand = hand, Seconds = seconds, Hertz = hertz, Strength = strength });
     }
 
+    /// <summary>One pulse in this very moment, for something you hit. Buzz waits for the next frame.</summary>
+    /// <param name="hand">Left or Right.</param>
+    public static void Now(Hand hand, float seconds, float hertz, float strength)
+    {
+        if (!Hooks.SubmersedVr || !Plugin.Vibration.Value || !Resolve())
+        {
+            return;
+        }
+        BusyUntil[(int)hand] = Time.unscaledTime + seconds; // Whatever was playing: this one is felt.
+        Playing[(int)hand] = strength;
+        _play.Invoke(null, new[] { Hands[(int)hand], 0f, seconds, hertz, strength });
+    }
+
     /// <summary>Called every frame.</summary>
     public static void Tick()
     {

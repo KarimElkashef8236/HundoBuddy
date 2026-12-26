@@ -64,6 +64,9 @@ internal static class OutsideScreen
             + "power and turns itself off if your view would stutter.");
     }
 
+    /// <summary>Whether it takes pictures now. Two screens doing that at once would be too much.</summary>
+    public static bool ShowsPicture => _glass && _glass.activeSelf && _shownPicture;
+
     public static void Register()
     {
     }
@@ -291,7 +294,7 @@ internal static class OutsideScreen
     }
 
     /// <summary>How long a frame of this headset takes, or 0 on a monitor or when the headset doesn't say.</summary>
-    private static float FrameTime()
+    internal static float FrameTime()
     {
         float rate = XRSettings.enabled ? XRDevice.refreshRate : 0f;
         return rate >= 30f && rate <= 500f ? 1f / rate : 0f;
@@ -392,7 +395,7 @@ internal static class OutsideScreen
 
     private static Vector2 OnGlass(Vector2 inPicture) => new(-inPicture.x * Width / 2f, inPicture.y * Height / 2f);
 
-    private static TextMeshProUGUI AddText(string name, Transform root, TextMeshProUGUI like)
+    internal static TextMeshProUGUI AddText(string name, Transform root, TextMeshProUGUI like)
     {
         TextMeshProUGUI text = Add<TextMeshProUGUI>(name, root, Vector2.zero, Vector2.one);
         text.font = like.font;
@@ -401,7 +404,7 @@ internal static class OutsideScreen
         return text;
     }
 
-    private static T Add<T>(string name, Transform parent, Vector2 at, Vector2 size) where T : Graphic
+    internal static T Add<T>(string name, Transform parent, Vector2 at, Vector2 size) where T : Graphic
     {
         var made = new GameObject(name, typeof(RectTransform));
         var place = (RectTransform)made.transform;

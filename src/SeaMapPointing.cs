@@ -30,12 +30,19 @@ internal static class SeaMapPointing
 
     private static bool _allowed, _hasRig;
     private static int _buttonAt = -100; // The frame in which a button was pointed at.
+    private static int _offeredAt = -100; // The frame in which a blip got the text and the press.
     private static float _lookAt;
     private static string _text, _textName;
     private static int _textMetres;
 
     /// <summary>The creature you point at, or null.</summary>
     internal static SeaMap.Blip PointedAt { get; private set; }
+
+    /// <summary>The laser or the crosshair is on one of the game's own buttons.</summary>
+    internal static bool OnButton => Time.frameCount - _buttonAt <= 1;
+
+    /// <summary>A blip has this frame's press. Its hook runs before that of the table games.</summary>
+    internal static bool HasPress => Time.frameCount == _offeredAt;
 
     public static void Register()
     {
@@ -59,13 +66,17 @@ internal static class SeaMapPointing
         try
         {
             Transform aim = Aim();
-            if (!aim || !PointedAt.Shown || Time.frameCount - _buttonAt <= 1)
+            if (!aim || !PointedAt.Shown || OnButton || FriendScreen.TakesPress)
             {
                 return;
             }
+            float distance = Vector3.Distance(aim.position, PointedAt.Ping.pingTop.position);
+            if (BoardPointing.IsBefore(distance))
+            {
+                return; // Before the target is touched, so the board sees what the game found.
+            }
             if (___activeTarget)
             {
-                float distance = Vector3.Distance(aim.position, PointedAt.Ping.pingTop.position);
                 // The game keeps its own text back only for what a propulsion cannon holds, and that is in front of you.
                 if (___suppressTooltip || !SeaMapRules.IsNearer(distance, ___activeHitDistance, DebugTargetConsoleCommand.radius))
                 {
@@ -74,6 +85,7 @@ internal static class SeaMapPointing
                 ___activeTarget = null;
                 ___activeHitDistance = 0f;
             }
+            _offeredAt = Time.frameCount;
             Offer(PointedAt);
         }
         catch (Exception e)

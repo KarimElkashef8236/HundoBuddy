@@ -77,6 +77,13 @@ internal static class OutsideCamera
         _camera.fieldOfView = pose.Fov;
         _camera.farClipPlane = Furthest;
 
+        Drawn++;
+        return Render(_camera, _lamp, Lamp);
+    }
+
+    /// <summary>Draws one picture with as little work as possible. Gives how long that took in milliseconds.</summary>
+    internal static float Render(Camera camera, Light light, float brightness)
+    {
         var clock = Stopwatch.StartNew();
         float shadows = QualitySettings.shadowDistance, detail = QualitySettings.lodBias;
         try
@@ -84,17 +91,16 @@ internal static class OutsideCamera
             QualitySettings.shadowDistance = Shadows;
             QualitySettings.lodBias = Detail;
             // Only while this picture is drawn, so neither you, your friend nor any creature ever sees this light.
-            _lamp.intensity = Lamp;
-            _lamp.enabled = Lamp > 0f;
-            _camera.Render();
+            light.intensity = brightness;
+            light.enabled = brightness > 0f;
+            camera.Render();
         }
         finally
         {
-            _lamp.enabled = false;
+            light.enabled = false;
             QualitySettings.shadowDistance = shadows;
             QualitySettings.lodBias = detail;
         }
-        Drawn++;
         return (float)clock.Elapsed.TotalMilliseconds;
     }
 
@@ -122,52 +128,61 @@ internal static class OutsideCamera
             return true;
         }
         Remove();
+        _camera = Make("HundoBuddy outside", Width, Height, out _lamp, out _picture);
+        return _camera;
+    }
+
+    /// <summary>A camera that only draws when told to, under water like the game's own. Null when that can't be done.</summary>
+    internal static Camera Make(string name, int width, int height, out Light light, out RenderTexture picture)
+    {
+        light = null;
+        picture = null;
         Camera main = MainCamera.camera;
         WaterscapeVolumeOnCamera water = main ? main.GetComponent<WaterscapeVolumeOnCamera>() : null;
         if (!water || !water.settings)
         {
-            Plugin.LogOnce("outside-camera", "Couldn't find how the game draws its water, so the outside screen shows no picture.");
-            return false;
+            Plugin.LogOnce("outside-camera", "Couldn't find how the game draws its water, so the small screens at the helm show no picture.");
+            return null;
         }
         // Without a see-through part. What the game leaves in there would make the picture see-through on the screen.
         RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)
             ? RenderTextureFormat.RGB111110Float
             : RenderTextureFormat.ARGBHalf;
-        _picture = new RenderTexture(Width, Height, 24, format) { name = "HundoBuddy outside picture" };
+        picture = new RenderTexture(width, height, 24, format) { name = name + " picture" };
 
         // On its own and not under the ship, where the game and others look for the ship's lights.
-        var made = new GameObject("HundoBuddy outside camera");
+        var made = new GameObject(name + " camera");
         made.SetActive(false);
-        _camera = made.AddComponent<Camera>();
-        _camera.enabled = false;
-        _camera.stereoTargetEye = StereoTargetEyeMask.None;
-        _camera.targetTexture = _picture;
-        _camera.renderingPath = main.actualRenderingPath;
-        _camera.allowHDR = true;
-        _camera.allowMSAA = false;
-        _camera.useOcclusionCulling = false;
-        _camera.depthTextureMode = DepthTextureMode.Depth;
-        _camera.nearClipPlane = 0.3f;
-        _camera.clearFlags = main.clearFlags;
-        _camera.backgroundColor = main.backgroundColor;
+        Camera camera = made.AddComponent<Camera>();
+        camera.enabled = false;
+        camera.stereoTargetEye = StereoTargetEyeMask.None;
+        camera.targetTexture = picture;
+        camera.renderingPath = main.actualRenderingPath;
+        camera.allowHDR = true;
+        camera.allowMSAA = false;
+        camera.useOcclusionCulling = false;
+        camera.depthTextureMode = DepthTextureMode.Depth;
+        camera.nearClipPlane = 0.3f;
+        camera.clearFlags = main.clearFlags;
+        camera.backgroundColor = main.backgroundColor;
         // What you see yourself, less what only belongs in rooms and menus.
-        _camera.cullingMask = main.cullingMask & ~LayerMask.GetMask("Viewmodel", "UI");
+        camera.cullingMask = main.cullingMask & ~LayerMask.GetMask("Viewmodel", "UI");
         if (XRSettings.enabled)
         {
-            XRDevice.DisableAutoXRCameraTracking(_camera, true);
+            XRDevice.DisableAutoXRCameraTracking(camera, true);
         }
         made.AddComponent<OutsideWater>().Water = water.settings;
 
         var lamp = new GameObject("Lamp");
         lamp.transform.SetParent(made.transform, false);
-        _lamp = lamp.AddComponent<Light>();
-        _lamp.enabled = false;
-        _lamp.type = LightType.Spot;
-        _lamp.range = LampReach;
-        _lamp.spotAngle = LampAngle;
-        _lamp.shadows = LightShadows.None;
+        light = lamp.AddComponent<Light>();
+        light.enabled = false;
+        light.type = LightType.Spot;
+        light.range = LampReach;
+        light.spotAngle = LampAngle;
+        light.shadows = LightShadows.None;
         made.SetActive(true);
-        return true;
+        return camera;
     }
 }
 

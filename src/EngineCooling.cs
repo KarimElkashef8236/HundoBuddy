@@ -107,6 +107,9 @@ internal static class EngineCooling
         }
     }
 
+    /// <summary>How hot the engine is, from 0 to 10. 0 when this version of the game doesn't say.</summary>
+    internal static int Heat(SubRoot ship) => Cool(ship, 0);
+
     /// <summary>Takes some heat off, and says how much there was.</summary>
     private static int Cool(SubRoot ship, int steps)
     {

@@ -17,6 +17,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Tennis\data\*" LogicalName="Tennis.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\GUIDE.md" LogicalName="Tennis.GUIDE.md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="System.Drawing" />
     <ProjectReference Include="..\HundoBuddy.csproj" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" IncludeAssets="compile" PrivateAssets="all" />

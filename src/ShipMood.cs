@@ -34,6 +34,16 @@ internal readonly struct MoodLook
         new("Hold: red night light", new Color(1f, 0.16f, 0.1f), 0.38f, 0.13f, 0.3f, 0.6f),
     };
 
+    /// <summary>The place of the evening light in the list.</summary>
+    public const int Evening = 1;
+
+    /// <summary>Not on the switch and never sent: the light after you have said good night. See GoodNight.</summary>
+    public const int Dimmed = 100;
+
+    private static readonly MoodLook Night = new("", new Color(1f, 0.66f, 0.38f), 0.16f, 0.15f, 0.25f, 0.5f);
+
+    public static MoodLook Of(int mood) => mood == Dimmed ? Night : All[mood];
+
     /// <summary>A mood from a newer HundoBuddy is shown as normal light.</summary>
     public static int Known(int mood) => mood >= 0 && mood < All.Length ? mood : 0;
 
@@ -109,13 +119,13 @@ internal sealed class MoodPainter
         if (mood != _mood)
         {
             _mood = mood;
-            SetNumbers(MoodLook.All[mood]);
+            SetNumbers(MoodLook.Of(mood));
             if (normal)
             {
                 _control.LerpToState(Normal, ChangeTime);
             }
         }
-        Color wanted = normal ? MoodLook.All[mood].Tint : Color.white;
+        Color wanted = normal ? MoodLook.Of(mood).Tint : Color.white;
         if (wanted != _to)
         {
             _from = _tint;

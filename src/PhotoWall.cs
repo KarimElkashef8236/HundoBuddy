@@ -471,7 +471,7 @@ internal static class PhotoWall
             Order order = Orders[0];
             PhotoPrints.Make(order.File, name => CopyMade(order, name));
         }
-        else if (ToGive.Count > 0 && !PeerMail.IsBusy)
+        else if (ToGive.Count > 0 && !PeerMail.IsBusy && !TableTennis.IsPlaying) // A picture would hold up the ball.
         {
             string name = ToGive[0];
             ToGive.RemoveAt(0);

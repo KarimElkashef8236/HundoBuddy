@@ -78,6 +78,20 @@ internal static class Markers
             return;
         }
         HideBeam();
+        PlaceForAll(at, thing);
+    }
+
+    /// <summary>Marks what somebody else is looking at, on a picture of what they see. False when it is too far from you.</summary>
+    /// <param name="from">Their eyes.</param>
+    /// <param name="theirs">The vehicle they sit in, or null.</param>
+    internal static bool Point(Vector3 from, Vector3 direction, Transform theirs)
+    {
+        Vector3 at = Target(from, direction, out Collider thing, false, theirs);
+        return Vector3.Distance(Player.main.transform.position, at) < MarkerRules.MaxFromSender && PlaceForAll(at, thing);
+    }
+
+    private static bool PlaceForAll(Vector3 at, Collider thing)
+    {
         SubRoot ship = thing ? thing.GetComponentInParent<SubRoot>() : null;
         Transform deck = ship && ship.isCyclops ? ship.transform : null;
         // Where it is in the world always goes along, for a friend with a HundoBuddy that doesn't know about ships.
@@ -87,7 +101,9 @@ internal static class Markers
         {
             Place(me, at, "Look here", Color.cyan, deck);
             Haptics.Buzz(Haptics.Hand.Right, 0.04f, 60f, 0.4f);
+            return true;
         }
+        return false;
     }
 
     /// <summary>
@@ -103,6 +119,7 @@ internal static class Markers
         }
         PDA pda = player.GetPDA();
         return Inventory.main.GetHeld() == null
+               && !HandDesk.Busy(1)
                && !(pda && pda.isInUse)
                && AvatarInputHandler.main.IsEnabled()
                && !HelmSeat.Adjusting // With the same button.
@@ -126,12 +143,14 @@ internal static class Markers
     /// windows, and is then past the ship: there is more hull right in front of the glass, which you hardly see.
     /// </summary>
     /// <param name="thing">What was hit, or null for open water.</param>
-    private static Vector3 Target(Vector3 from, Vector3 direction, out Collider thing)
+    /// <param name="mine">From your own eyes or hand. Otherwise your ship is a thing like any other.</param>
+    /// <param name="theirs">The vehicle of whoever looks, or null.</param>
+    private static Vector3 Target(Vector3 from, Vector3 direction, out Collider thing, bool mine = true, Transform theirs = null)
     {
         int solid = ~((1 << LayerID.Trigger) | (1 << LayerID.OnlyVehicle) | (1 << LayerID.Player));
         Transform me = Player.main.transform;
         Transform vehicle = Player.main.currentMountedVehicle ? Player.main.currentMountedVehicle.transform : null;
-        Transform ship = Player.main.currentSub && Player.main.currentSub.isCyclops ? Player.main.currentSub.transform : null;
+        Transform ship = mine && Player.main.currentSub && Player.main.currentSub.isCyclops ? Player.main.currentSub.transform : null;
         bool outside = !ship;
         float start = 0f;
         for (int i = 0; i < 12 && start < MarkerRules.Reach; i++)
@@ -141,7 +160,8 @@ internal static class Markers
                 break;
             }
             Transform part = hit.collider.transform;
-            if (!part.IsChildOf(me) && !(vehicle && part.IsChildOf(vehicle)) && !(ship && part.IsChildOf(ship) && MarkerRules.SeesPast(part.name, ref outside)))
+            if (!part.IsChildOf(me) && !(vehicle && part.IsChildOf(vehicle)) && !(theirs && part.IsChildOf(theirs))
+                && !(ship && part.IsChildOf(ship) && MarkerRules.SeesPast(part.name, ref outside)))
             {
                 thing = hit.collider;
                 return hit.point;

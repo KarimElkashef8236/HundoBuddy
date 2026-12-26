@@ -40,6 +40,46 @@ internal static class PeerEvents
     public const byte VehicleHit = 0x3E;
     public const byte WorldState = 0x3F;
 
+    // Since 0.7.0. 0x40 is the mail.
+    public const byte Hang = 0x50; // A friend hangs on to a vehicle, a hull or a creature, or lets go.
+    public const byte HangPlace = 0x51; // Where they hang, in the axes of what they hold.
+    public const byte Ski = 0x52; // The Prawn Suit on the rope behind the ship.
+    public const byte WheelAsk = 0x53; // May I have the wheel?
+    public const byte SpeedLever = 0x54; // The lever at the helm.
+    public const byte SonarWave = 0x55; // A ping on the small map.
+    public const byte Bunk = 0x56; // Whose bed is whose.
+    public const byte HatchWheel = 0x57; // The wheel of the dive hatch.
+    public const byte Welcome = 0x58; // Hello and good night.
+    public const byte CockpitKey = 0x59; // A button on the dashboard.
+    public const byte SteelFist = 0x5A; // Two Prawn Suits, knuckle to knuckle.
+    public const byte Give = 0x5B; // Something held out to a friend.
+    public const byte Medic = 0x5C; // First aid for a friend.
+    public const byte Cheers = 0x5D; // Two bottles or cups meet.
+    public const byte Meal = 0x5E; // Somebody eats or drinks.
+    public const byte SecondTorch = 0x5F; // A torch in the other hand or on the shoulder.
+    public const byte Blades = 0x60; // Two knives meet.
+    public const byte Weld = 0x61; // Two repair tools on one thing.
+    public const byte Blackout = 0x62; // Out of air, and being pulled out.
+    public const byte HeadsetOff = 0x63; // Somebody took the headset off.
+    public const byte ReaperHold = 0x64; // A Reaper has a friend.
+    public const byte Voice = 0x65; // Finding each other for talking.
+    public const byte FriendView = 0x66; // Somebody looks through your eyes.
+    public const byte Shove = 0x67; // A push with the repulsion cannon.
+    public const byte Foam = 0x68; // Foam on the mask.
+    public const byte PdaCard = 0x69; // What the PDA shows.
+    public const byte Radio = 0x6A; // The ship's radio.
+    public const byte HullDock = 0x6B; // A vehicle on the hull.
+    public const byte ShipPet = 0x6C; // Eggs, food and calls.
+    public const byte BoardGame = 0x6D; // A move at the table.
+    public const byte LaunchVote = 0x6E; // Leaving together.
+    public const byte TennisTable = 0x6F; // The table tennis table and who plays.
+    public const byte TennisHit = 0x70; // The ball leaves a bat.
+    public const byte TennisSpin = 0x71; // Somebody asks for something: a pause, the ball, another call.
+    public const byte TennisBall = 0x72; // The end of a rally, and why.
+    public const byte TennisScore = 0x73; // What is decided between the rallies.
+    public const byte TennisClock = 0x74; // A sign of life every two seconds.
+    public const byte TennisBat = 0x75; // Not used. Bats go with the movements, see TennisWire.
+
     /// <param name="sender">The player it came from.</param>
     /// <param name="data">One byte with a meaning of the event's own.</param>
     public delegate void Handler(ushort sender, byte data, Vector3 position, Quaternion rotation);

@@ -361,7 +361,15 @@ internal static class OutsideScreenTests
         Check("picture: a game that is late now and then isn't blamed on it", rough.Budget.Stopped == null, $"{rough.Late} late frames in {rough.Time / 60f:0} minutes");
         Chance();
         Pc weak = new Pc { Usual = 2f * Frame }.Run(60f);
-        Check("picture: a PC that can't keep up without it gets none", weak.Budget.Stopped != null && weak.Time < 3f, $"after {weak.Time:0.0} s: {weak.Budget.Stopped}");
+        Check("picture: a PC that can't keep up without it gets one now and then", weak.Budget.Stopped == null && weak.Budget.Rate == 3f && weak.Drawn is > 160 and < 200,
+            $"{weak.Drawn} in a minute");
+        weak.Usual = Frame;
+        weak.Run(10f);
+        Check("picture: and all of them once it does keep up", weak.Budget.Stopped == null && weak.Budget.Rate == 8f);
+        Pc weaker = new Pc { Usual = 2f * Frame, Extra = 2f * Frame }.Run(60f);
+        Check("picture: there too it stops when it makes things worse", weaker.Budget.Stopped != null && weaker.Time < 9f, $"after {weaker.Time:0.0} s: {weaker.Budget.Stopped}");
+        int shaky = OfForty(() => new Pc { Random = 0.35f }, 300f, pc => pc.Budget.Stopped == null);
+        Check("picture: a game that stutters all the time keeps it", shaky == 40, $"still there after 5 minutes in {shaky} of 40 games");
         Cost();
 
         Pc monitor = new Pc { Usual = 1f / 60f, Known = 0f }.Run(60f);

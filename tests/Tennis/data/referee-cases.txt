@@ -1,0 +1,101 @@
+# From design_rules.py: name | mode serve best-of change-ends first | points so far | events | calls | phase games points word | longest fastest by aces
+Good serve, nobody hits it: ace | 0 1 3 1 1 | - | toss; A hits; on A; on B; on B | Point A 1 | called 0-0 1:0 A | 1 0 - 1-0
+Serve touches the net and lands: let, same server | 0 1 3 1 1 | - | toss; A hits; on A; net; on B | Let - 30 | called 0-0 0:0 A | 0 0 - 0-0
+Any number of net serves | 0 1 3 1 1 | - | toss; A hits; on A; net; on B; toss; A hits; on A; net; on B; toss; A hits; on A; net; on B | Let - 30; Let - 30; Let - 30 | called 0-0 0:0 A | 0 0 - 0-0
+Serve touches the net and misses the table | 0 1 3 1 1 | - | toss; A hits; on A; net; floor | Point B 10 | called 0-0 0:1 A | 0 0 - 0-0
+Serve touches the net, falls back on your side | 0 1 3 1 1 | - | toss; A hits; on A; net; on A | Point B 10 | called 0-0 0:1 A | 0 0 - 0-0
+Serve goes straight to the other side | 0 1 3 1 1 | - | toss; A hits; on B | Point B 12 | called 0-0 0:1 A | 0 0 - 0-0
+Serve bounces twice on your side | 0 1 3 1 1 | - | toss; A hits; on A; on A | Point B 13 | called 0-0 0:1 A | 0 0 - 0-0
+Serve too long | 0 1 3 1 1 | - | toss; A hits; on A; past B | Point B 11 | called 0-0 0:1 A | 0 0 - 0-0
+Serve into the net before it bounced | 0 1 3 1 1 | - | toss; A hits; net | Point B 10 | called 0-0 0:1 A | 0 0 - 0-0
+Net serve that the receiver hits over the table: let | 0 1 3 1 1 | - | toss; A hits; on A; net; B hits over-table | Let - 30 | called 0-0 0:0 A | 0 0 - 0-0
+Good serve that the receiver hits before it bounced | 0 1 3 1 1 | - | toss; A hits; on A; B hits over-table | Point A 7 | called 0-0 1:0 A | 0 0 - 0-0
+Toss of 6 cm, normal: again, no point | 0 1 3 1 1 | - | toss 6; A hits | Again - 15 | hold 0-0 0:0 A | 0 0 - 0-0
+Toss of 12 cm, normal: good enough | 0 1 3 1 1 | - | toss 12; A hits; on A; on B | - | in 0-0 0:0 A | 1 0 - 0-0
+Toss of 12 cm, strict: warned first, then a point | 0 2 3 1 1 | - | toss 12; A hits; toss 12; A hits | Warning A 15; Point B 15 | called 0-0 0:1 A | 0 0 - 0-0
+Strict: each player has a warning of their own | 0 2 3 1 1 | BB | toss 12; B hits; toss 20; B hits inside 4; toss 20; B hits; on B; on A; on A | Warning B 15; Point A 18; Point B 1 | called 0-0 1:3 A | 1 0 - 0-1
+Hit while the ball still rises, normal | 0 1 3 1 1 | - | toss 20; A hits rising | Again - 17 | hold 0-0 0:0 A | 0 0 - 0-0
+Struck 14 cm over the table, normal | 0 1 3 1 1 | - | toss 20; A hits inside 14 | Again - 18 | hold 0-0 0:0 A | 0 0 - 0-0
+Struck 9 cm below the table top, normal | 0 1 3 1 1 | - | toss 20; A hits below 9 | Again - 19 | hold 0-0 0:0 A | 0 0 - 0-0
+Easy: any toss, from anywhere | 0 0 3 1 1 | - | toss 0; A hits inside 30; on A; on B | - | in 0-0 0:0 A | 1 0 - 0-0
+Swing and miss at your own toss, normal | 0 1 3 1 1 | - | toss; floor | Again - 20 | hold 0-0 0:0 A | 0 0 - 0-0
+Swing and miss, strict | 0 2 3 1 1 | - | toss; floor | Point B 14 | called 0-0 0:1 A | 0 0 - 0-0
+Ball only slips out of the hand, strict: not in play yet | 0 2 3 1 1 | - | toss 1; floor | Again - 20 | hold 0-0 0:0 A | 0 0 - 0-0
+The receiver can't toss | 0 1 3 1 1 | - | toss 20 B | - | hold 0-0 0:0 A | 0 0 - 0-0
+Not ready before the toss: only the ready sign counts there, the referee never blocks | 0 1 3 1 1 | - | unready B; toss | - | toss 0-0 0:0 A | 0 0 - 0-0
+Receiver stops being ready during the toss and doesn't play | 0 1 3 1 1 | - | toss; unready B; A hits; on A; on B; on B | Let - 31 | called 0-0 0:0 A | 1 0 - 0-0
+The same, but plays: it counts | 0 1 3 1 1 | - | toss; unready B; A hits; on A; on B; B hits; past A | Point A 3 | called 0-0 1:0 A | 1 0 - 0-0
+After a let for not ready the next serve counts | 0 1 3 1 1 | - | toss; unready B; A hits; on A; on B; on B; next; toss; A hits; on A; on B; on B | Let - 31; Point A 1 | called 0-0 1:0 A | 1 0 - 1-0
+Easy: the first bad serve is played again | 0 0 3 1 1 | - | toss; A hits; net | Again - 10 | hold 0-0 0:0 A | 0 0 - 0-0
+Easy: the second bad serve costs the point | 0 0 3 1 1 | - | toss; A hits; net; toss; A hits; on A; past B | Again - 10; Point B 11 | called 0-0 0:1 A | 0 0 - 0-0
+Easy: a net serve in between doesn't give a third try | 0 0 3 1 1 | - | toss; A hits; net; toss; A hits; on A; net; on B; next; toss; A hits; net | Again - 10; Let - 30; Point B 10 | called 0-0 0:1 A | 0 0 - 0-0
+Easy: a new point has two serves again | 0 0 3 1 1 | - | toss; A hits; net; toss; A hits; net; next; toss; A hits; net | Again - 10; Point B 10; Again - 10 | hold 0-0 0:1 A | 0 0 - 0-0
+Three good strokes, then a miss | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; on A; A hits; on B; on B | Point A 1 | called 0-0 1:0 A | 3 0 - 0-0
+Return touches the net and lands: play goes on | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; net; on A; A hits; on B; floor | Point A 2 | called 0-0 1:0 A | 3 0 - 0-0
+Return into the net | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; net; on B | Point A 4 | called 0-0 1:0 A | 1 0 - 0-0
+Return hits your own side first | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; on B | Point A 5 | called 0-0 1:0 A | 1 0 - 0-0
+Return too long | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; past A | Point A 3 | called 0-0 1:0 A | 1 0 - 0-0
+Edge ball: the centre is above the top, so it is the court | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; on A; floor | Point B 2 | called 0-0 0:1 A | 2 0 - 0-0
+Side ball | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; side | Point A 6 | called 0-0 1:0 A | 1 0 - 0-0
+Hit over the table before it bounced | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; A hits over-table | Point B 7 | called 0-0 0:1 A | 1 0 - 0-0
+Hit beside the table, but it would have landed | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; A hits would-land | Point B 7 | called 0-0 0:1 A | 1 0 - 0-0
+A ball that is out already hits the bat behind the table | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; A hits | Point A 3 | called 0-0 1:0 A | 1 0 - 0-0
+Half volley 10 ms before the bounce: in time | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; A hits over-table early 10; on B; on B | Point A 1 | called 0-0 1:0 A | 3 0 - 0-0
+40 ms before the bounce is too early | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; A hits over-table early 40 | Point B 7 | called 0-0 0:1 A | 1 0 - 0-0
+Backspin takes the ball back over the net | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; on A; net; on B | Point B 8 | called 0-0 0:1 A | 2 0 - 0-0
+Your own bat touches the ball twice: ignored | 0 1 3 1 1 | - | toss; A hits; A hits; on A; on B; B hits; B hits; past A | Point A 3 | called 0-0 1:0 A | 1 0 - 0-0
+Ball hits the ship on its way | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; ship | Point A 3 | called 0-0 1:0 A | 1 0 - 0-0
+Ball bounced well, then hits the wall behind you | 0 1 3 1 1 | - | toss; A hits; on A; on B; ship | Point A 2 | called 0-0 1:0 A | 1 0 - 1-0
+Around the net post, never over the net | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; on A; A hits; on B; on B | Point A 1 | called 0-0 1:0 A | 3 0 - 0-0
+The receiver catches a good ball | 0 1 3 1 1 | - | toss; A hits; on A; on B; B catches | Point A 9 | called 0-0 1:0 A | 1 0 - 1-0
+The receiver catches a ball that was out | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; A catches | Point A 3 | called 0-0 1:0 A | 1 0 - 0-0
+Ball lies still on the table | 0 1 3 1 1 | - | toss; A hits; on A; on B; dead | Point A 2 | called 0-0 1:0 A | 1 0 - 1-0
+Controller lost just before a miss: let | 0 1 3 1 1 | - | toss; A hits; on A; on B; excuse B tracking; on B | Let - 32 | called 0-0 0:0 A | 1 0 - 0-0
+Controller lost, but the ball was returned: no excuse later | 0 1 3 1 1 | - | toss; A hits; on A; on B; excuse B tracking; B hits; on A; A hits; on B; on B | Point A 1 | called 0-0 1:0 A | 3 0 - 0-0
+The ball came too late over the connection | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; on A; excuse A lag; on A | Let - 33 | called 0-0 0:0 A | 2 0 - 0-0
+An excuse doesn't save a ball you hit out | 0 1 3 1 1 | - | toss; A hits; on A; on B; excuse B tracking; B hits; past A | Point A 3 | called 0-0 1:0 A | 1 0 - 0-0
+Two serves each | 0 1 3 1 1 | A | toss; A hits; on A; on B; on B; next | Point A 1 | hold 0-0 2:0 B | 1 0 - 1-0
+10:10, one serve each: A serves | 0 1 3 1 1 | ABABABABABABABABABAB | - | - | hold 0-0 10:10 A | 0 0 - 0-0
+11:10 is not won, B serves | 0 1 3 1 1 | ABABABABABABABABABAB | toss; A hits; on A; on B; on B; next | Point A 1 | hold 0-0 11:10 B | 1 0 - 1-0
+11:11, A serves again | 0 1 3 1 1 | ABABABABABABABABABAB | toss; A hits; on A; on B; on B; toss; B hits; on B; on A; on A; next | Point A 1; Point B 1 | hold 0-0 11:11 A | 1 0 - 1-1
+11:9 wins the game, then a break. B starts the next | 0 1 3 1 1 | ABABABABABABABABABA | toss; B hits; net; next | Point A 10 | interval 1-0 0:0 B | 0 0 - 0-0
+The break ends when both are ready | 0 1 3 1 1 | ABABABABABABABABABA | toss; B hits; net; next; ready A; ready B | Point A 10 | hold 1-0 0:0 B | 0 0 - 0-0
+Best of 3 is over at 2:0 | 0 1 3 1 1 | AAAAAAAAAAAABABABAAAAAAA | toss; B hits; net; next | Point A 10 | over 2-0 0:0 B | 0 0 - 0-0
+Best of 1 is over after a game | 0 1 1 1 1 | AAAAAAAAAA | toss; B hits; net; next | Point A 10 | over 1-0 0:0 B | 0 0 - 0-0
+Last game, first to 5: change ends | 0 1 3 1 1 | AAAAAAAAAAABBBBBBBBBBBABABAA | toss; B hits; net; next | Point A 10 | ends 1-1 5:2 B | 0 0 - 0-0
+Then play goes on with the same server | 0 1 3 1 1 | AAAAAAAAAAABBBBBBBBBBBABABAA | toss; B hits; net; next; both | Point A 10 | hold 1-1 5:2 B | 0 0 - 0-0
+The change comes only once | 0 1 3 1 1 | AAAAAAAAAAABBBBBBBBBBBABABABABA | toss; A hits; net; next | Point B 10 | hold 1-1 5:5 B | 0 0 - 0-0
+Without changing ends | 0 1 3 0 1 | AAAAAAAAAAABBBBBBBBBBBABABAA | toss; B hits; net; next | Point A 10 | hold 1-1 5:2 B | 0 0 - 0-0
+Headset off in a rally: let and pause | 0 1 3 1 1 | ABAA | toss; A hits; on A; on B; pause B headset | Let - 40 | paused 0-0 3:1 A | 1 0 - 0-0
+Going on needs the headset back and both ready | 0 1 3 1 1 | ABAA | toss; A hits; on A; on B; pause B headset; both | Let - 40 | paused 0-0 3:1 A | 1 0 - 0-0
+And then the same player serves the same point again | 0 1 3 1 1 | ABAA | toss; A hits; on A; on B; pause B headset; clear B headset; both | Let - 40 | hold 0-0 3:1 A | 1 0 - 0-0
+Menu or time-out in a rally: not now, the rally goes on | 0 1 3 1 1 | ABAA | toss; A hits; on A; on B; pause B away; on B | NotNow B 47; Point A 1 | called 0-0 4:1 A | 1 0 - 1-0
+Pause right after a point: the point counts | 0 1 3 1 1 | - | toss; A hits; on A; on B; on B; pause A ship | Point A 1 | paused 0-0 1:0 A | 1 0 - 1-0
+Two reasons: both have to be over | 0 1 3 1 1 | - | pause A ship; pause B headset; clear A ship; both | - | paused 0-0 0:0 A | 0 0 - 0-0
+Friend's connection gone in a rally, back later | 0 1 3 1 1 | ABABABABABAAA | toss; A hits; on A; on B; pause B left; clear B left; both | Let - 41 | hold 0-0 8:5 A | 1 0 - 0-0
+Time-out between rallies | 0 1 3 1 1 | ABAB | pause A time-out; clear A time-out; both | - | hold 0-0 2:2 A | 0 0 - 0-0
+Play the last point again, both agree | 0 1 3 1 1 | ABABABAB | toss; A hits; on A; on B; on B; fix let B agreed; next | Point A 1; Fixed - 46 | hold 0-0 4:4 A | 1 0 - 1-0
+The one who lost it asks alone: no | 0 1 3 1 1 | ABABABAB | toss; A hits; on A; on B; on B; fix let B | Point A 1; NotNow B 49 | called 0-0 5:4 A | 1 0 - 1-0
+The one who won it gives it away: no consent needed | 0 1 3 1 1 | ABABABAB | toss; A hits; on A; on B; on B; fix B A; next | Point A 1; Fixed B 46 | hold 0-0 4:5 A | 1 0 - 1-0
+A let that should have been a point, both agree | 0 1 3 1 1 | ABABABAB | toss; A hits; on A; net; on B; fix B A; next | Let - 30; Fixed B 46 | hold 0-0 4:5 A | 0 0 - 0-0
+Undo the point that won the match | 0 1 3 1 1 | AAAAAAAAAAAABABABABABABABABAA | toss; A hits; on A; on B; on B; next; fix let B agreed; next | Point A 1; Fixed - 46 | hold 1-0 10:8 A | 1 0 - 1-0
+Undo the 5th point of the last game after changing ends: change back | 0 1 3 1 1 | AAAAAAAAAAABBBBBBBBBBBABABAA | toss; B hits; net; next; both; fix let B agreed; next | Point A 10; Fixed - 46 | ends 1-1 4:2 B | 0 0 - 0-0
+Undo the point that won a game, after the break | 0 1 3 1 1 | ABABABABABABABABABA | toss; B hits; net; next; both; fix B A agreed; next; both | Point A 10; Fixed B 46 | hold 0-0 10:10 A | 0 0 - 0-0
+Take back one more point, both agree | 0 1 3 1 1 | ABABABAB | toss; A hits; on A; on B; on B; fix let A; fix back A agreed; next | Point A 1; Fixed - 46; Fixed - 46 | hold 0-0 4:3 B | 1 0 - 1-0
+Not while the ball is in play | 0 1 3 1 1 | ABABABAB | toss; A hits; on A; on B; on B; toss; A hits; on A; on B; fix let B agreed | Point A 1; NotNow B 47 | in 0-0 5:4 A | 1 0 - 1-0
+Stop in the middle: nobody wins | 0 1 3 1 1 | AAAAAAAAAAAABABABABABBB | stop | Stopped - 45 | over 1-0 5:7 B | 0 0 - 0-0
+Longest rally: only strokes that landed count, the serve too | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; on A; A hits; on B; B hits; net; on B | Point A 4 | called 0-0 1:0 A | 3 0 - 0-0
+A let counts for the longest rally, too | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits; on A; pause B ship | Let - 43 | paused 0-0 0:0 A | 2 0 - 0-0
+Fastest smash: only if it lands | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits kmh 58; on A; A hits kmh 91; past B | Point B 3 | called 0-0 0:1 A | 2 58 B 0-0
+A speed that nobody can reach is a jump of the tracking | 0 1 3 1 1 | - | toss; A hits; on A; on B; B hits kmh 240; on A; on A | Point B 1 | called 0-0 0:1 A | 2 0 - 0-0
+Ace: a good serve that wasn't touched | 0 1 3 1 1 | - | toss; A hits; on A; on B; on B; toss; A hits; on A; on B; B hits; net; on B | Point A 1; Point A 4 | called 0-0 2:0 B | 1 0 - 1-0
+Free play: straight over is fine | 1 1 3 1 1 | - | toss 0 A; A hits; on B; B hits; on A; A hits; on B; floor B | RallyOver - 0 | hold 0-0 0:0 B | 3 0 - 0-0
+Free play: after a double bounce the ball lives on, the count starts anew | 1 1 3 1 1 | - | take B; toss 0 B; B hits; on A; A hits; on B; on B; B hits; on A | - | in 0-0 0:0 A | 2 0 - 0-0
+Free play: the ball dies at A, A starts the next one | 1 1 3 1 1 | - | toss 0 A; A hits; on B; B hits; on A; floor A; toss 0 A; A hits; on B | RallyOver - 0 | in 0-0 0:0 B | 2 0 - 0-0
+Free play: ten touches on one's own bat, then over | 1 1 3 1 1 | - | toss 0 A; A hits short; A hits short; A hits short; A hits short; A hits short; A hits short; A hits short; A hits short; A hits short; A hits short; A hits; on B; B hits; on A | - | in 0-0 0:0 A | 2 0 - 0-0
+Free play: into the net, picked up and over: the row starts anew | 1 1 3 1 1 | - | toss 0 A; A hits; on B; B hits short; net; on B; B hits; on A | - | in 0-0 0:0 A | 1 0 - 0-0
+Free play: nobody else can strike a ball that doesn't come over | 1 1 3 1 1 | - | toss 0 A; A hits short; B hits; floor A | RallyOver - 0 | hold 0-0 0:0 A | 0 0 - 0-0
+Free play: the friend asks for the ball | 1 1 3 1 1 | - | take B; toss 0 A; toss 0 B; B hits; on A | - | in 0-0 0:0 A | 1 0 - 0-0
+Ball machine: returned onto the table | 3 1 3 1 1 | - | feed; on A; A hits; on B | Good A 0 | called 0-0 0:0 A | 1 0 - 0-0
+Ball machine: serves, and you hit it out | 3 1 3 1 1 | - | feed; on B; on A; A hits; floor | RallyOver - 3 | called 0-0 0:0 A | 0 0 - 0-0
+Ball machine: missed | 3 1 3 1 1 | - | feed; on A; on A | RallyOver - 21 | called 0-0 0:0 A | 0 0 - 0-0

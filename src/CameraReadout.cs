@@ -86,9 +86,9 @@ internal static class CameraReadout
         {
             return;
         }
-        if (!_own && uGUI.main)
+        if (!_own)
         {
-            _own = uGUI.main.GetComponentInChildren<uGUI_DepthCompass>(true);
+            _own = ScreenParts.Find<uGUI_DepthCompass>();
         }
         _ownHidden = !show;
         if (!_own)

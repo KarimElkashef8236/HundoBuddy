@@ -86,6 +86,16 @@ internal static class GlideTogether
         }
     }
 
+    /// <summary>Whether the motor of the Seaglide in your hand runs.</summary>
+    internal static bool MotorRuns
+    {
+        get
+        {
+            Seaglide mine = Held();
+            return mine && _runs != null && _runs(mine);
+        }
+    }
+
     /// <summary>The Seaglide in your own hand, or null.</summary>
     internal static Seaglide Held()
     {

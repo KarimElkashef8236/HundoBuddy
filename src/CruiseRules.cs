@@ -19,6 +19,23 @@ internal enum CruiseEnd : byte
     Deep = 10,
     Stuck = 11,
     Flank = 12,
+    BlockedAstern = 13,
+    UnseenAstern = 14,
+}
+
+/// <summary>Why the ship can't be set going now. Sent to whoever asked, so numbers must stay as they are.</summary>
+internal enum CruiseRefusal : byte
+{
+    Quiet = 0, // Nothing to say.
+    NoPower = 1,
+    Flank = 2,
+    TooHot = 3,
+    Deep = 4,
+    Unseen = 5,
+    Blocked = 6,
+    NotOurs = 7,
+    NotAboard = 8,
+    Off = 9,
 }
 
 /// <summary>
@@ -30,6 +47,9 @@ internal static class CruiseRules
     public const float Drag = 0.5f;             // The ship's own, per second.
     public const float StopAt = 12f;            // Metres of water to keep in front of the bow.
     public const float Arrived = 14f;           // Close enough to that to call it stopped.
+    public const float AsternStopAt = 6f;       // Less behind the stern: it goes slower that way, to get out of tight places.
+    public const float AsternArrived = 8f;
+    public const float AsternPush = 0.6f;
     public const float SlowEnough = 1.2f;       // Below the speed at which a bump does damage.
     public const float DeepestStart = 5f;       // Metres above crush depth. Room for a ship that is still sinking.
     public const float Deepest = 3f;
@@ -52,7 +72,7 @@ internal static class CruiseRules
     // ---------- Steering ----------
 
     /// <summary>The speed from which the ship still rolls out in time, with this much open water ahead.</summary>
-    public static float AllowedSpeed(float clear) => Mathf.Max(0f, clear - StopAt) * Drag;
+    public static float AllowedSpeed(float clear, float stopAt = StopAt) => Mathf.Max(0f, clear - stopAt) * Drag;
 
     /// <param name="held">The push the player set.</param>
     /// <param name="push">What a full push adds to the speed each second.</param>
@@ -79,15 +99,17 @@ internal static class CruiseRules
 
     // ---------- Telling the others ----------
 
-    private const byte On = 0x80, SlowsDown = 0x01;
+    private const byte On = 0x80, SlowsDown = 0x01, Backwards = 0x02; // Older versions don't look at the last one.
 
-    public static byte PackOn(bool slowing) => (byte)(On | (slowing ? SlowsDown : 0));
+    public static byte PackOn(bool slowing, bool astern = false) => (byte)(On | (slowing ? SlowsDown : 0) | (astern ? Backwards : 0));
 
     public static byte PackOff(CruiseEnd why) => (byte)why;
 
     public static bool IsOn(byte data) => (data & On) != 0;
 
     public static bool IsSlowing(byte data) => IsOn(data) && (data & SlowsDown) != 0;
+
+    public static bool IsAstern(byte data) => IsOn(data) && (data & Backwards) != 0;
 
     public static CruiseEnd EndOf(byte data) => (CruiseEnd)data;
 
@@ -106,7 +128,26 @@ internal static class CruiseRules
         CruiseEnd.Deep => "Cruise control off: too close to crush depth.",
         CruiseEnd.Stuck => "Cruise control off: the ship is stuck.",
         CruiseEnd.Flank => "Cruise control off: flank speed would overheat the engine.",
+        CruiseEnd.BlockedAstern => "The ship stopped: something is behind it.",
+        CruiseEnd.UnseenAstern => "The ship stopped: the sea behind it hasn't loaded.",
         _ => "Cruise control off.",
+    };
+
+    /// <summary>What to say when it can't be set, or null for nothing.</summary>
+    /// <param name="lever">Whether somebody moved the speed lever, rather than pressing the button for cruise control.</param>
+    public static string Text(CruiseRefusal why, bool lever) => why switch
+    {
+        CruiseRefusal.NoPower => lever ? "The speed lever needs the engine and power." : "Cruise control needs the engine and power.",
+        CruiseRefusal.Flank => lever ? "Flank speed only works while somebody sits at the helm."
+            : "No cruise control at flank speed: the engine would overheat.",
+        CruiseRefusal.TooHot => "The engine is too hot for flank speed.",
+        CruiseRefusal.Deep => lever ? "The ship is too close to crush depth." : "No cruise control this close to crush depth.",
+        CruiseRefusal.Unseen => lever ? "The sea that way hasn't loaded yet." : "No cruise control: the sea ahead hasn't loaded yet.",
+        CruiseRefusal.Blocked => lever ? "Something is right in the way." : "No cruise control: something is right ahead.",
+        CruiseRefusal.NotOurs => lever ? "Nobody aboard steers this ship. Sit down at the helm once." : null, // Nitrox is handing over the ship.
+        CruiseRefusal.NotAboard => "Whoever steered this ship last isn't aboard. Sit down at the helm once.",
+        CruiseRefusal.Off => "The pilot has cruise control or the speed lever turned off.",
+        _ => null,
     };
 }
 

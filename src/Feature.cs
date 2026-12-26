@@ -8,14 +8,16 @@ internal sealed class Feature
     private const int MaxFailures = 5;
 
     private readonly string _name;
-    private readonly Action _tick, _reset;
+    private readonly Action _tick, _reset, _turnedOff;
     private int _failures;
 
-    public Feature(string name, Action tick, Action reset)
+    /// <param name="turnedOff">Called once after the last reset, when it has failed too often and won't run again.</param>
+    public Feature(string name, Action tick, Action reset, Action turnedOff = null)
     {
         _name = name;
         _tick = tick;
         _reset = reset;
+        _turnedOff = turnedOff;
     }
 
     public void Tick()
@@ -35,15 +37,18 @@ internal sealed class Feature
             {
                 Plugin.Log.LogWarning($"{_name}: turned off after repeated errors.");
                 Reset(); // Leaves nothing behind, such as a beam in mid-air.
+                Clean(_turnedOff);
             }
         }
     }
 
-    public void Reset()
+    public void Reset() => Clean(_reset);
+
+    private void Clean(Action part)
     {
         try
         {
-            _reset();
+            part?.Invoke();
         }
         catch (Exception e)
         {

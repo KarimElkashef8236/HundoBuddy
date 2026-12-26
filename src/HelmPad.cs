@@ -22,8 +22,9 @@ internal static class HelmPad
     private static readonly FingerPad Pad = new("HundoBuddyHelmPad");
     private static readonly List<FingerPlate> Speeds = new();
 
-    // Whether a hand is on the steering wheel, where its fingers sweep past the buttons.
-    private static readonly Func<Haptics.Hand, bool> HoldsWheel = hand => HelmWheel.IsHolding(hand == Haptics.Hand.Left);
+    // Whether a hand is on the steering wheel or on the speed lever, where its fingers sweep past the buttons.
+    private static readonly Func<Haptics.Hand, bool> HoldsWheel =
+        hand => HelmWheel.IsHolding(hand == Haptics.Hand.Left) || (hand != Haptics.Hand.Both && HandDesk.Has((int)hand));
 
     private static ConfigEntry<bool> _on;
     private static AccessTools.FieldRef<CyclopsEngineChangeState, bool> _starting, _justPressed;

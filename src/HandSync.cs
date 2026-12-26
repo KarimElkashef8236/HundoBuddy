@@ -383,10 +383,13 @@ internal static class HandSync
         // At an outside camera of the Cyclops your body stays as it was, but your eyes and hands turn with the camera. The
         // body's yaw always is that of your eyes, so then theirs does. Otherwise your arms would stick out of your back.
         Quaternion frameInv = Quaternion.Euler(0f, -(CameraStand.Open ? eyes : viewModel).rotation.eulerAngles.y, 0f);
-        Vector3 lp = AvatarEyes + frameInv * (left.transform.position - eyes.position);
-        Vector3 rp = AvatarEyes + frameInv * (right.transform.position - eyes.position);
-        Quaternion lq = frameInv * left.transform.rotation;
-        Quaternion rq = frameInv * right.transform.rotation;
+        Vector3 lp = left.transform.position, rp = right.transform.position;
+        Quaternion lq = left.transform.rotation, rq = right.transform.rotation;
+        OwnHands.AsDrawn(ref lp, ref lq, ref rp, ref rq);
+        lp = AvatarEyes + frameInv * (lp - eyes.position);
+        rp = AvatarEyes + frameInv * (rp - eyes.position);
+        lq = frameInv * lq;
+        rq = frameInv * rq;
 
         pose.Lx = lp.x; pose.Ly = lp.y; pose.Lz = lp.z;
         pose.Rx = rp.x; pose.Ry = rp.y; pose.Rz = rp.z;

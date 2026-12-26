@@ -16,7 +16,8 @@ namespace HundoBuddy;
 /// it right back. So this takes it over first, as Nitrox does for the propulsion cannon, and hands it back at once.
 ///
 /// A friend's body is an object like any other for the repulsion cannon. The blast sent it tumbling on your screen
-/// only, while your friend felt nothing. So friends are left out.
+/// only, while your friend felt nothing. So friends are left out here, and get a shove from their own game instead: see
+/// FriendShove.
 /// </summary>
 internal static class CannonFixes
 {
@@ -60,7 +61,7 @@ internal static class CannonFixes
     }
 
     // Prefix on RepulsionCannon.ShootObject(Rigidbody, Vector3), for each thing a blast hits.
-    public static bool Blast_Prefix(Rigidbody __0)
+    public static bool Blast_Prefix(Rigidbody __0, Vector3 __1)
     {
         if (!__0 || _failures > MaxFailures)
         {
@@ -71,6 +72,7 @@ internal static class CannonFixes
             GameObject thing = __0.gameObject;
             if (NitroxBridge.IsFriend(thing))
             {
+                FriendShove.Blasted(thing, __1);
                 return false;
             }
             // Vehicles are moved in another way, and one with a friend in it isn't yours to take.

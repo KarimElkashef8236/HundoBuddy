@@ -127,8 +127,8 @@ internal static class HelmWheel
             WheelGrip left = _helm.Grips[0], right = _helm.Grips[1];
             if (left.Claimed || right.Claimed)
             {
-                float buttons = WheelGrip.Buttons(HelmWheelInput.Up(0), HelmWheelInput.Down(0), left.Claimed,
-                    HelmWheelInput.Up(1), HelmWheelInput.Down(1), right.Claimed);
+                float buttons = WheelGrip.Buttons(HelmWheelInput.Up(0), HelmWheelInput.Down(0), left.Claimed || HandDesk.Claims(0),
+                    HelmWheelInput.Up(1), HelmWheelInput.Down(1), right.Claimed || HandDesk.Claims(1));
                 ref Vector3 stick = ref Stick();
                 __state = stick;
                 stick = HelmWheelShape.Drive(stick, GameInput.IsPrimaryDeviceGamepad(), buttons,
@@ -237,7 +237,7 @@ internal static class HelmWheel
             float turned = turn.Hands > 0 ? turn.Turned : ShownTurn();
 
             bool had = grip.Holding;
-            bool took = grip.Step(canGrab && HelmWheelInput.Closed(hand), canGrab && there && HelmWheelShape.Near(place, turned),
+            bool took = grip.Step(canGrab && HelmWheelInput.Closed(hand), canGrab && there && !HandDesk.Busy(hand) && HelmWheelShape.Near(place, turned),
                 there && !HelmWheelShape.Lost(place, _helm.Spots[hand], turned), now);
             if (took)
             {

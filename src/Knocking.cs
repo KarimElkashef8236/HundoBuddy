@@ -86,8 +86,8 @@ internal static class Knocking
             return false;
         }
         PDA pda = player.GetPDA();
-        left = !(pda && pda.isInUse) && !ShipHands.IsHolding(true);
-        right = Inventory.main.GetHeld() == null && !ShipHands.IsHolding(false);
+        left = !(pda && pda.isInUse) && !ShipHands.IsHolding(true) && !HandDesk.Busy(0);
+        right = Inventory.main.GetHeld() == null && !ShipHands.IsHolding(false) && !HandDesk.Busy(1);
         return left || right;
     }
 

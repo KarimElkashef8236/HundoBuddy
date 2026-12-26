@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BepInEx.Configuration;
 using HarmonyLib;
 using UnityEngine;
@@ -23,8 +24,7 @@ internal static class PetTouch
 
     private static ConfigEntry<bool> _on;
     private static Func<CuteFishHandTarget, bool> _allowed;
-    private static FMODAsset _purr;
-    private static bool _soundless;
+    private static readonly Dictionary<string, FMODAsset> Sounds = new();
     private static CuteFish _touched, _moving;
     private static string _move;
     private static float _touchedSince, _nextStroke, _moveUntil;
@@ -117,7 +117,15 @@ internal static class PetTouch
         _touched = null;
     }
 
-    private static CuteFish Nearby(Vector3 me)
+    /// <summary>Something else happens with your hand on the fish, so don't take that for stroking.</summary>
+    internal static void HoldOff(float seconds)
+    {
+        _nextStroke = Mathf.Max(_nextStroke, Time.unscaledTime + seconds);
+        _touched = null;
+    }
+
+    /// <summary>A living cuddlefish within two metres, or null.</summary>
+    internal static CuteFish Nearby(Vector3 me)
     {
         foreach (PetSync.Pet pet in PetSync.All)
         {
@@ -132,17 +140,19 @@ internal static class PetTouch
     }
 
     /// <summary>Which of your hands hold nothing, while you are on your own feet or swimming.</summary>
-    internal static bool HandsFree(out bool left, out bool right)
+    /// <param name="alsoSeated">Also at the helm or in a vehicle.</param>
+    internal static bool HandsFree(out bool left, out bool right, bool alsoSeated = false)
     {
         left = right = false;
         Player player = Player.main;
-        if (!player || !Inventory.main || WaitScreen.IsWaiting || player.cinematicModeActive || player.isPiloting || player.currentMountedVehicle)
+        if (!player || !Inventory.main || WaitScreen.IsWaiting || (player.cinematicModeActive && !(alsoSeated && HelmControls.Steering()))
+            || (!alsoSeated && (player.isPiloting || player.currentMountedVehicle)))
         {
             return false;
         }
         PDA pda = player.GetPDA();
-        left = !(pda && pda.isInUse);
-        right = Inventory.main.GetHeld() == null;
+        left = !(pda && pda.isInUse) && !HandDesk.Busy(0) && !HelmWheel.IsHolding(true) && !ShipHands.IsHolding(true);
+        right = Inventory.main.GetHeld() == null && !HandDesk.Busy(1) && !HelmWheel.IsHolding(false) && !ShipHands.IsHolding(false);
         return left || right;
     }
 
@@ -157,23 +167,30 @@ internal static class PetTouch
 
     private static void Enjoy(CuteFish fish)
     {
-        if (!_purr && !_soundless)
+        string[] moves = fish.playAnimation.animationParams;
+        // A short push starts the move, as the game does it when the fish is happy to see you.
+        Play(fish, Purr, moves != null && moves.Length > 0 ? moves.GetRandom() : null, MoveFor);
+    }
+
+    /// <summary>The fish makes a sound and a move, only in this game.</summary>
+    /// <param name="move">What the game calls it, or null for none.</param>
+    /// <param name="seconds">How long to ask for it. Some moves stop as soon as nobody asks for them any more.</param>
+    internal static void Play(CuteFish fish, string sound, string move, float seconds)
+    {
+        if (!Sounds.TryGetValue(sound, out FMODAsset asset))
         {
-            _soundless = !GameSounds.Exists(Purr);
-            _purr = _soundless ? null : GameSounds.Asset(Purr);
+            Sounds[sound] = asset = GameSounds.Exists(sound) ? GameSounds.Asset(sound) : null;
         }
-        if (_purr)
+        if (asset)
         {
-            Utils.PlayFMODAsset(_purr, fish.transform);
+            Utils.PlayFMODAsset(asset, fish.transform);
         }
         EndMove();
-        string[] moves = fish.playAnimation.animationParams;
-        if (moves != null && moves.Length > 0 && fish.GetAnimator())
+        if (move != null && fish.GetAnimator())
         {
-            // A short push starts the move, as the game does it when the fish is happy to see you.
-            _move = moves.GetRandom();
+            _move = move;
             _moving = fish;
-            _moveUntil = Time.unscaledTime + MoveFor;
+            _moveUntil = Time.unscaledTime + seconds;
             SafeAnimator.SetBool(fish.GetAnimator(), _move, true);
         }
     }

@@ -338,6 +338,7 @@ internal static class SleepTogether
             if (_together)
             {
                 ShipsLog.YouSlept();
+                GoodNight.YouSlept();
             }
         }
         else if (_slept)

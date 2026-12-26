@@ -172,6 +172,9 @@ internal sealed partial class RemoteVrHands : MonoBehaviour
     /// <summary>Whether this player has their PDA open, which is also how they look into a locker.</summary>
     public bool HasPdaOpen => Time.time - _receivedAt < FreshFor && (_latest.Flags & HandCodec.FlagPda) != 0;
 
+    /// <summary>The screen of the PDA in this avatar's hand, or null while none is shown.</summary>
+    public Transform PdaScreen => _pda?.Screen;
+
     /// <summary>Takes the newest sample. fingers is null when it came without any.</summary>
     public void Push(HandPose pose, FingerCurls fingers)
     {
@@ -256,6 +259,11 @@ internal sealed partial class RemoteVrHands : MonoBehaviour
             return;
         }
 
+        if (IsAtTable)
+        {
+            ApplyAtTable(_ik.solver);
+            return;
+        }
         if (_helm)
         {
             ApplyAtHelm(_ik.solver);
@@ -271,8 +279,9 @@ internal sealed partial class RemoteVrHands : MonoBehaviour
         }
 
         IKSolverFullBodyBiped s = _ik.solver;
-        bool any = Drive(s, _left, anchor + yaw * _left.Position, yaw * _left.Rotation, yaw);
-        any |= Drive(s, _right, anchor + yaw * _right.Position, yaw * _right.Rotation, yaw);
+        FollowHang();
+        bool any = Drive(s, _left, Hanging(true, anchor + yaw * _left.Position), yaw * _left.Rotation, yaw);
+        any |= Drive(s, _right, Hanging(false, anchor + yaw * _right.Position), yaw * _right.Rotation, yaw);
         if (any)
         {
             s.IKPositionWeight = 1f;

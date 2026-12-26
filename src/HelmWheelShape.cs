@@ -48,7 +48,7 @@ internal static class HelmWheelShape
     private const float HalfAPalm = 0.04f;                 // From the middle of the rim's tube to the middle of the palm.
     private const float KneeHigh = 0.12f;                  // This far below the middle, a hand may rest on a knee.
     private const float PlugHeight = -0.243f;              // Of the game's wrist poses, along the wheel bone's y axis.
-    private static readonly Vector3 Hub = new(-0.051f, 0.545f, -24.388f); // The wheel bone.
+    internal static readonly Vector3 Hub = new(-0.051f, 0.545f, -24.388f); // The wheel bone.
 
     /// <summary>Takes a place in the ship's axes apart into "where on the wheel" and "how far short of it".</summary>
     public static RimPlace Place(Vector3 inShip)

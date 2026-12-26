@@ -22,9 +22,10 @@ internal static class CopilotPad
 
     private static readonly FingerPad Pad = new("HundoBuddyCopilotPad");
 
-    // A tool is in the right hand, and that hand's trigger uses it.
-    private static readonly Func<Haptics.Hand, bool> HoldsTool =
-        hand => hand == Haptics.Hand.Right && Inventory.main && Inventory.main.GetHeld() != null;
+    // A hand that carries something, holds on to something or has a tool only passes by.
+    private static readonly Func<Haptics.Hand, bool> IsBusy = hand =>
+        (hand == Haptics.Hand.Right && Inventory.main && Inventory.main.GetHeld() != null)
+        || HandDesk.Busy((int)hand) || ShipHands.IsHolding(hand == Haptics.Hand.Left);
 
     private static ConfigEntry<bool> _on;
     private static SubRoot _ship;
@@ -73,7 +74,7 @@ internal static class CopilotPad
             Pad.Lost();
             return;
         }
-        Pad.Follow(now, HoldsTool);
+        Pad.Follow(now, IsBusy);
     }
 
     public static void Reset()

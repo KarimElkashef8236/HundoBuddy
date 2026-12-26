@@ -190,12 +190,22 @@ internal sealed class SeaAhead
         return true;
     }
 
-    /// <summary>Not the ship's own parts, nor animals and loose things, which it pushes aside. A reefback is too big for that.</summary>
+    /// <summary>
+    /// Not the ship's own parts, nor what is parked on it, nor animals and loose things, which it pushes aside. A reefback
+    /// is too big for that.
+    /// </summary>
     private static bool IsInTheWay(Collider thing, Transform ship)
     {
         if (!thing || thing.transform.IsChildOf(ship))
         {
             return false;
+        }
+        foreach (HullBerth berth in HullParking.All) // It goes where the ship goes.
+        {
+            if (berth.Body && berth.Ship && berth.Ship.transform == ship && thing.transform.IsChildOf(berth.Body.transform))
+            {
+                return false;
+            }
         }
         Rigidbody body = thing.attachedRigidbody;
         if (!body)

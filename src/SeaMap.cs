@@ -210,7 +210,7 @@ internal static class SeaMap
 
     private static void TickBlips()
     {
-        SubRoot ship = _enabled.Value || SeaMapNames.Enabled || SeaMapMarks.Enabled ? ShipLife.Aboard() : null;
+        SubRoot ship = _enabled.Value || SeaMapNames.Enabled || SeaMapMarks.Enabled || SonarWave.Enabled ? ShipLife.Aboard() : null;
         // Not Unity's own comparison: to that, a ship that has just been destroyed is the same as none.
         if (!ReferenceEquals(ship, Ship))
         {

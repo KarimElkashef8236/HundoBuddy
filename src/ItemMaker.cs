@@ -80,9 +80,12 @@ internal static class ItemMaker
 
     /// <param name="slot">Which stretch of time it belongs to. In each, a kind is made only once in the same place.</param>
     /// <returns>False when it went wrong and nothing was made.</returns>
-    public static bool Make(StorageContainer storage, Guid place, TechType type, long slot)
+    public static bool Make(StorageContainer storage, Guid place, TechType type, long slot) =>
+        Make(storage, MachineRules.ItemId(place, (int)type, slot), Prefab(type));
+
+    /// <param name="prepare">Makes the new thing ready before it goes in, for one that can't be carried as it is.</param>
+    public static bool Make(StorageContainer storage, Guid id, GameObject prefab, Action<GameObject> prepare = null)
     {
-        Guid id = MachineRules.ItemId(place, (int)type, slot);
         GameObject made = null;
         try
         {
@@ -90,7 +93,8 @@ internal static class ItemMaker
             {
                 return true; // Another game was faster. Making it again would pull it out of whoever's pocket it is in.
             }
-            made = NitroxBridge.Machines.Spawn(Prefab(type), id);
+            made = NitroxBridge.Machines.Spawn(prefab, id);
+            prepare?.Invoke(made);
             var pickupable = made.GetComponent<Pickupable>();
             pickupable.Initialize();
             var item = new InventoryItem(pickupable);

@@ -77,7 +77,7 @@ internal static class LockerHints
             {
                 if (ReferenceEquals(box.Storage, storage))
                 {
-                    return box.Sign ? ShipMachines.Describe(ship, box, out _) : FishTank.Describe(box);
+                    return box.Sign ? ShipMachines.Describe(ship, box, out _) : EggTank.Describe(box, FishTank.Describe(box));
                 }
             }
         }

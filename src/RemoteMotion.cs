@@ -91,7 +91,7 @@ internal static class RemoteMotion
             if (smoother.Push(__state.Position, __state.Velocity, rotation))
             {
                 // Drive the swim and walk animations from the real speed, not Nitrox's catch-up velocity.
-                NitroxBridge.SetAnimationVelocity(__instance, smoother.Velocity);
+                NitroxBridge.SetAnimationVelocity(__instance, smoother.Carried ? Vector3.zero : smoother.Velocity);
             }
 
             if (!_reportedPhysics)
@@ -212,6 +212,12 @@ internal sealed class RemoteMotionSmoother : MonoBehaviour
 
     public Vector3 Velocity => _velocity;
 
+    /// <summary>When the avatar was last put where its player hangs on to something. See HangFriends.</summary>
+    public float CarriedAt = -100f;
+
+    /// <summary>Then it only has to be turned here, and doesn't swim by itself.</summary>
+    public bool Carried => Time.time - CarriedAt < 0.2f;
+
     /// <summary>
     /// True while this smoother, not Nitrox, is turning the avatar: smoothing on, body not kinematic, and either
     /// packets are fresh or the player is walking inside a Cyclops.
@@ -326,7 +332,11 @@ internal sealed class RemoteMotionSmoother : MonoBehaviour
         bool extrapolating = age <= MaxExtrapolation;
         Vector3 target = _position + _velocity * Mathf.Clamp(age, 0f, MaxExtrapolation);
         Vector3 error = target - _rb.position;
-        if (error.sqrMagnitude > TeleportDistance * TeleportDistance)
+        if (Carried)
+        {
+            _rb.velocity = Vector3.zero;
+        }
+        else if (error.sqrMagnitude > TeleportDistance * TeleportDistance)
         {
             _rb.position = target;
             transform.position = target;

@@ -57,7 +57,12 @@ internal static class FingerCapture
         try
         {
             PDA pda = Player.main ? Player.main.GetPDA() : null;
-            if (!(pda && pda.isOpen) && ReadHand(LeftName, into.Left))
+            if (OwnHands.LeftIsClosed)
+            {
+                Array.Copy(OwnHands.Closed, into.Left, FingerCurls.PerHand);
+                into.Flags |= HandCodec.FlagLeft;
+            }
+            else if (!(pda && pda.isOpen) && ReadHand(LeftName, into.Left))
             {
                 into.Flags |= HandCodec.FlagLeft;
             }
@@ -66,6 +71,7 @@ internal static class FingerCapture
             {
                 into.Flags |= HandCodec.FlagRight;
             }
+            InHand.CloseFingers(into);
         }
         catch (Exception e)
         {

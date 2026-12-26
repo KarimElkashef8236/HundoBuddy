@@ -31,6 +31,7 @@ internal static class HelmButtons
     private static LeftHandButton _button;
     private static bool _onHelm;
     private static int _pointedAt = -100; // The frame.
+    private static int _elsewhereAt = -100;
 
     /// <summary>What a hand's trigger will do unless that hand takes the wheel.</summary>
     private sealed class LatePress
@@ -122,7 +123,7 @@ internal static class HelmButtons
                 return true;
             }
             // The game tells every Cyclops there is. Only the lights of yours can wait.
-            return !(JustPointedAt(Time.frameCount, _pointedAt) || PointingAtFireButton(ship))
+            return !(OnButton || JustPointedAt(Time.frameCount, _elsewhereAt) || PointingAtFireButton(ship))
                    && !IsForWheel(1, null, __instance.cyclopsRoot == ship ? __instance : null);
         }
         catch (Exception e)
@@ -208,6 +209,12 @@ internal static class HelmButtons
         CyclopsFireSuppressionSystemButton fire = ship.GetComponentInChildren<CyclopsFireSuppressionSystemButton>();
         return fire && Resolve() && _pointingAtFire(fire);
     }
+
+    /// <summary>The laser is on one of the game's own buttons.</summary>
+    internal static bool OnButton => JustPointedAt(Time.frameCount, _pointedAt);
+
+    /// <summary>The laser is on something of ours that takes the right trigger, so that leaves the lights alone.</summary>
+    internal static void OnSomethingElse() => _elsewhereAt = Time.frameCount;
 
     internal static bool Resolve() =>
         (_pointingAtFire ??= AccessTools.FieldRefAccess<CyclopsFireSuppressionSystemButton, bool>("mouseHover")) != null;

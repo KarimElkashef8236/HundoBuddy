@@ -86,6 +86,21 @@ internal static class Program
                     VehiclesTogetherTests.Run();
                     VehiclesInHandTests.Run();
                     WorldTogetherTests.Run();
+                    HandDeskTests.Run();
+                    HoldTightTests.Run();
+                    HelmCrewTests.Run();
+                    HomeComfortsTests.Run();
+                    CockpitsTests.Run();
+                    GiveAndTakeTests.Run();
+                    ToolBeltTests.Run();
+                    RescueTests.Run();
+                    SensesTests.Run();
+                    PlaytimeTests.Run();
+                    HullDockTests.Run();
+                    ShipPetTests.Run();
+                    BoardGamesTests.Run();
+                    TableTennisTests.Run();
+                    NightSkyTests.Run();
                     BodyTests.Run();
                     QueueTests.Run();
                     KillTests.Run();
@@ -95,6 +110,12 @@ internal static class Program
                     SmallFixTests.Run();
                     SocialTests.Run();
                     break;
+                case "tennis":
+                    TableTennisTests.Run();
+                    break;
+                case "tennis-long":
+                    TableTennisTests.RunLong();
+                    break;
                 // Hooks can only be installed once per process, so each setup is its own run.
                 case "hooks-vr":
                     HookTests.Run(submersedVr: true);
@@ -103,7 +124,7 @@ internal static class Program
                     HookTests.Run(submersedVr: false);
                     break;
                 default:
-                    Console.WriteLine($"Unknown test group '{which}'. Use all, hooks-vr or hooks-flat.");
+                    Console.WriteLine($"Unknown test group '{which}'. Use all, tennis, tennis-long, hooks-vr or hooks-flat.");
                     return 2;
             }
         }

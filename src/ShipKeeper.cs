@@ -165,7 +165,7 @@ internal static class ShipKeeper
 
     public static List<Ship> Ships => _ships;
 
-    /// <summary>Called by both the machines and the garden. The second one finds it done.</summary>
+    /// <summary>Called by everything that needs a keeper. Only the first call does something.</summary>
     public static void Register()
     {
         if (!_listening)
@@ -205,7 +205,7 @@ internal static class ShipKeeper
             _nextSearch = now + SearchEvery;
             Search();
         }
-        bool wanted = ShipMachines.Wanted || FishTank.Wanted;
+        bool wanted = ShipMachines.Wanted || FishTank.Wanted || EggTank.Wanted;
         for (int i = _ships.Count - 1; i >= 0; i--)
         {
             Ship ship = _ships[i];

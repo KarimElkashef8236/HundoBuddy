@@ -19,6 +19,13 @@ internal static class ShipHullTests
 
     public static void Run()
     {
+        var holes = new HoleNews();
+        bool old = holes.IsNews(3, 100f) || holes.IsNews(3, 101f), torn = holes.IsNews(4, 110f) && holes.IsNews(4, 165f);
+        Check("trouble: a hole counts while it is news, not for hours", !old && torn && !holes.IsNews(4, 175f), $"{old} {torn}");
+        Check("trouble: one that is patched isn't news, the next one is", !holes.IsNews(2, 180f) && holes.IsNews(3, 185f) && !holes.IsNews(0, 186f));
+        holes.Forget();
+        Check("trouble: nor are the holes of the next ship", !holes.IsNews(5, 190f));
+
         Members();
         Health();
         Voice();

@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HundoBuddy;
 
 /// <summary>
-/// The power cell or decoy in a friend's hand.
+/// The power cell, the bottle or whatever else a friend carries in their hand.
 ///
 /// What you carry aboard is in your bag, as far as the game and Nitrox know, so your friend saw an empty fist going to
 /// the slot. Now your game says what your hand picks up and when it is empty again, and theirs hangs the same picture in
@@ -26,10 +26,11 @@ internal static class FriendCarry
     // How long to wait for a friend's hands to be drawn, and how long after they are gone, as when a friend drops out.
     private const float NotYet = 60f, NoMore = 5f;
 
-    // The place in this list is what travels, so only add at the end. An empty hand comes first.
+    // The place in this list is what travels, so only add at the end. An empty hand comes first. Everything else travels
+    // as the game's own number for it. To HundoBuddy 0.6.0 that hand is empty.
     private static readonly TechType[] Things = { TechType.None, TechType.PowerCell, TechType.PrecursorIonPowerCell, TechType.CyclopsDecoy };
 
-    private static readonly byte[] Told = new byte[2];
+    private static readonly TechType[] Told = new TechType[2];
     private static readonly List<Load> Loads = new();
     private static float _tellAt = float.PositiveInfinity;
 
@@ -42,7 +43,7 @@ internal static class FriendCarry
     /// <summary>What your hand carries from now on. None for an empty hand.</summary>
     public static void Tell(int hand, TechType type)
     {
-        byte thing = Number(Plugin.ShareMyHands.Value ? type : TechType.None);
+        TechType thing = Plugin.ShareMyHands.Value ? type : TechType.None;
         if (thing != Told[hand])
         {
             Told[hand] = thing;
@@ -51,7 +52,20 @@ internal static class FriendCarry
     }
 
     private static void Send(int hand) =>
-        PeerEvents.Send(PeerEvents.Carried, Pack(hand == 0, Told[hand]), Vector3.zero, Quaternion.identity);
+        PeerEvents.Send(PeerEvents.Carried, Pack(hand == 0, Number(Told[hand])), new Vector3((int)Told[hand], 0f, 0f), Quaternion.identity);
+
+    /// <summary>What you see this friend carry in that hand. None for an empty hand, and for a tool: that is Nitrox's.</summary>
+    public static TechType Shows(ushort friend, bool left)
+    {
+        foreach (Load load in Loads)
+        {
+            if (load.Friend == friend && load.Left == left)
+            {
+                return load.Type;
+            }
+        }
+        return TechType.None;
+    }
 
     internal static byte Number(TechType type) => (byte)Math.Max(0, Array.IndexOf(Things, type));
 
@@ -64,9 +78,14 @@ internal static class FriendCarry
         type = data >> 1 < Things.Length ? Things[data >> 1] : TechType.None;
     }
 
+    /// <summary>What is carried, when the list says nothing about it.</summary>
+    internal static TechType ByNumber(TechType listed, float number) =>
+        listed == TechType.None && number >= 1f && number < 1 << 24 ? (TechType)(int)number : listed;
+
     private static void Received(ushort sender, byte data, Vector3 position, Quaternion rotation)
     {
         Unpack(data, out bool left, out TechType type);
+        type = data >> 1 == 0 ? ByNumber(type, position.x) : type;
         for (int i = Loads.Count - 1; i >= 0; i--)
         {
             if (Loads[i].Friend == sender && Loads[i].Left == left)
@@ -87,7 +106,7 @@ internal static class FriendCarry
             _tellAt = float.PositiveInfinity;
             for (int hand = 0; hand < Told.Length; hand++)
             {
-                if (Told[hand] != 0)
+                if (Told[hand] != TechType.None)
                 {
                     Send(hand);
                 }
@@ -106,8 +125,12 @@ internal static class FriendCarry
             }
             else if (now > load.KeepUntil)
             {
-                Remove(i);
-                continue;
+                if (NitroxBridge.FindRemote(load.Friend) == null)
+                {
+                    Remove(i);
+                    continue;
+                }
+                load.KeepUntil = now + NoMore; // They are still here, and may carry it for the whole evening.
             }
             if (shown && !load.Picture) // Also after they got a new body.
             {
@@ -135,7 +158,7 @@ internal static class FriendCarry
         {
             Remove(i);
         }
-        Told[0] = Told[1] = 0;
+        Told[0] = Told[1] = TechType.None;
         _tellAt = float.PositiveInfinity;
     }
 }

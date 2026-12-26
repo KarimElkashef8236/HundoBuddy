@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using HundoBuddy.Tennis;
+using UnityEngine;
+using B = HundoBuddy.Tennis.PanelButton;
+
+namespace HundoBuddyTests.Tennis;
+
+using Phase = HundoBuddy.Tennis.Phase; // The game has a Phase, too.
+
+/// <summary>The panel's layout, and the words on it and on the boards.</summary>
+internal static class PanelTests
+{
+    /// <summary>The sets of buttons that there are, with the longest titles, and one that is too much for one page.</summary>
+    internal static readonly (string Title, B[] Buttons)[] Sets =
+    {
+        ("Swing your arm once all around. Is the room free? Wrist straps on. The table isn't real, don't lean on it.", new[] { B.AllFree, B.Leave }),
+        ("Play alone. Table +2 cm", new[] { B.Friendly, B.Club, B.Strong, B.Machine, B.NextPage, B.Leave }),
+        ("Play alone. Table +2 cm", new[] { B.Lower, B.Higher, B.SitsWrong, B.StandHere, B.GameMenu, B.NextPage }),
+        ("Warm-up. Table +2 cm", new[] { B.PlayForPoints, B.SitsWrong, B.Lower, B.Higher, B.NextPage, B.Leave }),
+        ("Your last match, 1-0, 5:7. Table +2 cm", new[] { B.PlayForPoints, B.GoOn, B.Lower, B.Higher, B.NextPage, B.Leave }),
+        ("Ben wants to play for points. Best of 3, normal serves, a little help.", new[] { B.Yes, B.NotYet }),
+        ("Match", new[] { B.TimeOut, B.WrongCall, B.SitsWrong, B.GameMenu, B.Leave }),
+        ("Computer: medium", new[] { B.TimeOut, B.WrongCall, B.SitsWrong, B.Back, B.GameMenu, B.Leave }),
+        ("Ball machine: Easy", new[] { B.Machine, B.Again, B.SitsWrong, B.Back, B.GameMenu, B.Leave }),
+        ("What should it have been?", new[] { B.PlayAgain, B.MyPoint, B.FriendsPoint, B.Back }),
+        ("Hold the grip of your free hand and move it. The bat follows.", new[] { B.Keep, B.Undo, B.Reset, B.NextPage, B.Leave }),
+        ("Buzz 25, sound -10, bat ahead 15, in thousandths of a second", new[] { B.BuzzEarlier, B.BuzzLater, B.SoundEarlier, B.SoundLater, B.NextPage, B.Back }),
+        ("Buzz 25, sound -10, bat ahead 15, in thousandths of a second", new[] { B.BatLess, B.BatMore, B.Back }),
+        ("Next game", new[] { B.Ready, B.WrongCall, B.StandHere, B.GameMenu, B.Leave }),
+        ("Turn the way you want to play and look straight ahead. Then pull the trigger of your free hand.", new[] { B.Back, B.GameMenu, B.Leave }),
+        ("Waiting for your friend's answer", new[] { B.Back, B.Leave }),
+        ("Game over", new[] { B.Again, B.WrongCall, B.Back, B.GameMenu, B.Leave }),
+        ("Game over", new[] { B.Again, B.WrongCall, B.WarmUp, B.GameMenu, B.Leave }),
+        ("Game over", new[] { B.Again, B.WarmUp, B.GameMenu, B.Leave }),
+        ("One alone, then a pair", new[] { B.StandHere, B.Lower, B.Higher, B.Leave }),
+        ("Too much for one page", new[] { B.Friendly, B.Club, B.Strong, B.Machine, B.SitsWrong, B.Lower, B.Higher, B.StandHere, B.GameMenu, B.Leave }),
+    };
+
+    public static void Run()
+    {
+        Layout();
+        Standing();
+        Buttons();
+        Guide();
+        Boards();
+    }
+
+    private static void Check(string name, bool ok, string detail = "") => Program.Check("tennis panel: " + name, ok, detail);
+
+    private static void Layout()
+    {
+        string lost = "", broken = "", leaves = "", overlaps = "", missed = "";
+        foreach ((string title, B[] buttons) in Sets)
+        {
+            var layout = new TennisPanelLayout();
+            layout.Set(buttons);
+            var found = new List<B>();
+            for (int page = 0; page < layout.Pages; page++)
+            {
+                var spots = new List<(int Place, TennisBoardLayout.Spot At)> { (-1, layout.TitleSpot(page)) };
+                for (int place = 0; place < TennisPanelLayout.Places; place++)
+                {
+                    B button = layout.At(page, place);
+                    if (button == B.None)
+                    {
+                        continue;
+                    }
+                    found.Add(button);
+                    spots.Add((place, layout.SpotOf(page, place)));
+                    if (button is B.Higher or B.BuzzLater or B.SoundLater or B.BatMore && (place % 2 == 0 || layout.At(page, place - 1) != button - 1))
+                    {
+                        broken += $" {button} of {title}";
+                    }
+                    if (button == B.Leave && (page < layout.Pages - 1 || layout.Hit(page, 90f, -90f) != place || layout.Hit(page, -90f, -90f) == place))
+                    {
+                        leaves += $" {title}";
+                    }
+                }
+                AddCorners(layout, spots);
+                overlaps += Overlaps(spots) ? $" {title}" : "";
+                missed += spots.Any(one => one.Place >= 0 && !IsHit(layout, page, one.Place, one.At)) ? $" {title}" : "";
+                missed += spots[0].Place == -1 && layout.Hit(page, spots[0].At.X, spots[0].At.Y) != -1 ? $" the title {title}" : "";
+            }
+            bool isAll = found.OrderBy(b => b).SequenceEqual(buttons.Where(b => b is not (B.Back or B.NextPage)).OrderBy(b => b))
+                && layout.HasBack == buttons.Contains(B.Back) && layout.HasMore == (buttons.Contains(B.NextPage) || layout.Pages > 1);
+            lost += isAll ? "" : $" {title}";
+        }
+        Check("every button of every page is there once", lost == "", lost);
+        Check("less and more are side by side", broken == "", broken);
+        Check("Leave is always at the lower right", leaves == "", leaves);
+        Check("nothing lies over anything else, or beside the panel", overlaps == "", overlaps);
+        Check("a finger finds the button it is on", missed == "", missed);
+
+        var one = new TennisPanelLayout();
+        one.Set(new[] { B.Ready, B.Leave });
+        Check("beside the panel there is nothing", one.Hit(0, 180f, -90f) == -1 && one.Hit(0, 90f, -140f) == -1 && one.Hit(0, 140f, 105f) == -1);
+        Check("the buttons are bigger than 9 x 6 cm", TennisPanelLayout.ButtonWidth > 150f && TennisPanelLayout.ButtonHeight > 60f);
+        one.Set(new[] { B.Ready, B.NextPage });
+        Check("the caller's next page is the caller's", one.After(0) == -1);
+        one.Set(Sets[Sets.Length - 1].Buttons);
+        Check("its own pages go round", one.Pages == 2 && one.After(0) == 1 && one.After(1) == 0);
+        one.Set(new B[0]);
+        Check("no buttons are fine, too", one.Pages == 1 && !one.HasMore && !one.HasBack);
+    }
+
+    private static void AddCorners(TennisPanelLayout layout, List<(int Place, TennisBoardLayout.Spot At)> spots)
+    {
+        if (layout.HasBack)
+        {
+            spots.Add((TennisPanelLayout.Arrow, TennisPanelLayout.BackSpot));
+        }
+        if (layout.HasMore)
+        {
+            spots.Add((TennisPanelLayout.More, TennisPanelLayout.MoreSpot));
+        }
+    }
+
+    private static bool Overlaps(List<(int Place, TennisBoardLayout.Spot At)> spots)
+    {
+        for (int i = 0; i < spots.Count; i++)
+        {
+            TennisBoardLayout.Spot a = spots[i].At;
+            if (Math.Abs(a.X) + a.Width / 2f > TennisPanelLayout.Width / 2f - 7f || Math.Abs(a.Y) + a.Height / 2f > TennisPanelLayout.Height / 2f - 7f)
+            {
+                return true;
+            }
+            for (int k = 0; k < i; k++)
+            {
+                TennisBoardLayout.Spot b = spots[k].At;
+                if (Math.Abs(a.X - b.X) < (a.Width + b.Width) / 2f + 7f && Math.Abs(a.Y - b.Y) < (a.Height + b.Height) / 2f + 7f)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static bool IsHit(TennisPanelLayout layout, int page, int place, TennisBoardLayout.Spot at)
+    {
+        float x = at.Width / 2f, y = at.Height / 2f;
+        return layout.Hit(page, at.X - x, at.Y) == place && layout.Hit(page, at.X + x, at.Y) == place && layout.Hit(page, at.X, at.Y - y) == place
+            && layout.Hit(page, at.X, at.Y + y) == place && layout.Hit(page, at.X, at.Y) == place;
+    }
+
+    private static Vector3 Turn(Vector3 at, float lean, float turn)
+    {
+        double a = lean * Math.PI / 180, b = turn * Math.PI / 180;
+        var leaned = new Vector3(at.x, (float)(at.y * Math.Cos(a) - at.z * Math.Sin(a)), (float)(at.y * Math.Sin(a) + at.z * Math.Cos(a)));
+        return new Vector3((float)(leaned.x * Math.Cos(b) + leaned.z * Math.Sin(b)), leaned.y, (float)(leaned.z * Math.Cos(b) - leaned.x * Math.Sin(b)));
+    }
+
+    /// <summary>The corners of the panel at all four places, in the axes of the table.</summary>
+    internal static IEnumerable<Vector3> Corners()
+    {
+        foreach (Side end in new[] { Side.A, Side.B })
+        {
+            foreach (bool isLeft in new[] { true, false })
+            {
+                TennisPanelLayout.Stand(end, isLeft, out Vector3 place, out float lean, out float turn);
+                foreach (int x in new[] { -1, 1 })
+                {
+                    foreach (int y in new[] { -1, 1 })
+                    {
+                        yield return place + Turn(new Vector3(x * TennisPanelLayout.Width, y * TennisPanelLayout.Height, 0f) * 0.0005f, lean, turn);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void Standing()
+    {
+        TennisPanelLayout.Stand(Side.A, true, out Vector3 left, out _, out _);
+        TennisPanelLayout.Stand(Side.B, true, out Vector3 other, out _, out _);
+        // A looks along +z, so his left is -x. For B it is +x.
+        Check("on the left of whoever stands there", left.x < -0.9f && left.z < -1.7f && other.x > 0.9f && other.z > 1.7f);
+        bool faces = true, high = true;
+        foreach (Side end in new[] { Side.A, Side.B })
+        {
+            foreach (bool isLeft in new[] { true, false })
+            {
+                TennisPanelLayout.Stand(end, isLeft, out Vector3 place, out float lean, out float turn);
+                Vector3 eyes = new(0f, 0.85f, end == Side.A ? -2.12f : 2.12f), away = Turn(Vector3.forward, lean, turn);
+                faces &= Vector3.Dot((place - eyes).normalized, away) > 0.985f;
+                high &= Turn(Vector3.up, lean, turn).y > 0.7f && Math.Abs(Turn(Vector3.right, lean, turn).y) < 1e-4f;
+            }
+        }
+        Check("it faces you", faces);
+        Check("and stands upright", high);
+        Check("clear of the table", Corners().All(at => Math.Abs(at.x) > TennisPaint.Wide / 2f + 0.02f || Math.Abs(at.z) > TennisPaint.Long / 2f + 0.02f));
+    }
+
+    /// <summary>What GUIDE.md puts in quotation marks has to be on a button, word for word, or nobody finds it.</summary>
+    private static void Guide()
+    {
+        string guide = TableTennisTests.Data("GUIDE.md");
+        int start = guide.IndexOf("\n## Table tennis", StringComparison.Ordinal);
+        string about = guide.Substring(start, guide.IndexOf("\n## ", start + 5, StringComparison.Ordinal) - start);
+        var quoted = Regex.Matches(about, "\"([^\"]+)\"").Cast<Match>().Select(match => match.Groups[1].Value).Where(text => text != "Free hand").ToList();
+        var words = Enum.GetValues(typeof(B)).Cast<B>().Select(TennisWords.Button).ToList();
+        Check("the guide calls every button by its name", quoted.Count > 15 && quoted.All(words.Contains), string.Join(", ", quoted.Where(text => !words.Contains(text))));
+        PageFacts none = default;
+        bool isWhere = TennisPages.Next(PageKind.WarmUp) == PageKind.WarmUpMore && TennisPages.Buttons(PageKind.WarmUpMore, none).Contains(B.StandHere)
+            && TennisPages.Buttons(PageKind.WarmUp, none).Contains(B.NextPage) && TennisPages.Buttons(PageKind.WarmUp, none).Contains(B.Higher);
+        Check("and they are where it says", isWhere);
+    }
+
+    private static void Buttons()
+    {
+        var words = Enum.GetValues(typeof(B)).Cast<B>().Where(b => b != B.None).Select(TennisWords.Button).ToList();
+        Check("every button has words of its own", words.All(w => w.Length is > 1 and <= 17) && words.Distinct().Count() == words.Count,
+            string.Join(", ", words.Where(w => w.Length is < 2 or > 17)));
+        Check("in letters that every font has", words.All(w => w.All(c => c is >= ' ' and <= '~')));
+        Check("and none that has to be broken", words.All(w => w.Split(' ').All(part => part.Length <= 9)), string.Join(", ", words.Where(w => w.Split(' ').Any(part => part.Length > 9))));
+    }
+
+    // ---------- The boards ----------
+
+    private static string Lines(FakeReferee referee, string reason = "", string extra = null)
+    {
+        TennisWords.Lines lines = TennisWords.Say(referee, "Ann", "Ben", reason, extra);
+        return $"{lines.Main ?? "-"} | {lines.Small ?? "-"}";
+    }
+
+    private static ScoreNow Score(int a, int b, int gamesA = 0, int gamesB = 0) => new() { A = a, B = b, GamesA = gamesA, GamesB = gamesB, Server = Side.A };
+
+    private static Call Point(Side winner, byte why) => new() { Verdict = Verdict.Point, For = winner, Why = why };
+
+    private static void Says(string what, FakeReferee referee, string wanted, string reason = "", string extra = null)
+    {
+        string said = Lines(referee, reason, extra);
+        Check($"the board says {what}", said == wanted, said);
+    }
+
+    private static void Boards()
+    {
+        Says("nothing at the start", new FakeReferee(), "- | -");
+        Says("why a point ended", new FakeReferee { Phase = Phase.Called, Score = Score(3, 2), Strokes = 4, LastCall = Point(Side.A, 3) }, "Out | 58 km/h", "Out", "58 km/h");
+        Says("an ace", new FakeReferee { Phase = Phase.Called, Score = Score(3, 2), Strokes = 1, LastHitter = Side.A, LastCall = Point(Side.A, 1) }, "Ace! | -", "Double bounce");
+        Says("no ace when the return failed", new FakeReferee { Phase = Phase.Called, Score = Score(3, 2), Strokes = 1, LastHitter = Side.B, LastCall = Point(Side.A, 4) },
+            "Net | -", "Net");
+        Says("why until the next serve", new FakeReferee { Phase = Phase.Hold, Score = Score(3, 2), LastCall = Point(Side.A, 3) }, "Out | -", "Out");
+        Says("game point", new FakeReferee { Phase = Phase.Hold, Score = Score(10, 8), LastCall = Point(Side.A, 3) }, "Game point for Ann | Out", "Out");
+        Says("match point", new FakeReferee { Phase = Phase.Hold, Score = Score(9, 10, 0, 1) }, "Match point for Ben | -");
+        Says("ten all", new FakeReferee { Phase = Phase.Hold, Score = Score(10, 10, 1, 1) }, "10:10, one serve each | -");
+        Says("a point ahead after that", new FakeReferee { Phase = Phase.Hold, Score = Score(12, 11, 1, 1) }, "Match point for Ann | -");
+        Says("a second serve", new FakeReferee { Phase = Phase.Hold, Score = Score(1, 1), IsSecondServe = true, LastCall = new Call { Verdict = Verdict.Again, Why = 10 } },
+            "Second serve | Serve into the net", "Serve into the net");
+        Says("to toss again", new FakeReferee { Phase = Phase.Hold, Score = Score(10, 1), LastCall = new Call { Verdict = Verdict.Again, Why = 20 } },
+            "Toss again | Game point for Ann", "Toss again");
+        Says("a warning", new FakeReferee { Phase = Phase.Hold, Score = Score(1, 1), LastCall = new Call { Verdict = Verdict.Warning, Why = 15 } }, "Warning: toss it higher | -", "Toss it higher");
+        Says("a long rally", new FakeReferee { Phase = Phase.Fly, Score = Score(10, 1), Strokes = 14 }, "14 strokes | Game point for Ann");
+        Says("nothing in a short one", new FakeReferee { Phase = Phase.Fly, Score = Score(1, 1), Strokes = 9 }, "- | -");
+        Says("a pause and its reason", new FakeReferee { Phase = Phase.Paused, Score = Score(1, 1), LastCall = new Call { Why = 40 } }, "Pause: headset off | -", "Pause: headset off");
+        Says("a break", new FakeReferee { Phase = Phase.Interval, Score = Score(0, 0, 1) }, "Short break | Press Ready to go on");
+        ScoreNow over = Score(5, 11, 1, 3);
+        over.IsOver = true;
+        over.Winner = Side.B;
+        Says("who won", new FakeReferee { Phase = Phase.Over, Score = over, Games = new[] { "11:7", "4:11", "9:11", "5:11" } }, "Ben wins 3:1 | 7:11   11:4   11:9   11:5");
+        Check("the games of a match read as its result does", TennisWords.Games(new FakeReferee { Score = over, Games = new[] { "11:7", "4:11" } }) == "7:11   11:4"
+            && TennisWords.Games(new FakeReferee { Score = Score(0, 0, 2), Games = new[] { "11:7", "12:10" } }) == "11:7   12:10" && TennisWords.Games(new FakeReferee()) is null or "");
+        var games = new[] { "7:11", "11:8" };
+        Says("who has won the game, with its last point", new FakeReferee { Phase = Phase.Called, Score = Score(0, 0, 1, 1), LastCall = Point(Side.A, 3), Games = games },
+            "Ann wins the game 11:8 | Out", "Out");
+        Says("the same in the break after it", new FakeReferee { Phase = Phase.Interval, Score = Score(0, 0, 0, 1), Games = new[] { "7:11" } },
+            "Ben wins the game 11:7 | Press Ready to go on");
+        Says("nothing of it when the first rally of the next game is a let", new FakeReferee
+            { Phase = Phase.Called, Score = Score(0, 0, 1, 1), LastCall = new Call { Verdict = Verdict.Let, Why = 30 }, Games = games }, "Net serve | -", "Net serve");
+        Says("nor with a point in the next game", new FakeReferee { Phase = Phase.Called, Score = Score(1, 0, 1, 1), LastCall = Point(Side.A, 3), Games = games }, "Out | -", "Out");
+        var warm = new MatchRules { Mode = PlayMode.Free };
+        Says("the warm-up", new FakeReferee { Rules = warm }, "Warm-up | Record: 47", "", "Record: 47");
+        Says("strokes in a row", new FakeReferee { Rules = warm, Strokes = 12 }, "strokes in a row | -");
+        Check("numbers are made once", ReferenceEquals(TennisWords.Number(7), TennisWords.Number(7)) && TennisWords.Number(7) == "7" && TennisWords.Number(140) == "140"
+            && TennisWords.Number(-1) == "-1");
+    }
+}

@@ -27,7 +27,8 @@ internal static class BoardGames
     {
         _tables = config.Bind("Together", "TableGames", true,
             "Noughts and crosses, four in a row, and rock, paper, scissors on a bar table, desk or counter aboard, with a friend or against "
-            + "the computer. In VR, lay an open hand on the table for a second. On a monitor, look at the table top and click.");
+            + "the computer. In VR, lay an open hand on the table for a second. You can take your pieces from the tray by hand. "
+            + "On a monitor, look at the table top and click.");
         _duels = config.Bind("Together", "RockPaperScissors", true,
             "In VR: face a friend and shake your fists three times together, then show rock, paper or scissors. Scissors is the index finger "
             + "stretched out of the fist. Three rounds win.");
@@ -38,6 +39,7 @@ internal static class BoardGames
     {
         BoardTables.Register();
         BoardPointing.Register();
+        BoardHand.Register();
         LaunchVote.Register();
         PeerEvents.Listen(PeerEvents.BoardGame, Received);
     }
@@ -60,6 +62,10 @@ internal static class BoardGames
         if (TablesOn || DuelsOn)
         {
             BoardPictures.Prepare();
+        }
+        if (TablesOn && Player.main)
+        {
+            BoardPieces.Want();
         }
         Run(Tables, TablesOn, ref _tablesWereOn);
         Run(Duels, DuelsOn, ref _duelsWereOn);
@@ -88,6 +94,7 @@ internal static class BoardGames
     private static void ResetTables()
     {
         BoardPointing.Reset();
+        BoardHand.Reset();
         BoardTables.Reset();
     }
 

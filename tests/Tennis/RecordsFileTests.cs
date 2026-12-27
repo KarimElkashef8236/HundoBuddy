@@ -32,7 +32,9 @@ internal static class RecordsFileTests
     {
         try
         {
-            return TennisRecords.Read(File.ReadAllText(path)).Best(name);
+            // File.ReadAllText would keep the other thread from swapping the files, and that thread then waits half a minute.
+            using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            return TennisRecords.Read(reader.ReadToEnd()).Best(name);
         }
         catch (IOException)
         {

@@ -12,10 +12,10 @@ namespace HundoBuddy.Tennis;
 /// </summary>
 internal static class TennisQuiet
 {
-    private const float Near = 12f; // Metres. The hall is 6 m long.
+    private const float Near = 12f; // Metres. The hall is 6 m long, and the largest room 10 m from corner to corner.
 
     private static readonly HookGuard Guard = new("leaving out what the hall at the tennis table hides");
-    private static readonly TennisHidden Ship = new();
+    private static readonly TennisHidden Ship = new(), Signs = new();
     private static readonly float[] Distances = new float[32];
     private static readonly GameSwitch Water = new(), Shafts = new(), Fog = new();
 
@@ -65,6 +65,10 @@ internal static class TennisQuiet
                 Guard.Failed(e);
             }
         }
+        if ((_on & QuietStep.HideSigns) != 0)
+        {
+            Signs.Hold();
+        }
         if ((_on & QuietStep.NoWater) != 0 && _surface)
         {
             Water.Hold(_surface.GetVisible(), out bool isAgain);
@@ -92,7 +96,10 @@ internal static class TennisQuiet
         }
     }
 
-    private static readonly QuietStep[] Steps = { QuietStep.CullFar, QuietStep.HideShip, QuietStep.NoWater, QuietStep.NoFog };
+    private static readonly QuietStep[] Steps =
+    {
+        QuietStep.CullFar, QuietStep.HideShip, QuietStep.NoWater, QuietStep.NoFog, QuietStep.HideSigns,
+    };
 
     private static bool GameShowsWater => !Player.main || Player.main.displaySurfaceWater;
 
@@ -114,6 +121,10 @@ internal static class TennisQuiet
                 break;
             case QuietStep.HideShip:
                 Ship.Take(ship.gameObject, kept, alsoCanvases: false);
+                break;
+            case QuietStep.HideSigns:
+                // What sleeps now as well: a warning may light up on a display at any moment.
+                Signs.Take(ship.gameObject, kept, alsoCanvases: true, alsoSleeping: true);
                 break;
             case QuietStep.NoWater:
                 Resolve();
@@ -150,6 +161,9 @@ internal static class TennisQuiet
                 break;
             case QuietStep.HideShip:
                 Ship.Give();
+                break;
+            case QuietStep.HideSigns:
+                Signs.Give();
                 break;
             case QuietStep.NoWater:
                 if (_surface)

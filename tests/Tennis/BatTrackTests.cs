@@ -149,7 +149,7 @@ internal static class BatTrackTests
                     }
                     swing.Push(t, ref shown, track.IsGuessed);
                     fastest = Math.Max(fastest, shown.Speed.Len);
-                    met += swing.Find(ball, 0.0, TennisNumbers.Rim, out _) ? 1 : 0;
+                    met += swing.Find(ball, 0.0, TennisNumbers.Rim(HelpLevel.ALittle), 0.0, out _) ? 1 : 0;
                 }
                 tried++;
             }
@@ -184,7 +184,7 @@ internal static class BatTrackTests
                             swing.Restart();
                         }
                         swing.Push(t, ref shown, track.IsGuessed);
-                        if (track.MayStrike && swing.Find(ball, -0.1, TennisNumbers.Rim, out _))
+                        if (track.MayStrike && swing.Find(ball, -0.1, TennisNumbers.Rim(HelpLevel.ALittle), 0.0, out _))
                         {
                             met++;
                             guessed += swing.IsGuessed ? 1 : 0;
@@ -233,7 +233,7 @@ internal static class BatTrackTests
                         isAnew = isNew; // It was too far off to slide.
                     }
                     swing.Push(t, ref shown, track.IsUnsure);
-                    if (!swing.Find(ball, -0.1, TennisNumbers.Rim, out Contact contact))
+                    if (!swing.Find(ball, -0.1, TennisNumbers.Rim(HelpLevel.ALittle), 0.0, out Contact contact))
                     {
                         continue;
                     }

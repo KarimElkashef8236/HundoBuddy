@@ -25,6 +25,8 @@ internal static class HangHands
         public Vector3 Wrist;         // In the axes of the thing.
         public Quaternion Turn;
         public float Share, HeldAt = -100f;
+        public Transform On;          // One of our handles, when it holds that and not the bare hull. BarHands draws it then.
+        public HandBar Bar;           // Of that handle, in its axes.
     }
 
     private static readonly float[] Grip = { 0.5f, 0.6f, 0.7f, 0.7f, 0.7f }; // As on the wheel, see HelmWheelHands.
@@ -44,12 +46,72 @@ internal static class HangHands
         hand.Turn = Quaternion.Inverse(thing.Rotation) * at.Turn;
         hand.Wrist = palm + Quaternion.Inverse(thing.Rotation) * (at.Wrist - at.Palm);
         hand.Holding = true;
+        hand.On = null;
+    }
+
+    /// <summary>From now on this hand is closed around a handle of the thing.</summary>
+    /// <param name="bar">Where on the handle, in its axes.</param>
+    public static void PutOn(int index, HangThing thing, Transform handle, in HandBar bar, HandPlace at)
+    {
+        Put(index, thing, thing.FromWorld(MiddleOf(handle, bar)), at); // For friends, should the handle disappear.
+        Hands[index].Holding = false;
+        Hands[index].On = handle;
+        Hands[index].Bar = bar;
+        Keep(index);
+    }
+
+    /// <summary>The handle that this hand has, or null.</summary>
+    public static Transform HandleOf(int index) => Hands[index].On;
+
+    /// <summary>How far along a rail this hand has it.</summary>
+    public static float AlongOf(int index) => Hands[index].Bar.Middle.x;
+
+    private static Vector3 MiddleOf(Transform handle, in HandBar bar) => handle.position + handle.rotation * bar.Middle;
+
+    /// <summary>Called every frame while the hand holds on.</summary>
+    public static void Keep(int index)
+    {
+        Hand hand = Hands[index];
+        LookAfter(hand);
+        if (hand.On && HelmWheelHands.TryWrist(index, out Vector3 real, out _)
+            && (real - MiddleOf(hand.On, hand.Bar)).sqrMagnitude < _tooFar * _tooFar)
+        {
+            BarHands.Hold(index, hand.On, hand.Bar);
+        }
+    }
+
+    /// <summary>
+    /// The handle in this hand was taken away, by its setting for example. You still hang on, so the hand is drawn where it
+    /// was from now on. Otherwise it would drop back to your real one, while your friends still see it up there.
+    /// </summary>
+    private static void LookAfter(Hand hand)
+    {
+        if (hand.On is not null && !hand.On)
+        {
+            hand.On = null;
+            hand.Holding = hand.Thing != null;
+        }
     }
 
     /// <summary>Where the wrist of the hand is drawn, in the axes of the thing.</summary>
-    public static Vector3 WristOf(int index) => Hands[index].Wrist;
+    public static Vector3 WristOf(int index)
+    {
+        Hand hand = Hands[index];
+        if (!hand.On || hand.Thing == null || !HelmWheelHands.TryWrist(index, out Vector3 real, out Quaternion turn))
+        {
+            return hand.Wrist;
+        }
+        // The shell of a suit moves under its rider, and the handle with it.
+        Quaternion back = Quaternion.Inverse(hand.On.rotation);
+        hand.Bar.Fit(index == 0, back * (real - hand.On.position), back * turn, out Vector3 wrist, out _);
+        return hand.Wrist = hand.Thing.FromWorld(hand.On.position + hand.On.rotation * wrist);
+    }
 
-    public static void TakeOff(int index) => Hands[index].Holding = false;
+    public static void TakeOff(int index)
+    {
+        Hands[index].Holding = false;
+        Hands[index].On = null;
+    }
 
     public static void Reset()
     {
@@ -58,6 +120,7 @@ internal static class HangHands
             hand.Holding = false;
             hand.Share = 0f;
             hand.Thing = null;
+            hand.On = null;
         }
     }
 
@@ -82,9 +145,10 @@ internal static class HangHands
     private static void Draw(int index, Transform bone, Transform elbow)
     {
         Hand hand = Hands[index];
+        LookAfter(hand);
         if (!hand.Holding && hand.Share <= 0f && Time.unscaledTime - hand.HeldAt > FingersRest)
         {
-            hand.Thing = null;
+            hand.Thing = hand.On ? hand.Thing : null;
             return;
         }
         if (!ReferenceEquals(hand.Bone, bone))

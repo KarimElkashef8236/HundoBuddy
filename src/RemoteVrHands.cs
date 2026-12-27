@@ -41,6 +41,8 @@ internal sealed partial class RemoteVrHands : MonoBehaviour
         public Vector3 Position;
         public Quaternion Rotation = Quaternion.identity;
         public RemoteFingers Fingers;   // null when this hand's fingers can't be posed
+        public bool IsLonger;           // it has grown for this picture, see Lengthen
+        public Vector3 ShoulderWas, ElbowWas, WristWas;
         public Vector3 Palm;            // from the wrist to the middle of the palm, in the hand bone's own directions
     }
 
@@ -203,6 +205,7 @@ internal sealed partial class RemoteVrHands : MonoBehaviour
         {
             return;
         }
+        Straighten();
         bool atHelm = FollowHelm();
         bool fresh = Time.time - _receivedAt < FreshFor && Plugin.ShowOtherHands.Value && (atHelm || !NitroxBridge.InVehicleOrChair(_remote));
         _pda?.Follow(fresh && (_latest.Flags & HandCodec.FlagPda) != 0);
@@ -259,6 +262,8 @@ internal sealed partial class RemoteVrHands : MonoBehaviour
             return;
         }
 
+        Bow(); // First, because the arms begin at the shoulders.
+        KeepBody(IsAtTable || _bowShare > 0f);
         if (IsAtTable)
         {
             ApplyAtTable(_ik.solver);
@@ -368,6 +373,8 @@ internal sealed partial class RemoteVrHands : MonoBehaviour
     {
         if (_ik && _active)
         {
+            Straighten();
+            KeepBody(false);
             _ik.solver.OnPreUpdate -= ApplyHands;
         }
         foreach (Arm arm in new[] { _left, _right })

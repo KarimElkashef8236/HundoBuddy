@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HundoBuddy;
+using HundoBuddy.Art;
 using UnityEngine;
 using static HundoBuddyTests.Program;
 using Random = System.Random;
@@ -32,6 +33,15 @@ internal static class BoardGamesTests
         Leaving();
         Numbers();
         Pointing();
+        Fists();
+        Trays();
+        Ways();
+        RoundTheRack();
+        Heaps();
+        FromTheHand();
+        Sets();
+        InTheHand();
+        RealBoards();
     }
 
     private static ulong Bits(params int[] places) => places.Aggregate(0UL, (all, place) => all | (1UL << place));
@@ -463,7 +473,14 @@ internal static class BoardGamesTests
             && BoardWords.Status(state, Ben, id => id != Ann, Name, new bool[2]) == "Your turn. Sit down with a first move"
             && BoardWords.Status(Then(Then(state, Ann, 0), Ben, 1), Ben, id => id != Ann, Name, new bool[2]) == "Ann has left",
             BoardWords.Status(Then(Then(state, Ann, 0), Ben, 1), Ben, id => id != Ann, Name, new bool[2]));
+        BoardState begun = Then(state, Ann, 0), four = Start(BoardGame.Four);
+        Check("words: before the first move they say that a hand can take a piece", BoardWords.Hint(state, Ann, Everyone) == "Take a cross from your tray"
+            && BoardWords.Hint(begun, Ben, Everyone) == "Take a ring from your tray" && BoardWords.Hint(four, Ann, Everyone) == "Take a disc from your tray"
+            && BoardWords.Hint(Then(Start(BoardGame.Noughts, false), Ann, 0), Ann, Everyone) == "");
+        Check("words: and only then, to whoever has the move", BoardWords.Hint(begun, Ann, Everyone) == "" && BoardWords.Hint(state, Ben, Everyone) == ""
+            && BoardWords.Hint(Then(begun, Ben, 1), Ann, Everyone) == "" && BoardWords.Hint(Start(BoardGame.Signs), Ann, Everyone) == "" && BoardWords.Hint(default, Ann, Everyone) == "");
         Won();
+        Check("words: the hint doesn't take the place of a score", BoardWords.Hint(_won, Ann, Everyone) == "" && BoardWords.Hint(_won, Ben, Everyone) == "");
         Check("words: the end", Status(_won, Ann) == "You win!" && Status(_won, Ben) == "Ann wins!" && BoardWords.Score(_won, Ann, Name) == "You 1 : 0 Ben"
             && BoardWords.Score(_won, Ben, Name) == "You 0 : 1 Ann" && BoardWords.Score(_won, Cat, Name) == "Ann 1 : 0 Ben" && BoardWords.Score(state, Ann, Name) == "");
         BoardState signs = Start(BoardGame.Signs);
@@ -746,5 +763,581 @@ internal static class BoardGamesTests
             drawn &= pixels.Any(p => p == 255 || (picture == BoardPicture.Hole && p > 100)) && pixels[0] == 0;
         }
         Check("pictures: every one has something in the middle and nothing in the corner", drawn);
+    }
+
+    // What came of a press at 90 frames a second: the frame in which it counted, or -1. "other" is A or the mouse.
+    private static int Counted(Func<int, FistPress.Hand> left, Func<int, FistPress.Hand> right = null, Func<int, bool> other = null, Func<int, int> on = null, Func<int, bool> asked = null)
+    {
+        var presses = new FistPress();
+        int counted = -1;
+        for (int frame = 0; frame < 270; frame++)
+        {
+            if ((asked == null || asked(frame)) && presses.Comes(other != null && other(frame), left(frame), right?.Invoke(frame) ?? default, on?.Invoke(frame) ?? 4, 10f + frame / 90f))
+            {
+                if (counted >= 0)
+                {
+                    return -2; // Twice.
+                }
+                counted = frame;
+            }
+        }
+        return counted;
+    }
+
+    private static void Fists()
+    {
+        static FistPress.Hand Hand(bool pulls, bool has, bool reaches) => new(pulls, has, reaches);
+        Func<int, FistPress.Hand> press = f => Hand(f == 5, false, false), idle = _ => default;
+        Check("fist: a trigger away from the trays presses at once, left and right", Counted(press) == 5 && Counted(idle, press) == 5);
+        Check("fist: A and the mouse always do", Counted(f => Hand(false, true, false), other: f => f == 5) == 5 && Counted(f => Hand(false, false, true), other: f => f == 5) == 5);
+        // The hand closes on a piece: first the grip, first the trigger, or both at once.
+        Check("fist: a hand that has a piece doesn't press", Counted(f => Hand(f == 8, f >= 5, false)) == -1 && Counted(idle, f => Hand(f == 8, f >= 5, false)) == -1);
+        bool dropped = true;
+        for (int later = 0; later < 17; later++)
+        {
+            Func<int, FistPress.Hand> closes = f => Hand(f == 5, f >= 5 + later, f < 5 + later);
+            dropped &= Counted(closes) == -1 && Counted(idle, closes) == -1;
+        }
+        Check("fist: nor one whose grip follows within the time of a fist", dropped);
+        int waited = Counted(f => Hand(f == 5, false, true));
+        Check("fist: a real press beside the tray counts, a little later", waited >= 5 + 17 && waited <= 5 + 20, $"{(waited - 5) / 90f:0.00} s");
+        Check("fist: but not on another square than the one it was on", Counted(f => Hand(f == 5, false, true), on: f => f < 12 ? 4 : 5) == -1
+            && Counted(f => Hand(f == 5, false, true), on: f => f == 12 ? 5 : 4) == -1);
+        Check("fist: nor much later, when the laser comes back", Counted(f => Hand(f == 5, false, true), asked: f => f < 10 || f > 120) == -1);
+        Check("fist: the other hand can press meanwhile", Counted(f => Hand(f == 5, f >= 9, f < 9), f => Hand(f == 11, false, false)) == 11);
+        Check("fist: opening the hand presses nothing", Counted(f => Hand(false, f < 50, f >= 50)) == -1);
+    }
+
+    // ---------- The real pieces ----------
+
+    private static readonly BoardGame[] WithPieces = { BoardGame.Noughts, BoardGame.Four };
+
+    private static float Apart(PiecePose one, PiecePose other) =>
+        Vector3.Distance(one.Place, other.Place) + (1f - Math.Abs(one.Turn.x * other.Turn.x + one.Turn.y * other.Turn.y + one.Turn.z * other.Turn.z + one.Turn.w * other.Turn.w));
+
+    private static void Trays()
+    {
+        bool clear = true, onTable = true, own = true;
+        foreach (BoardGame game in WithPieces)
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                for (int slot = 0; slot < BoardPoses.PerSide(game); slot++)
+                {
+                    Vector3 at = BoardPoses.InTray(game, side, slot).Place;
+                    own &= at.x < 0f == (side == 0);
+                    onTable &= at.y > 0f && at.y < 0.05f;
+                    // The panels in front of you, on the desk and on the counter, begin 171 mm from the middle.
+                    clear &= Math.Abs(at.z) + 0.045f < 0.171f && Math.Abs(at.x) + 0.045f < 0.355f && Math.Abs(at.x) - 0.045f > 0.166f;
+                }
+            }
+        }
+        Check("pieces: every tray is on the table, beside the board and clear of the panels", clear && onTable);
+        Check("pieces: the first side has its tray on the left", own);
+        float[] trough = Enumerable.Range(0, BoardPoses.Discs).Select(slot => BoardPoses.InTray(BoardGame.Four, 0, slot).Place.z).ToArray(), row = trough.OrderBy(z => z).ToArray();
+        float next = Enumerable.Range(1, row.Length - 1).Min(i => row[i] - row[i - 1]);
+        Check("pieces: discs in the trough don't cut into each other", next > 2f * BoardPoses.DiscThick, $"{next * 1000f:0.0} mm");
+        Check("pieces: discs are taken from both ends of the trough in turn", Enumerable.Range(1, trough.Length - 1).All(i => Math.Abs(trough[i]) >= Math.Abs(trough[i - 1]) - 1e-5f)
+            && Enumerable.Range(1, 9).All(k => trough[2 * k] > 0f && trough[2 * k - 1] < 0f), string.Join(" ", trough.Reverse().Take(4).Select(z => $"{z * 1000f:0}").ToArray()));
+        bool same = true;
+        for (int place = 0; place < 42; place++)
+        {
+            Vector3 at = BoardPoses.OnBoard(BoardGame.Four, FourInARow.Place(place / 6, place % 6)).Place * 1000f;
+            same &= BoardLayout.ColumnAt(at.x, at.y) == place / 6 && Math.Abs(at.y - BoardLayout.HoleMiddle(place / 6, place % 6).y) < 0.01f;
+        }
+        for (int square = 0; square < 9; square++)
+        {
+            Vector3 at = BoardPoses.OnBoard(BoardGame.Noughts, square).Place * 1000f;
+            same &= BoardLayout.SquareAt(at.x, at.z) == square;
+        }
+        Check("pieces: they lie where a finger puts them", same);
+        Check("pieces: a cross over the board is at its square", BoardPoses.Under(BoardGame.Noughts, new Vector3(0.1f, 0.06f, 0.1f)) == 2
+            && BoardPoses.Under(BoardGame.Noughts, new Vector3(-0.1f, 0.02f, -0.1f)) == 6 && BoardPoses.Under(BoardGame.Noughts, new Vector3(0f, 0.3f, 0f)) == -1
+            && BoardPoses.Under(BoardGame.Noughts, BoardPoses.InTray(BoardGame.Noughts, 0, 4).Place) == -1);
+        Check("pieces: a disc at the frame or above it is at its column", BoardPoses.Under(BoardGame.Four, new Vector3(0.168f, 0.42f, 0.02f)) == 6
+            && BoardPoses.Under(BoardGame.Four, new Vector3(-0.168f, 0.2f, -0.06f)) == 0 && BoardPoses.Under(BoardGame.Four, new Vector3(0f, 0.2f, -0.2f)) == -1
+            && BoardPoses.Under(BoardGame.Four, BoardPoses.InTray(BoardGame.Four, 1, 10).Place) == -1);
+    }
+
+    private static void Ways()
+    {
+        PiecePose tray = BoardPoses.InTray(BoardGame.Four, 0, 20), hand = new(new Vector3(0.05f, 0.33f, -0.08f), BoardPoses.About(Vector3.up, 70f));
+        bool ends = true, smooth = true, above = true, inColumn = true, starts = true;
+        float longest = 0f, fastest = 0f;
+        var heap = new Vector3[42];
+
+        void Follow(PieceWay way, PiecePose from, PiecePose to, float floor, int column)
+        {
+            starts &= Apart(way.At(10f), from) < 1e-3f;
+            ends &= Apart(way.At(way.Ends), to) < 1e-3f && Apart(way.At(way.Ends - 0.002f), to) < 0.03f && way.Lands <= way.Ends + 1e-4f;
+            longest = Math.Max(longest, way.Ends - 10f);
+            Vector3 before = from.Place;
+            for (float now = 10f; now < way.Ends; now += 0.011f)
+            {
+                Vector3 at = way.At(now).Place;
+                fastest = Math.Max(fastest, Vector3.Distance(at, before) / 0.011f);
+                smooth &= Vector3.Distance(at, before) < 0.09f;
+                above &= at.y > floor;
+                bool behindTheFrame = column >= 0 && at.y < 0.345f && Math.Abs(at.z) < 0.012f && Math.Abs(at.x) < 0.24f;
+                inColumn &= !behindTheFrame || Math.Abs(at.x - BoardPoses.OverColumn(column).Place.x) < 0.0015f;
+                before = at;
+            }
+        }
+
+        for (int place = 0; place < 42; place++)
+        {
+            int stone = FourInARow.Place(place / 6, place % 6);
+            PiecePose there = BoardPoses.OnBoard(BoardGame.Four, stone);
+            Follow(PieceWay.Drop(tray, stone, 10f), tray, there, 0.02f, place / 6);
+            Follow(PieceWay.Drop(hand, stone, 10f), hand, there, 0.02f, -1);
+            Follow(PieceWay.Lift(there, stone, tray, 10f), there, tray, 0.02f, place / 6);
+            Follow(PieceWay.Pour(there, stone, BoardPoses.InHeap(stone, tray.Place, heap, 0), tray, place, 10f), there, tray, BoardPoses.DiscThick, -1);
+        }
+        for (int square = 0; square < 9; square++)
+        {
+            PiecePose home = BoardPoses.InTray(BoardGame.Noughts, square % 2, square / 2), there = BoardPoses.OnBoard(BoardGame.Noughts, square);
+            Follow(PieceWay.Fly(home, there, 10f), home, there, 0.005f, -1);
+            Follow(PieceWay.Fly(there, home, 10f), there, home, 0.005f, -1);
+        }
+        Check("pieces: every way begins where the piece is", starts);
+        Check("pieces: and ends in its place, without a last jump", ends);
+        Check("pieces: nothing jumps on the way", smooth, $"at most {fastest:0.0} m/s");
+        Check("pieces: nothing goes through the table", above);
+        Check("pieces: in the frame a disc stays in its column", inColumn);
+        Check("pieces: the last disc is home within two seconds", longest < 2f, $"{longest:0.00} s");
+        PieceWay own = PieceWay.Drop(hand, 0, 10f);
+        Check("pieces: a disc is down soon after you let go", own.Lands - 10f < 0.65f, $"{own.Lands - 10f:0.00} s");
+        Check("pieces: the slide is shut, open, and shut again", PieceWay.SlideOpen(-1f) == 0f && PieceWay.SlideOpen(0.4f) == 1f && PieceWay.SlideOpen(2f) == 0f
+            && PieceWay.SlideOpen(float.PositiveInfinity) == 0f);
+        bool isOut = true;
+        for (int row = 0; row < 6; row++)
+        {
+            // Once the slide shuts, even the topmost disc is under it.
+            isOut &= PieceWay.Pour(BoardPoses.OnBoard(BoardGame.Four, row), row, BoardPoses.InHeap(row, tray.Place, heap, 0), tray, 0, 0f).At(PieceWay.Shuts - PieceWay.Opens).Place.y < 0.03f;
+        }
+        Check("pieces: all discs are out before the slide shuts", isOut);
+    }
+
+    // Whether a disc is between the two sides of the frame, or just over its slot.
+    private static bool IsInside(PiecePose disc, int column) =>
+        Math.Abs(disc.Place.x - BoardPoses.OverColumn(column).Place.x) < 0.0015f && Math.Abs(disc.Place.z) < 0.0015f && Math.Abs(disc.Turn.z) + Math.Abs(disc.Turn.x) < 0.02f;
+
+    private static void RoundTheRack()
+    {
+        // To the slot and back again, from every place in both troughs.
+        float dropped = 0f, lifted = 0f;
+        for (int side = 0; side < 2; side++)
+        {
+            for (int slot = 0; slot < BoardPoses.Discs; slot++)
+            {
+                PiecePose tray = BoardPoses.InTray(BoardGame.Four, side, slot);
+                for (int column = 0; column < FourInARow.Columns; column++)
+                {
+                    int place = FourInARow.Place(column, slot % FourInARow.Rows);
+                    PieceWay drop = PieceWay.Drop(tray, place, 0f), lift = PieceWay.Lift(BoardPoses.OnBoard(BoardGame.Four, place), place, tray, 0f);
+                    for (float now = 0f; now < 0.75f; now += 0.006f)
+                    {
+                        PiecePose down = drop.At(now), up = lift.At(now);
+                        dropped = Math.Max(dropped, RackSolid.Cut(down, IsInside(down, column)));
+                        lifted = Math.Max(lifted, RackSolid.Cut(up, IsInside(up, column)));
+                    }
+                }
+            }
+        }
+        Check("frame: a disc on its way to the slot touches nothing", dropped < 0.0005f, $"{dropped * 1000f:0.0} mm");
+        Check("frame: nor when a move is taken back", lifted < 0.0005f, $"{lifted * 1000f:0.0} mm");
+
+        // A new game after a short, a middling and a full one, with the discs of the trough that a game really uses.
+        var random = new Random(11);
+        float slides = 0f;
+        foreach (int count in new[] { 3, 7, 14, 21, 28, 35, 42 })
+        {
+            float flies = 0f;
+            int through = 0;
+            for (int game = 0; game < 5; game++)
+            {
+                PieceSet set = Filled(random, count, out _);
+                set.Show(new BoardState { Game = BoardGame.Four }, animate: true, 50f);
+                var columns = new int[set.Count];
+                var before = new Vector3[set.Count];
+                for (int i = 0; i < set.Count; i++)
+                {
+                    before[i] = set.PoseOf(i).Place;
+                    columns[i] = Math.Max(0, Array.FindIndex(Enumerable.Range(0, 7).ToArray(), c => Math.Abs(BoardPoses.OverColumn(c).Place.x - before[i].x) < 0.001f));
+                }
+                for (float now = 50f; set.IsMoving; now += 1f / 90f)
+                {
+                    set.Tick(now);
+                    for (int i = 0; i < set.Count; i++)
+                    {
+                        PiecePose at = set.PoseOf(i);
+                        if (at.Place == before[i])
+                        {
+                            continue;
+                        }
+                        if (now - 50f < 1f) slides = Math.Max(slides, RackSolid.InSides(at, BoardPoses.OverColumn(columns[i]).Place.x));
+                        else flies = Math.Max(flies, RackSolid.Cut(at, false));
+                        through += before[i].z * at.Place.z < 0f && Math.Abs(at.Place.x) < 0.22f && at.Place.y < 0.38f ? 1 : 0;
+                        before[i] = at.Place;
+                    }
+                }
+            }
+            Check($"frame: {count} discs of a finished game fly home round it", flies < 0.0005f && through == 0, $"{flies * 1000f:0.0} mm, {through} through it");
+        }
+        Check("frame: they slide out through the gap under it", slides < 0.11f, $"at most {slides * 100f:0} % of a disc is in the frame's side");
+    }
+
+    private static void Heaps()
+    {
+        // Out of the frame, they lie on the table and on one another.
+        var random = new Random(23);
+        bool apart = true, clear = true, sides = true;
+        float highest = 0f;
+        for (int game = 0; game < 40; game++)
+        {
+            PieceSet set = Filled(random, 3 + random.Next(40), out _);
+            var home = new Vector3[set.Count];
+            for (int i = 0; i < set.Count; i++)
+            {
+                home[i] = BoardPoses.InTray(BoardGame.Four, set.SideOf(i), i % BoardPoses.Discs).Place;
+            }
+            int[] poured = Enumerable.Range(0, set.Count).Where(i => set.PlaceOf(i) != PieceSet.None).ToArray();
+            set.Show(new BoardState { Game = BoardGame.Four }, animate: true, 50f);
+            set.Tick(50.999f); // The last ones have just come to rest, and the first ones are about to leave.
+            foreach (int i in poured)
+            {
+                Vector3 at = set.PoseOf(i).Place;
+                highest = Math.Max(highest, at.y);
+                clear &= Math.Abs(at.z) + BoardPoses.DiscRound < 0.171f && Math.Abs(at.z) - BoardPoses.DiscRound > RackSolid.PostDeep && Math.Abs(at.x) + BoardPoses.DiscRound < 0.192f;
+                sides &= at.z * home[i].z >= 0f;
+                foreach (int k in poured.Where(k => k > i))
+                {
+                    Vector3 other = set.PoseOf(k).Place;
+                    double flat = Math.Sqrt((at.x - other.x) * (at.x - other.x) + (at.z - other.z) * (at.z - other.z));
+                    apart &= flat > 2f * BoardPoses.DiscRound - 0.0005f || Math.Abs(at.y - other.y) > 2f * BoardPoses.DiscThick - 0.0002f;
+                }
+            }
+        }
+        Check("frame: discs that fell out lie on each other, not in each other", apart);
+        Check("frame: beside its feet and in front of the panels", clear);
+        Check("frame: each on the side where its place in the trough is", sides);
+        Check("frame: no tower of discs", highest < 0.040f, $"{highest * 1000f:0} mm");
+    }
+
+    private static void FromTheHand()
+    {
+        // Let go of anywhere, with the hand not in the frame itself.
+        var random = new Random(3);
+        float deepest = 0f, longest = 0f, fastest = 0f;
+        bool ends = true;
+        int over = 0;
+        for (int i = 0; i < 1500; i++)
+        {
+            float Any(float most) => ((float)random.NextDouble() * 2f - 1f) * most;
+            Vector3 axis = new Vector3(Any(1f), Any(1f), Any(1f)).normalized;
+            var from = new PiecePose(new Vector3(Any(0.45f), 0.36f + Any(0.3f), Any(0.30f)), BoardPoses.About(axis, Any(180f)));
+            PiecePose home = BoardPoses.InTray(BoardGame.Four, i % 2, i / 2 % BoardPoses.Discs);
+            bool beside = Math.Abs(from.Place.z) > 0.045f || Math.Abs(from.Place.x) > 0.25f || from.Place.y > 0.41f;
+            if (!beside || RackSolid.Cut(from, false) > 0f)
+            {
+                continue;
+            }
+            PieceWay way = PieceWay.Return(from, home, 0f);
+            ends &= Apart(way.At(0f), from) < 1e-3f && Apart(way.At(way.Ends), home) < 1e-3f && Apart(way.At(way.Ends - 0.002f), home) < 0.03f;
+            longest = Math.Max(longest, way.Ends);
+            Vector3 before = from.Place;
+            bool wentOver = false;
+            for (float now = 0f; now < way.Ends; now += 0.01f)
+            {
+                PiecePose at = way.At(now);
+                // A hand may hold it low beside a trough, where it brushes the rim. The frame is what counts.
+                float cut = Math.Abs(at.Place.x) < BoardPoses.PastPost - 0.001f ? RackSolid.Cut(at, false) : 0f;
+                deepest = Math.Max(deepest, cut);
+                fastest = Math.Max(fastest, Vector3.Distance(at.Place, before) / 0.01f);
+                wentOver |= at.Place.y > 0.40f && from.Place.y < 0.36f;
+                before = at.Place;
+            }
+            over += wentOver ? 1 : 0;
+        }
+        // And let go of over a column: into the slot, over the lips.
+        float dropped = 0f;
+        int drops = 0;
+        for (int i = 0; i < 1500; i++)
+        {
+            float Any(float most) => ((float)random.NextDouble() * 2f - 1f) * most;
+            var from = new PiecePose(new Vector3(Any(0.196f), 0.30f + Any(0.24f), Any(0.09f)), BoardPoses.About(new Vector3(Any(1f), Any(1f), Any(1f)).normalized, Any(180f)));
+            int column = BoardPoses.Under(BoardGame.Four, from.Place);
+            if (column < 0 || RackSolid.Cut(from, false) > 0f)
+            {
+                continue;
+            }
+            drops++;
+            PieceWay way = PieceWay.Drop(from, FourInARow.Place(column, i % 6), 0f);
+            for (float now = 0f; now < way.Ends; now += 0.01f)
+            {
+                PiecePose at = way.At(now);
+                dropped = Math.Max(dropped, RackSolid.Cut(at, IsInside(at, column)));
+            }
+        }
+        Check("frame: a disc from your hand goes over the lips into its slot", dropped < 0.0005f && drops > 600, $"{dropped * 1000f:0.0} mm, {drops} times");
+        Check("frame: a disc from your hand goes home past it or over it", deepest < 0.0005f && over > 10, $"{deepest * 1000f:0.0} mm, {over} over it");
+        Check("frame: and is there soon, without a jump", ends && longest < 0.8f && fastest < 8f, $"{longest:0.00} s, {fastest:0.0} m/s");
+    }
+
+    // A board with so many discs, played one after the other as in a game.
+    private static PieceSet Filled(Random random, int count, out BoardState state)
+    {
+        var set = new PieceSet(BoardGame.Four);
+        state = new BoardState { Game = BoardGame.Four };
+        for (int i = 0; i < count; i++)
+        {
+            int column;
+            do
+            {
+                column = random.Next(FourInARow.Columns);
+            }
+            while (FourInARow.Height(state.AllStones, column) >= FourInARow.Rows);
+            ulong stone = 1UL << FourInARow.Place(column, FourInARow.Height(state.AllStones, column));
+            if (i % 2 == 0) state.FirstStones |= stone; else state.SecondStones |= stone;
+            set.Show(state, animate: false, i);
+            set.Tick(i);
+        }
+        return set;
+    }
+
+    // Every stone has one piece of its side, and every other piece lies in its own place in the tray.
+    private static bool IsRight(PieceSet set, BoardGame game, BoardState state)
+    {
+        ulong first = 0, second = 0;
+        for (int i = 0; i < set.Count; i++)
+        {
+            int side = set.SideOf(i), place = set.PlaceOf(i);
+            if (place == PieceSet.None)
+            {
+                if (Apart(set.PoseOf(i), BoardPoses.InTray(game, side, i % BoardPoses.PerSide(game))) > 1e-4f) return false;
+                continue;
+            }
+            if (Apart(set.PoseOf(i), BoardPoses.OnBoard(game, place)) > 1e-4f || Stones.Has(first | second, place)) return false;
+            if (side == 0) first |= 1UL << place; else second |= 1UL << place;
+        }
+        return first == state.FirstStones && second == state.SecondStones;
+    }
+
+    private static void Settle(PieceSet set, ref float now)
+    {
+        for (int i = 0; i < 400 && set.IsMoving; i++)
+        {
+            set.Tick(now += 0.01f);
+        }
+    }
+
+    private static void Sets()
+    {
+        var random = new Random(5);
+        bool right = true, calm = true;
+        int pours = 0;
+        for (int round = 0; round < 300; round++)
+        {
+            BoardGame game = WithPieces[round % 2];
+            var set = new PieceSet(game);
+            var state = new BoardState { Game = game };
+            var before = new Stack<BoardState>();
+            float now = 5f;
+            for (int step = 0; step < 60; step++)
+            {
+                int turn = Stones.Count(state.AllStones) % 2, place = random.Next(game == BoardGame.Four ? 7 : 9);
+                double chance = random.NextDouble();
+                if (chance < 0.06)
+                {
+                    state = new BoardState { Game = game }; // A new game, perhaps while the last disc still falls.
+                    before.Clear();
+                }
+                else if (chance < 0.12 && before.Count > 1)
+                {
+                    before.Pop();
+                    state = before.Pop();
+                }
+                else if (BoardPlay.CanPut(state, place) && BoardPlay.Winner(state) == BoardPlay.Nobody)
+                {
+                    before.Push(state);
+                    int at = game == BoardGame.Four ? FourInARow.Place(place, FourInARow.Height(state.AllStones, place)) : place;
+                    if (turn == 0) state.FirstStones |= 1UL << at; else state.SecondStones |= 1UL << at;
+                }
+                pours += set.Show(state, animate: random.Next(8) > 0, now) ? 1 : 0;
+                for (int i = random.Next(30); i > 0; i--)
+                {
+                    set.Tick(now += 0.02f);
+                }
+            }
+            Settle(set, ref now);
+            right &= IsRight(set, game, state);
+            calm &= !set.IsMoving;
+        }
+        Check("pieces: after any game, taken back, begun anew or seen late, all are in their places", right && calm, $"300 games, the slide opened {pours} times");
+
+        var late = new PieceSet(BoardGame.Four);
+        Drop("3324516", out ulong first, out ulong second);
+        var there = new BoardState { Game = BoardGame.Four, FirstStones = first, SecondStones = second };
+        late.Show(there, animate: false, 5f);
+        late.Tick(5f);
+        Check("pieces: whoever comes late sees them in place at once", IsRight(late, BoardGame.Four, there) && !late.IsMoving && late.SlideOpen(5.3f) == 0f);
+
+        bool opened = late.Show(new BoardState { Game = BoardGame.Four }, animate: true, 6f);
+        Check("pieces: a new game opens the slide", opened && late.SlideOpen(6.4f) == 1f);
+        var next = new BoardState { Game = BoardGame.Four, FirstStones = 1 };
+        late.Show(next, animate: true, 6.1f);
+        float time = 6.1f;
+        bool waits = true;
+        for (; late.IsMoving; time += 0.01f)
+        {
+            late.Tick(time);
+            for (int i = 0; i < late.Count; i++)
+            {
+                // The first disc of the next game may not be in the frame yet.
+                waits &= late.PlaceOf(i) != 0 || late.SlideOpen(time) == 0f || late.PoseOf(i).Place.y > 0.38f || Math.Abs(late.PoseOf(i).Place.x) > 0.2f;
+            }
+        }
+        Check("pieces: the first disc of the next game waits until the slide is shut", waits && IsRight(late, BoardGame.Four, next));
+
+        late.Show(new BoardState { Game = BoardGame.Four }, animate: true, 20f);
+        Check("pieces: a first move that is taken back is lifted out, not poured", late.SlideOpen(20.3f) == 0f);
+
+        // The fourth disc of a line, and then a new game.
+        var looks = new PieceSet(BoardGame.Four);
+        var won = new BoardState { Game = BoardGame.Four, FirstStones = Bits(0, FourInARow.Place(1, 0), FourInARow.Place(2, 0), FourInARow.Place(3, 0)) };
+        looks.Show(won, animate: true, 5f);
+        looks.Tick(5.1f);
+        bool dark = !looks.IsTimeFor(BoardPlay.Line(won));
+        float later = 5.1f;
+        Settle(looks, ref later);
+        bool lit = looks.IsTimeFor(BoardPlay.Line(won));
+        looks.Show(new BoardState { Game = BoardGame.Four }, animate: true, later);
+        looks.Tick(later);
+        Check("pieces: a line lights up when the last disc has fallen, and goes out as soon as a new game begins", BoardPlay.Line(won) != 0 && dark && lit && looks.IsMoving && looks.IsTimeFor(0));
+
+        // A new game right after a move, while that disc is still in the air.
+        float quickest = 0f;
+        bool aside = true, home = true;
+        int turned = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            PieceSet hasty = Filled(random, 9, out BoardState nine);
+            ulong tenth = 1UL << FourInARow.Place(i % 7, FourInARow.Height(nine.AllStones, i % 7));
+            nine.SecondStones |= tenth;
+            hasty.Show(nine, animate: true, 50f);
+            float soon = 50f + 0.01f * i;
+            hasty.Tick(soon);
+            int flying = Enumerable.Range(0, hasty.Count).First(k => hasty.PlaceOf(k) >= 0 && 1UL << hasty.PlaceOf(k) == tenth);
+            bool inside = IsInside(hasty.PoseOf(flying), i % 7);
+            turned += inside ? 0 : 1;
+            hasty.Show(new BoardState { Game = BoardGame.Four }, animate: true, soon);
+            while (hasty.IsMoving)
+            {
+                Vector3 was = hasty.PoseOf(flying).Place;
+                hasty.Tick(soon += 0.01f);
+                quickest = Math.Max(quickest, Vector3.Distance(was, hasty.PoseOf(flying).Place) / 0.01f);
+                aside &= inside || RackSolid.Cut(hasty.PoseOf(flying), false) < 0.0005f;
+            }
+            home &= IsRight(hasty, BoardGame.Four, new BoardState());
+        }
+        Check("pieces: a disc in the air turns round when a new game begins", turned > 20 && aside && home && quickest < 8f, $"{turned} of 60 in the air, {quickest:0.0} m/s");
+
+        var full = new PieceSet(BoardGame.Noughts);
+        full.Show(new BoardState { Game = BoardGame.Noughts, FirstStones = 511 }, animate: true, 5f); // No real game, but it comes from outside.
+        float end = 5f;
+        Settle(full, ref end);
+        int used = Enumerable.Range(0, full.Count).Count(i => full.PlaceOf(i) != PieceSet.None);
+        Check("pieces: more stones than there are pieces do no harm", used == BoardPoses.Marks, $"{used}");
+        int heard = 0;
+        var clicks = new PieceSet(BoardGame.Four);
+        clicks.Show(next, animate: true, 5f);
+        for (float at = 5f; at < 7f; at += 0.011f)
+        {
+            heard += clicks.Tick(at) != PieceSet.None ? 1 : 0;
+        }
+        Check("pieces: a disc is heard once when it lands", heard == 1, $"{heard}");
+    }
+
+    private static void InTheHand()
+    {
+        var set = new PieceSet(BoardGame.Noughts);
+        PiecePose top = BoardPoses.InTray(BoardGame.Noughts, 0, 4);
+        int cross = set.Nearest(0, BoardPoses.InTray(BoardGame.Noughts, 0, 1).Place, out _);
+        Check("hand: only the top cross can be taken", Apart(set.PoseOf(cross), top) < 1e-5f && set.SideOf(cross) == 0);
+        Check("hand: it is taken once", set.Take(cross) && !set.Take(cross) && !set.Take(set.Nearest(1, Vector3.zero, out _)) && set.IsHeld(cross));
+        var over = new PiecePose(new Vector3(0f, 0.08f, 0.01f), BoardPoses.About(Vector3.up, 30f));
+        set.Carry(over);
+        set.Tick(5f);
+        Check("hand: it stays where the hand is", Apart(set.PoseOf(cross), over) < 1e-5f);
+
+        var theirs = new BoardState { Game = BoardGame.Noughts, SecondStones = Bits(0) };
+        set.Show(theirs, animate: true, 5f);
+        Check("hand: a friend's move doesn't take it out of your hand", set.IsHeld(cross) && set.PlaceOf(cross) == PieceSet.None);
+        BoardState mine = theirs;
+        mine.FirstStones = Bits(4);
+        set.Show(mine, animate: true, 5.5f);
+        Check("hand: your move uses the piece in your hand, from where it is", !set.IsHeld(cross) && set.PlaceOf(cross) == 4 && Apart(set.PoseOf(cross), over) < 1e-5f);
+        float now = 5.5f;
+        Settle(set, ref now);
+        Check("hand: and it lies in the game", IsRight(set, BoardGame.Noughts, mine));
+
+        int second = set.Nearest(0, top.Place, out float away);
+        bool took = set.Take(second);
+        set.Carry(over);
+        set.LetGo(now);
+        Check("hand: the next one is the one below", second != cross && away > 0.03f && took);
+        Check("hand: while it flies home nobody can take it", set.Nearest(0, top.Place, out _) != second);
+        Settle(set, ref now);
+        Check("hand: dropped beside the board it returns to its tray", IsRight(set, BoardGame.Noughts, mine) && !set.IsHeld(second));
+
+        var discs = new PieceSet(BoardGame.Four);
+        Vector3 middle = BoardPoses.InTray(BoardGame.Four, 1, 7).Place;
+        int disc = discs.Nearest(1, middle, out float off);
+        Check("hand: of the discs you get the one you reach for", off < 1e-5f && discs.SideOf(disc) == 1);
+        discs.Take(disc);
+        discs.Show(new BoardState { Game = BoardGame.Four, FirstStones = 1 }, animate: false, now);
+        Check("hand: a board seen anew leaves it in the hand", discs.IsHeld(disc));
+        discs.LetGo(now);
+        discs.LetGo(now);
+        Settle(discs, ref now);
+        Check("hand: letting go twice does nothing", IsRight(discs, BoardGame.Four, new BoardState { FirstStones = 1 }));
+        disc = discs.Nearest(1, middle, out _);
+        discs.Take(disc);
+        discs.Show(new BoardState { Game = BoardGame.Four, FirstStones = 1, SecondStones = 2 }, animate: true, now);
+        Check("hand: your move drops the very disc you hold, not the next one in the tray", discs.PlaceOf(disc) == 1 && !discs.IsHeld(disc));
+    }
+
+    private static void RealBoards()
+    {
+        ModelFile file = ModelFile.Read(ModelStock.Load("boardgames"));
+        ModelFile.Node Node(string name) => Array.Find(file.Nodes, node => node.Name == name);
+        ModelFile.Shape Shape(string name) => file.Shapes[Node(name).Shape];
+        string[] parts = { "Squares", "Rack", "Slide", "Cell", "Cross", "Ring", "Disc1", "Disc2" };
+        Check("real boards: the model has every part", parts.All(name => Node(name) != null && Node(name).Shape >= 0 && Shape(name).Parts.Length == 1));
+        Check("real boards: the slide hangs on the frame", file.Nodes[Node("Slide").Parent].Name == "Rack");
+        ModelFile.Shape cell = Shape("Cell");
+        Check("real boards: holes meet without a gap", Math.Abs(cell.Size.x - 0.056f) < 1e-4f && Math.Abs(cell.Size.y - 0.056f) < 1e-4f, $"{cell.Size.x * 1000f:0.00} mm");
+        Check("real boards: a disc fits between the two sides and hides the hole", Shape("Disc1").Size.z < cell.Size.z - 0.005f
+            && Math.Abs(Shape("Disc1").Size.x - 2f * BoardPoses.DiscRound) < 1e-3f && Math.Abs(Shape("Disc2").Size.z - 2f * BoardPoses.DiscThick) < 1e-4f);
+        ModelFile.Shape squares = Shape("Squares");
+        Check("real boards: the board is as high as a finger expects", squares.Low.y >= 0f && squares.Low.y + squares.Size.y < 0.0145f);
+        Check("real boards: the frame ends where a disc begins to fall", Shape("Rack").Low.y + Shape("Rack").Size.y < BoardPoses.OverColumn(0).Place.y);
+        Vector3[] posts = Shape("Rack").Places.Where(p => Math.Abs(p.x) > 0.195f && Math.Abs(p.x) < 0.2183f && p.y > 0.1f).ToArray();
+        Check("real boards: the posts are as large as the discs' ways and their tests have them", Math.Abs(posts.Max(p => p.y) - RackSolid.PostTop) < 6e-4f
+            && Math.Abs(posts.Max(p => Math.Abs(p.z)) - RackSolid.PostDeep) < 6e-4f && Math.Abs(posts.Max(p => Math.Abs(p.x)) - RackSolid.PostEnd) < 6e-4f
+            && BoardPoses.PastPost >= RackSolid.PostEnd + BoardPoses.DiscRound && BoardPoses.OverColumn(0).Place.y > RackSolid.PostTop + BoardPoses.DiscRound,
+            $"{posts.Max(p => Math.Abs(p.x)) * 1000f:0.0} {posts.Max(p => p.y) * 1000f:0.0} {posts.Max(p => Math.Abs(p.z)) * 1000f:0.0} mm");
+        Check("real boards: both fit between the panels", squares.Size.z < 0.342f && Shape("Rack").Size.z < 0.342f && squares.Size.x < 0.71f && Shape("Rack").Size.x < 0.71f);
+
+        ModelFile.Shape frame = PieceShapes.Frame(cell);
+        Vector3 low = frame.Places.Aggregate(Vector3.Min), high = frame.Places.Aggregate(Vector3.Max);
+        Check("real boards: 42 holes make the frame", frame.Places.Length == 42 * cell.Places.Length && frame.Parts[0].Max() == frame.Places.Length - 1
+            && Math.Abs(low.y - 0.024f) < 1e-3f && Math.Abs(high.y - 0.360f) < 1e-3f && Math.Abs(high.x - 0.196f) < 1e-3f && Math.Abs(low.x + 0.196f) < 1e-3f);
+        Check("real boards: few enough for one drawing each", frame.Places.Length < 65535 && BoardPoses.Discs * (Shape("Disc1").Places.Length + Shape("Disc2").Places.Length) < 65535);
+        // Turned by hand as Unity turns it.
+        Quaternion turn = BoardPoses.About(new Vector3(0.6f, 0f, 0.8f), 77f);
+        var made = new Vector3[2];
+        PieceShapes.Write(new[] { new Vector3(0.1f, -0.2f, 0.3f) }, new[] { Vector3.up }, new PiecePose(new Vector3(1f, 2f, 3f), turn), made, new Vector3[2], 1);
+        Check("real boards: corners are turned as Unity turns them", Vector3.Distance(made[1], new Vector3(1f, 2f, 3f) + turn * new Vector3(0.1f, -0.2f, 0.3f)) < 1e-5f);
     }
 }

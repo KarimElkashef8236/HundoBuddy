@@ -21,12 +21,21 @@ internal static partial class TalkTests
         CheckWishes();
         CheckLost();
         CheckHelp();
+        CheckLot();
         CheckThird();
         CheckGone();
         CheckAnything(TableTennisTests.IsLong ? 20000 : 600);
     }
 
     private static readonly MatchRules Points = new() { Mode = PlayMode.Match, BestOf = 5, Serve = ServeRules.Easy, ChangeEnds = true };
+
+    /// <summary>How many friends this player knows to have a bat in the hand.</summary>
+    private static int AtTable(Player player)
+    {
+        var ids = new List<ushort>();
+        player.Talk.FriendsAtTable(ids);
+        return ids.Count;
+    }
 
     private static void CheckOneByOne()
     {
@@ -35,7 +44,7 @@ internal static partial class TalkTests
         Player ann = room[0], ben = room[1];
         ann.Talk.Join(room.Now);
         room.Run(2);
-        bool isInvited = ben.Invited == 1 && ben.Talk.IsFriendAtTable && ben.Talk.BatsOut == 1 && ben.Talk.FreeEnd == Side.B && !ann.Talk.HasOpponent;
+        bool isInvited = ben.Invited == 1 && ben.Talk.IsFriendAtTable && AtTable(ben) == 1 && ben.Talk.FreeEnd == Side.B && !ann.Talk.HasOpponent;
         ben.IsBallDead = false;
         ann.IsBallDead = false;
         ben.Talk.Join(room.Now);
@@ -123,6 +132,56 @@ internal static partial class TalkTests
         now.ChangeEnds = false;
         again = TennisTalk.RulesAgain(his, mine, now);
         Check("tennis talk: Play again keeps the rules, also the friend's, until I change mine", isSame && again.BestOf == 3 && !again.ChangeEnds && again.First == Side.None);
+    }
+
+    /// <summary>
+    /// The winner of the lot chooses, whoever asks and at whichever end, also when messages get lost. With an older version at
+    /// the other end that chooses nothing, chance decides as it did, and a choice of mine counts there as well.
+    /// </summary>
+    private static void CheckLot()
+    {
+        string trouble = null;
+        int won = 0, wrong = 0, notAsked = 0, asked = 0, byChance = 0, old = 0;
+        for (int seed = 0; seed < 480; seed++)
+        {
+            Room room = Playing(seed, out Player a, out Player b);
+            Player asks = seed % 4 < 2 ? a : b, answers = asks == a ? b : a;
+            bool isOld = seed % 3 == 2; // The friend has 0.7.0: he doesn't know what the lot is, and neither do I think he does.
+            asks.Talk.IsFriendNew = !isOld;
+            answers.Talk.IsFriendNew = !isOld;
+            room.Lost = seed % 5 == 0 ? 0.4 : 0.0;
+            var choice = (Lot)(1 + seed / 3 % 3);
+            MatchRules rules = Points;
+            bool isMine = asks.Talk.HasWonLot();
+            won += isMine ? 1 : 0;
+            wrong += isMine == asks.Talk.HasWonLot() ? 0 : 1; // However often one asks.
+            Player chooses = isMine ? asks : answers;
+            Side end = chooses.Talk.End, there = isMine ? asks.Talk.Choose(choice, ref rules) : Side.None;
+            asks.Talk.Offer(rules, 0, there, room.Now);
+            for (int i = 0; i < 400 && !answers.Talk.DoesFriendOffer; i++)
+            {
+                room.Run(Tick);
+            }
+            notAsked += answers.Talk.IsMyLot == (!isMine && !isOld) && asks.Talk.IsFriendsLot == (!isMine && !isOld) ? 0 : 1;
+            answers.Talk.Answer(true, room.Now, !isMine && !isOld ? choice : Lot.None);
+            room.Run(room.Lost > 0 ? 20 : 4);
+            trouble ??= room.Trouble();
+            if (!isMine && isOld)
+            {
+                old++;
+                byChance += a.Rules.First == Side.A ? 1 : 0;
+                continue;
+            }
+            asked++;
+            Side stands = choice == Lot.OtherEnd ? Sides.Other(end) : end, first = choice == Lot.Serve ? stands : Sides.Other(stands);
+            wrong += chooses.Talk.End == stands && a.Rules.First == first && b.Rules.First == first && a.Rules.Mode == PlayMode.Match ? 0 : 1;
+            // Play again: no lot any more, the other one serves first.
+            wrong += asks.Talk.HasWonLot() ? 1 : 0;
+        }
+        Check("tennis talk: whoever wins the lot serves, receives or takes the other end, as they choose", trouble == null && wrong == 0 && notAsked == 0,
+            trouble ?? $"{wrong} of {asked} wrong, {notAsked} not asked");
+        Check("tennis talk: the lot is fair, and with an old friend chance decides in his place", won > 200 && won < 280 && byChance > old * 0.3 && byChance < old * 0.7,
+            $"{won} of 480 won; {byChance} of {old}");
     }
 
     private static void CheckOffers()
@@ -266,7 +325,7 @@ internal static partial class TalkTests
         full.Run(1);
         full[1].Talk.Join(full.Now);
         full.Run(1);
-        bool isTaken = !full[2].Talk.Join(full.Now) && full[2].Talk.End == Side.None && full[2].Talk.BatsOut == 2;
+        bool isTaken = !full[2].Talk.Join(full.Now) && full[2].Talk.End == Side.None && AtTable(full[2]) == 2;
         string trouble = null;
         for (int seed = 0; seed < (TableTennisTests.IsLong ? 20000 : 400) && trouble == null; seed++)
         {

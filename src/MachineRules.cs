@@ -90,6 +90,8 @@ internal static class MachineRules
 
     private const int BurnerLabelStep = 10;
 
+    private const float DyingFrom = 40f; // Below this much power in the fire it gets weaker.
+
     // The game only lets you type capital letters on a locker, and SubmersedVR's keyboard makes them big too. So a label
     // with small ones was written by HundoBuddy, and a locker that someone calls BURNER 5 never burns what is in it.
     private static readonly Regex BurnerLabel = new(@"^Burner (\d{1,4})$"), WaterLabel = new(@"^Water (\d{1,2})%$"),
@@ -214,6 +216,22 @@ internal static class MachineRules
 
     /// <summary>Whether this is a name from a player. A machine's label isn't, nor is one typed to look like it.</summary>
     public static bool IsOwnName(string text) => !LikeALabel.IsMatch(text);
+
+    // ---------- What one sees ----------
+
+    /// <summary>How bright the coals are, from 0 for a cold burner to about 1. A fire that goes out gets weaker first.</summary>
+    public static float Glow(float level, float now)
+    {
+        if (level <= 0f)
+        {
+            return 0f;
+        }
+        float flicker = 0.07f * Mathf.Sin(now * 2.1f) + 0.05f * Mathf.Sin(now * 5.3f + 1f) + 0.03f * Mathf.Sin(now * 11.9f + 2f);
+        return Mathf.Lerp(0.45f, 0.85f, level / DyingFrom) + flicker;
+    }
+
+    /// <summary>How full the tube is, from 0 to 1. A machine that holds a bottle it has no room for is full.</summary>
+    public static float Filled(float level) => Mathf.Clamp01(level / 100f);
 
     // ---------- The burner ----------
 

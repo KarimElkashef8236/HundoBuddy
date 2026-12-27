@@ -62,7 +62,7 @@ internal sealed class RobotTable
 
     private static Seat Sit(Side side, Robot robot, ServeRules rules, int seed) => new Seat
     {
-        Me = side, Robot = robot, Bat = robot?.Bat ?? BatKind.AllRound, Serve = new Serve(rules, side), Random = new Random(seed), Returns = 0.5,
+        Me = side, Robot = robot, Bat = robot?.Bat ?? BatKind.AllRound, Serve = new Serve(rules, side, HelpLevel.Off), Random = new Random(seed), Returns = 0.5,
     };
 
     public Seat Of(Side side) => side == Side.A ? A : B;
@@ -181,8 +181,8 @@ internal sealed class RobotTable
         seat.FastestBat = Math.Max(seat.FastestBat, seat.Pose.Speed.Len);
         bool isTossed = seat.Serve.State == BallHand.Tossed;
         Contact contact = default;
-        bool isStruck = seat.Track.MayStrike && (isTossed ? seat.Swing.Find(seat.Serve.Toss, seat.Serve.TossZero, TennisNumbers.Rim, out contact)
-            : isMine && seat.Swing.Find(_ball, _zero, TennisNumbers.Rim, out contact)) && seat.Track.GiveArmSpeed(ref contact);
+        bool isStruck = seat.Track.MayStrike && (isTossed ? seat.Swing.Find(seat.Serve.Toss, seat.Serve.TossZero, TennisNumbers.Rim(HelpLevel.Off), TennisNumbers.Lean(HelpLevel.Off), out contact)
+            : isMine && seat.Swing.Find(_ball, _zero, TennisNumbers.Rim(HelpLevel.Off), TennisNumbers.Lean(HelpLevel.Off), out contact)) && seat.Track.GiveArmSpeed(ref contact);
         if (isTossed)
         {
             ServeWith(seat, isStruck, contact);

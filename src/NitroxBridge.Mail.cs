@@ -50,7 +50,20 @@ internal static partial class NitroxBridge
         return true;
     }
 
-    /// <summary>The name you play under, or null when there is no session.</summary>
-    public static string MyName() =>
-        ResolveMail() && Locate(_localPlayerType, ref _localPlayer) is object local ? _myName.GetValue(local) as string : null;
+    /// <summary>The name you play under, or null when there is no session. While you join, Nitrox has none yet and throws.</summary>
+    public static string MyName()
+    {
+        if (!ResolveMail() || Locate(_localPlayerType, ref _localPlayer) is not object local)
+        {
+            return null;
+        }
+        try
+        {
+            return _myName.GetValue(local) as string;
+        }
+        catch (TargetInvocationException)
+        {
+            return null;
+        }
+    }
 }

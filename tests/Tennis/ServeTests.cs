@@ -45,9 +45,9 @@ internal static partial class ServeTests
         public readonly List<byte> Ends = new();
         public double Highest;
 
-        public Player(ServeRules rules = ServeRules.Normal, Side side = Side.A, double rate = 90)
+        public Player(ServeRules rules = ServeRules.Normal, Side side = Side.A, double rate = 90, HelpLevel help = HelpLevel.ALittle)
         {
-            Serve = new Serve(rules, side);
+            Serve = new Serve(rules, side, help);
             Side = side;
             Frame = 1 / rate;
             Hand = new FreeHand { Palm = Out(0.23, 0.2, -0.05), Up = new V3(0, 0, 1), IsTracked = true };
@@ -147,6 +147,16 @@ internal static partial class ServeTests
         p.Lift(0.22, 0.30, sideways: 0.6);
         V3 v = p.Serve.Toss.Start.V;
         Check("tennis serve: sideways it takes only half of the hand's speed", Math.Abs(v.y / v.z - 0.6 * 0.5 / 1.25) < 1e-9 && v.x == 0);
+
+        bool isAlike = true;
+        foreach (HelpLevel help in new[] { HelpLevel.Off, HelpLevel.ALittle, HelpLevel.ALot })
+        {
+            var one = new Player(help: help);
+            one.Wait(0.1);
+            one.Lift(0.22, 0.30, sideways: 0.6);
+            isAlike &= (one.Serve.Toss.Start.V - v).Len < 1e-12;
+        }
+        Check("tennis serve: and that is the same whatever the help is", isAlike);
 
         p = new Player();
         p.Wait(0.1);
@@ -351,7 +361,7 @@ internal static partial class ServeTests
         slipped.Hand.Palm = slipped.Out(.8, .6, -.1);
         slipped.Hand.Speed = Still;
         slipped.Wait(1);
-        Check("tennis serve: a ball that only slips out of the hand isn't lost, even in strict rules", slipped.Ends.Count == 1 && slipped.Ends[0] == 20, string.Join(",", slipped.Ends));
+        Check("tennis serve: a ball that only slips out of the hand is none, even in strict rules, and comes back", slipped.Ends.Count == 0, string.Join(",", slipped.Ends));
 
         var table = new Player();
         table.Hand.Palm = new V3(-1.2, .2, .1); // Over the table.

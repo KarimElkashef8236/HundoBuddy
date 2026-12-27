@@ -4,7 +4,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>HundoBuddy</AssemblyName>
     <RootNamespace>HundoBuddy</RootNamespace>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <Product>HundoBuddy</Product>
     <Description>Lets Nitrox multiplayer and SubmersedVR run together in Subnautica.</Description>
     <Copyright>Copyright (c) 2026 HundoBuddy contributors. Licensed under GPL-3.0-or-later.</Copyright>
@@ -19,7 +19,7 @@
     <PathMap>$(MSBuildProjectDirectory)=/HundoBuddy</PathMap>
     <!-- Reflection hooks and Harmony's magic parameter names trigger analyzer noise only. -->
     <NoWarn>$(NoWarn);CS0436</NoWarn>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;dist/**;art/**</DefaultItemExcludes>
     <SubnauticaDir Condition="'$(SubnauticaDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Subnautica</SubnauticaDir>
     <ManagedDir>$(SubnauticaDir)\Subnautica_Data\Managed</ManagedDir>
   </PropertyGroup>
@@ -48,6 +48,18 @@
     <Reference Include="FMODUnity"><HintPath>$(ManagedDir)\FMODUnity.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.TextMeshPro"><HintPath>$(ManagedDir)\Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Unity.ResourceManager"><HintPath>$(ManagedDir)\Unity.ResourceManager.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Addressables"><HintPath>$(ManagedDir)\Unity.Addressables.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <!-- The models, made by art/build.py. Inside the plugin, so that every way of updating brings them along. -->
+  <ItemGroup>
+    <EmbeddedResource Include="art\out\*.hba" LogicalName="HundoBuddy.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="art\out\sounds.hbs" LogicalName="HundoBuddy.sounds.hbs" />
+  </ItemGroup>
+
+  <!-- The numbers of the pool tables for the physics, bit for bit. -->
+  <ItemGroup>
+    <EmbeddedResource Include="src\Pool\data\*" LogicalName="HundoBuddy.Pool.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <Target Name="PackageZip" AfterTargets="Build">

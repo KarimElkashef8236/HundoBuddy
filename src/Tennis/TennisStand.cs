@@ -1,4 +1,5 @@
 using System;
+using HundoBuddy.Halls;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -48,6 +49,9 @@ internal static partial class TennisStand
     /// <summary>How often you were put somewhere else, so whoever follows the bat knows that its path is broken.</summary>
     internal static int Jumps { get; private set; }
 
+    /// <summary>A window of the game is open, so nobody can be put at a table now.</summary>
+    internal static bool HasOpenWindow => IsWindowOpen();
+
     /// <summary>"Stand here" was pressed and waits for the trigger, which means nothing else until then.</summary>
     public static bool IsTurning => Asked.IsOpen;
 
@@ -75,12 +79,15 @@ internal static partial class TennisStand
     // ---------- Coming and going ----------
 
     /// <summary>Puts you at your end, in a blink. False, and nothing has changed, when that isn't possible now.</summary>
-    public static bool Take(SubRoot ship, Side end, bool areEndsChanged)
+    public static bool Take(SubRoot ship, Side end, bool areEndsChanged) => Take(ship, end, areEndsChanged, null, null);
+
+    /// <param name="plan">Where a guest of the hall wants you to stand, and then there are no ends. Null: at the tennis table.</param>
+    private static bool Take(SubRoot ship, Side end, bool areEndsChanged, IStandPlan plan, IHallGuest guest)
     {
         Give();
         try
         {
-            if (!Guard.On || !TennisHub.IsFine || end == Side.None || !ship || MustLeave(ship) || IsWindowOpen())
+            if (!Guard.On || !TennisHub.IsFine || (end == Side.None && plan == null) || !ship || MustLeave(ship) || IsWindowOpen())
             {
                 return false;
             }
@@ -102,11 +109,20 @@ internal static partial class TennisStand
             _facingBefore = MainCameraControl.main.rotationX;
             _takenAt = Time.frameCount;
             _failedMenus = 0;
+            _plan = plan;
+            _guest = guest;
             IsPaused = _isPlaced = false;
             IsHeld = true;
             TennisHands.Restart();
             TennisHub.Start();
-            ToEnd(end, areEndsChanged);
+            if (plan != null)
+            {
+                Arrive();
+            }
+            else
+            {
+                ToEnd(end, areEndsChanged);
+            }
             Check();
             return IsHeld;
         }
@@ -136,6 +152,8 @@ internal static partial class TennisStand
         Try(StopDrawing);
         _ship = null;
         _shipRoot = _standIn = null;
+        _plan = null;
+        _guest = null;
         Jumps++;
     }
 
@@ -183,7 +201,7 @@ internal static partial class TennisStand
     /// </summary>
     public static void ToEnd(Side end, bool areEndsChanged)
     {
-        if (!IsHeld)
+        if (!IsHeld || HasGuest)
         {
             return;
         }
@@ -227,16 +245,25 @@ internal static partial class TennisStand
     internal static void TakePlace()
     {
         if (Asked.IsOpen && TryHead(out _, out Quaternion head)
-            && Asked.Step(TennisHands.IsTriggerDown, IsLocked && StandSums.LooksAhead(head)))
+            && Asked.Step(HasGuest ? _guest.IsTriggerHeld : TennisHands.IsTriggerDown, IsLocked && StandSums.LooksAhead(head)))
         {
             _zero = TennisSteam.ReadZero();
             _aside = StandSums.Heading(head);
+            if (HasGuest)
+            {
+                RememberSpot();
+            }
             Put();
         }
     }
 
     private static void Put()
     {
+        if (HasGuest)
+        {
+            PutGuest();
+            return;
+        }
         Blink();
         _isPlaced = true;
         _stepping = Vector2.zero;
@@ -305,7 +332,7 @@ internal static partial class TennisStand
     /// <summary>From SteamVR's axes to the table's. False without VR, or without a table.</summary>
     internal static bool TryToTable(out ToTable way)
     {
-        Transform table = TennisPlace.TableRoot;
+        Transform table = HasGuest ? _plan.Root : TennisPlace.TableRoot;
         bool isThere = IsHeld && _isVr && table;
         way = isThere ? new ToTable(_place, _way, table.localPosition, table.localRotation) : default;
         return isThere;
@@ -359,6 +386,10 @@ internal static partial class TennisStand
         if (TennisSteam.ReadZero().IsSame(_zero))
         {
             _zeroChangedAt = 0;
+            if (HasGuest)
+            {
+                RememberSpot();
+            }
         }
         else if (_zeroChangedAt == 0)
         {
@@ -376,6 +407,11 @@ internal static partial class TennisStand
     /// <summary>Your character under your head, facing the friend. Nitrox moves the body to its walking copy.</summary>
     private static void MoveBody()
     {
+        if (HasGuest)
+        {
+            MoveGuestsBody();
+            return;
+        }
         MainCameraControl.main.rotationX = StandSums.Yaw(_isLeft);
         if (_standIn)
         {
@@ -394,7 +430,7 @@ internal static partial class TennisStand
         }
         try
         {
-            place = StandSums.ToSend(Head(), _isLeft);
+            place = HasGuest ? GuestAboard() : StandSums.ToSend(Head(), _isLeft);
             return true;
         }
         catch (Exception e)

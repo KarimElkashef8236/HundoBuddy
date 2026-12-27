@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using HundoBuddy;
 using HundoBuddy.Tennis;
 using UnityEngine;
 using B = HundoBuddy.Tennis.PanelButton;
@@ -22,11 +23,13 @@ internal static class PanelTests
         ("Warm-up. Table +2 cm", new[] { B.PlayForPoints, B.SitsWrong, B.Lower, B.Higher, B.NextPage, B.Leave }),
         ("Your last match, 1-0, 5:7. Table +2 cm", new[] { B.PlayForPoints, B.GoOn, B.Lower, B.Higher, B.NextPage, B.Leave }),
         ("Ben wants to play for points. Best of 3, normal serves, a little help.", new[] { B.Yes, B.NotYet }),
+        ("Ben wants to play for points. Best of 3, normal serves, a little help. You won the lot.", new[] { B.IServe, B.IReceive, B.OtherEnd, B.NotYet }),
+        ("You won the lot. If you take the other end, your friend serves first.", new[] { B.IServe, B.IReceive, B.OtherEnd, B.Back, B.Leave }),
         ("Match", new[] { B.TimeOut, B.WrongCall, B.SitsWrong, B.GameMenu, B.Leave }),
         ("Computer: medium", new[] { B.TimeOut, B.WrongCall, B.SitsWrong, B.Back, B.GameMenu, B.Leave }),
         ("Ball machine: Easy", new[] { B.Machine, B.Again, B.SitsWrong, B.Back, B.GameMenu, B.Leave }),
         ("What should it have been?", new[] { B.PlayAgain, B.MyPoint, B.FriendsPoint, B.Back }),
-        ("Hold the grip of your free hand and move it. The bat follows.", new[] { B.Keep, B.Undo, B.Reset, B.NextPage, B.Leave }),
+        ("Hold the grip of your free hand and move it. The bat follows.", new[] { B.Keep, B.Undo, B.Reset, B.PenGrip, B.NextPage, B.Leave }),
         ("Buzz 25, sound -10, bat ahead 15, in thousandths of a second", new[] { B.BuzzEarlier, B.BuzzLater, B.SoundEarlier, B.SoundLater, B.NextPage, B.Back }),
         ("Buzz 25, sound -10, bat ahead 15, in thousandths of a second", new[] { B.BatLess, B.BatMore, B.Back }),
         ("Next game", new[] { B.Ready, B.WrongCall, B.StandHere, B.GameMenu, B.Leave }),
@@ -46,6 +49,63 @@ internal static class PanelTests
         Buttons();
         Guide();
         Boards();
+        Patience();
+    }
+
+    /// <summary>A question comes while a finger is on its way to a button, from anywhere in front of the panel and at any speed.</summary>
+    private static void Patience()
+    {
+        int wrong = 0, late = 0, own = 0, all = 0;
+        foreach (float speed in new[] { 0.3f, 0.6f, 1f, 1.6f })
+        {
+            for (float from = 0.01f; from < 0.3f; from += 0.01f)
+            {
+                foreach (float hz in new[] { 72f, 90f, 120f })
+                {
+                    all++;
+                    var page = new PanelPatience();
+                    page.Pressed(5f);
+                    page.Changed(5.05f);
+                    page.Changed(10f); // The question.
+                    // Whoever reaches that long has seen it: nobody needs half a second for the last centimetres.
+                    wrong += Reach(page, 10f, from, speed, hz) && from / speed < 0.45f ? 1 : 0;
+                    late += Reach(page, 10.5f, from + 0.03f, speed, hz) ? 0 : 1;
+                    page.Pressed(12f);
+                    page.Changed(12.05f); // What I have called up myself.
+                    own += Reach(page, 12.06f, from + 0.03f, speed, hz) ? 0 : 1;
+                }
+            }
+        }
+        Check("a page that comes by itself takes no touch that was meant for the one before", wrong == 0, $"{wrong} of {all}");
+        Check("half a second later it does, and one that I call up does at once", late == 0 && own == 0, $"{late} and {own} of {all}");
+        var seen = new PanelPatience();
+        float before = seen.Clear(1f);
+        seen.Changed(2f);
+        Check("it is seen to come", before == 1f && seen.Clear(2f) == PanelPatience.FaintAt && seen.Clear(2.25f) is > 0.5f and < 0.9f && seen.Clear(2.5f) == 1f
+            && seen.Clear(1.9f) == PanelPatience.FaintAt);
+        seen.Pressed(3f);
+        seen.Changed(3.1f);
+        seen.Changed(3.2f); // Only the first change is mine. This one is my friend's.
+        Check("a question right after my own page waits as well", !seen.Takes(3.3f) && seen.Takes(3.71f));
+    }
+
+    /// <summary>A finger goes to the panel from so far in front of it. Does it press?</summary>
+    private static bool Reach(PanelPatience page, float start, float from, float speed, float hz)
+    {
+        var finger = new FingerPress();
+        finger.Step(start - 0.02f, -from - 0.02f * speed);
+        for (float now = start; now < start + (from + 0.05f) / speed; now += 1f / hz)
+        {
+            if (!page.Takes(now))
+            {
+                finger.Lost();
+            }
+            else if (finger.Step(now, (now - start) * speed - from))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void Check(string name, bool ok, string detail = "") => Program.Check("tennis panel: " + name, ok, detail);

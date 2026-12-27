@@ -239,7 +239,7 @@ internal sealed partial class Robot
             return;
         }
         _face = Tilted(_face, _faceUp, _faceSideways);
-        _blade *= (1.0 + _tooFast) / Stroke.Share(Bat);
+        _blade *= (1.0 + _tooFast) / Stroke.Share(Bat, _help);
         _plan = Plan.Strikes;
     }
 

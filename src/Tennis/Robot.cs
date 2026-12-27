@@ -44,6 +44,7 @@ internal sealed partial class Robot
     private double _errors;
 
     private Side _me;
+    private HelpLevel _help;                           // Of its match, which throws and strikes a little differently for each.
     private double _end;                               // Sign of x at its own end.
     private double _shown = double.NaN;                // The last picture's time.
     private bool _isAtRest;                            // On its way to the ready place, or there.
@@ -78,6 +79,9 @@ internal sealed partial class Robot
     /// <summary>The bat that its match was given. At first the one that its level likes.</summary>
     public BatKind Bat { get; set; }
 
+    /// <summary>Where it wants to have its bat at a shown moment, also a little ahead. Only for the look of the player.</summary>
+    public void Means(double shown, out V3 place, out Rot way) => _arm.At(shown, out place, out way);
+
     /// <summary>For tests: how often a second its controller is lost, for 20 to 300 ms each time.</summary>
     public double LosesTracking { get; set; }
 
@@ -90,6 +94,7 @@ internal sealed partial class Robot
     /// <summary>What the hands do in this frame. Call it right before the match's own Frame.</summary>
     public void Play(TennisMatch match, double now, double shown, int rate, out FrameInput input)
     {
+        _help = match.Help;
         IReferee truth = match.Truth;
         Picture picture = match.Picture;
         var view = new RobotView

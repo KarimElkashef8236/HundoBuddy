@@ -54,25 +54,90 @@ internal sealed partial class TennisTalk
         _theirs = default;
     }
 
+    // ---------- The lot ----------
+
+    /// <summary>
+    /// Before the first match the lot says who may choose: to serve, to receive, or the other end. After that the one who
+    /// received first serves first, as long as we go on.
+    /// </summary>
+    private bool IsLotOpen(in TableMessage offer) =>
+        offer.Rules.Mode == PlayMode.Match && offer.KeptMatch == 0 && offer.Rules.First == Side.None && LastFirst == Side.None;
+
+    /// <summary>I am about to ask for a match, and may choose. If not, the friend may, or chance decides.</summary>
+    public bool HasWonLot()
+    {
+        if (_opponent == null || DoesFriendOffer || LastFirst != Side.None)
+        {
+            return false;
+        }
+        _hasWonLot ??= _chance.Next(2) == 0;
+        return _hasWonLot.Value;
+    }
+
+    /// <summary>The friend asks for a match, and may not choose himself. An older version doesn't know that there is a choice.</summary>
+    public bool IsMyLot => IsFriendNew && DoesFriendOffer && IsLotOpen(_theirs);
+
+    /// <summary>I have asked for a match, and the friend may choose.</summary>
+    public bool IsFriendsLot => IsFriendNew && IsMyOfferOpen && IsLotOpen(_mine);
+
+    /// <summary>Puts a choice into the rules.</summary>
+    /// <returns>Where I stand then.</returns>
+    public Side Choose(Lot choice, ref MatchRules rules)
+    {
+        Side end = choice == Lot.OtherEnd ? Sides.Other(End) : End;
+        rules.First = choice == Lot.None ? Side.None : choice == Lot.Serve ? end : Sides.Other(end);
+        return end;
+    }
+
+    // My offer with what the friend's yes says. An older version says nothing.
+    private static TableMessage Chosen(TableMessage mine, in TableMessage yes)
+    {
+        if (yes.Rules.First != Side.None && yes.Side != Side.None)
+        {
+            mine.Rules.First = yes.Rules.First;
+            mine.Side = Sides.Other(yes.Side);
+        }
+        return mine;
+    }
+
     /// <summary>I press "Yes" or "Not yet", or take back my own question.</summary>
-    public void Answer(bool isYes, double now)
+    /// <param name="choice">When the lot is mine.</param>
+    public void Answer(bool isYes, double now, Lot choice = Lot.None)
     {
         TableMessage theirs = _theirs;
         if (DoesFriendOffer)
         {
+            MatchRules chosen = default;
+            Side end = IsMyLot ? Choose(choice, ref chosen) : End;
             Settled(isYes);
             if (isYes && End == Side.A)
             {
+                theirs.Rules.First = chosen.First != Side.None ? chosen.First : theirs.Rules.First;
+                theirs.Side = chosen.First != Side.None ? Sides.Other(end) : theirs.Side;
                 Begin(theirs, now, isTheirs: true);
                 return;
             }
-            Say(isYes ? TableKind.Yes : TableKind.No, theirs.MatchId);
+            _yes = new TableMessage { Rules = chosen, Side = end };
+            SayAnswer(theirs.MatchId);
         }
         else if (IsMyOfferOpen)
         {
             Say(TableKind.No, _mine.MatchId);
             _mine = default;
         }
+    }
+
+    private void SayAnswer(uint number)
+    {
+        if (!_wasYes)
+        {
+            Say(TableKind.No, number);
+            return;
+        }
+        _messages.Enqueue(new TableMessage
+        {
+            What = TableKind.Yes, Version = Version, Spot = MySpot, Side = _yes.Side, Rules = _yes.Rules, Help = Help, MatchId = number,
+        });
     }
 
     /// <summary>
@@ -102,7 +167,7 @@ internal sealed partial class TennisTalk
         }
         if (message.MatchId == _answered)
         {
-            Say(_wasYes ? TableKind.Yes : TableKind.No, _answered); // They haven't heard it.
+            SayAnswer(_answered); // They haven't heard it.
             return;
         }
         if (IsMyOfferOpen && !IsSameWish(_mine, message))
@@ -128,6 +193,7 @@ internal sealed partial class TennisTalk
         TableMessage mine = _mine;
         _mine = default;
         _theirs = message;
+        _yes = new TableMessage { Side = End };
         Settled(isYes: true);
         if (End == Side.A)
         {
@@ -174,6 +240,7 @@ internal sealed partial class TennisTalk
         _mine = _theirs = default;
         _cameAt = now;
         HasMatch = true;
+        _hasWonLot = null;
         LastFirst = rules.Mode == PlayMode.Match ? rules.First : Side.None;
         _news.Enqueue(new TalkNews
         {

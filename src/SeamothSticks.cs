@@ -24,8 +24,9 @@ internal static class SeamothSticks
 
         public override float Distance(int hand, HandPlace at)
         {
-            Transform plug = Plug(hand);
-            float distance = (plug.position + plug.rotation * HelmWheelHands.Palm(hand) - at.Palm).magnitude;
+            HandBar bar = SeamothGrips.Bar(hand);
+            Vector3 fist = at.Wrist + at.Turn * HandBar.InFist(hand == 0, bar.Thick);
+            float distance = (Yoke.position + Yoke.rotation * bar.Middle - fist).magnitude;
             if (distance > _reach)
             {
                 return float.MaxValue;
@@ -39,10 +40,7 @@ internal static class SeamothSticks
             Inside(at, out Vector3 place, out Quaternion turn);
             Steering.Take(hand, place, turn);
             TookAt[hand] = Time.unscaledTime;
-            // The game puts the driver's wrists here itself, so the hand fits the handle.
-            Transform plug = Plug(hand);
-            Quaternion toYoke = Quaternion.Inverse(Yoke.rotation);
-            HelmWheelHands.PutOnWheel(hand, toYoke * (plug.position - Yoke.position), toYoke * plug.rotation);
+            Settles[hand] = true;
             return true;
         }
 
@@ -57,20 +55,24 @@ internal static class SeamothSticks
         public override void LetGo(int hand, bool opened)
         {
             Steering.LetGo(hand);
-            HelmWheelHands.TakeOffWheel(hand);
+            Settles[hand] = false;
         }
     }
 
     private const float FullStick = 202.5f; // What the game reads from a right stick pushed all the way, per second.
     private const float FistTime = 0.5f;    // Seconds in which the index finger follows the others.
 
-    // Metres between your palm and where it would be on the handle.
+    // Metres between the middle of your fist and the middle of the grip.
     private static float _reach = 0.1f;
+
+    // Seconds from taking hold until the hand has arrived on the grip, which you feel as a second, deeper knock.
+    private static float _settles = 0.11f;
 
     private static readonly HookGuard Guard = new("your hands on the Seamoth's handles");
     private static readonly StickSteering Steering = new();
     private static readonly int[] NearAt = { -100, -100 };
     private static readonly float[] TookAt = { -100f, -100f };
+    private static readonly bool[] Settles = new bool[2];
     private static ConfigEntry<bool> _on;
     private static AccessTools.FieldRef<Vector3> _move;
     private static SeaMoth _seamoth;
@@ -111,14 +113,22 @@ internal static class SeamothSticks
             Reset();
             return;
         }
-        if (Steering.Step(Time.unscaledDeltaTime))
+        bool notch = Steering.Step(Time.unscaledDeltaTime);
+        for (int hand = 0; hand < 2; hand++)
         {
-            for (int hand = 0; hand < 2; hand++)
+            if (!Steering.Holds(hand))
             {
-                if (Steering.Holds(hand))
-                {
-                    Haptics.Buzz((Haptics.Hand)hand, 0.03f, 90f, 0.5f);
-                }
+                continue;
+            }
+            SeamothGrips.Hold(hand, Yoke);
+            if (Settles[hand] && Time.unscaledTime - TookAt[hand] >= _settles)
+            {
+                Settles[hand] = false;
+                Haptics.Buzz((Haptics.Hand)hand, 0.03f, 55f, 0.9f);
+            }
+            else if (notch)
+            {
+                Haptics.Buzz((Haptics.Hand)hand, 0.03f, 90f, 0.5f);
             }
         }
     }
@@ -126,6 +136,7 @@ internal static class SeamothSticks
     public static void Reset()
     {
         Steering.Reset();
+        Settles[0] = Settles[1] = false;
         Yoke = null;
         _seamoth = null;
     }
@@ -146,8 +157,6 @@ internal static class SeamothSticks
         }
         return Yoke;
     }
-
-    private static Transform Plug(int hand) => hand == 0 ? _seamoth.leftHandPlug : _seamoth.rightHandPlug;
 
     private static void Inside(HandPlace at, out Vector3 place, out Quaternion turn)
     {

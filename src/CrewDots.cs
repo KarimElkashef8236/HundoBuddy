@@ -5,19 +5,21 @@ using UnityEngine;
 namespace HundoBuddy;
 
 /// <summary>
-/// Who is where aboard: a dot for every player in the hologram of the ship next to the helm, in the colour they have
-/// in Nitrox. The hologram already shows fires and leaks in the same way, so dots use its scale and its place for icons.
+/// Who is where aboard: a small figure for every player in the hologram of the ship next to the helm, in the colour they have
+/// in Nitrox. It is as large against the ship as they are, stands on the right deck and turns with them. The hologram already
+/// shows fires and leaks in the same way, so the figures use its scale and its place for icons. Until they have been read,
+/// dots take their place.
 /// </summary>
 internal static class CrewDots
 {
-    private const float Size = 0.035f; // Metres. The whole hologram is 2.7 metres long, so a deck in it is 15 centimetres high.
+    private const float Size = 0.035f; // Of a dot, in metres. The whole hologram is 2.7 metres long, so a deck in it is 15 centimetres high.
     private const float LookEvery = 0.5f;
 
     private sealed class Dot
     {
         public Transform Player, Shown;
         public Material Material;
-        public bool Aboard;
+        public bool Aboard, IsMe, IsFigure;
     }
 
     private static ConfigEntry<bool> _enabled;
@@ -30,7 +32,7 @@ internal static class CrewDots
     public static void Bind(ConfigFile config)
     {
         _enabled = config.Bind("Cyclops", "CrewOnHologram", true,
-            "Show everyone aboard as a small dot in the hologram of the Cyclops next to the helm, in the colour they have in Nitrox.");
+            "Show everyone aboard as a small figure in the hologram of the Cyclops next to the helm, in the colour they have in Nitrox.");
     }
 
     public static void Tick()
@@ -57,17 +59,30 @@ internal static class CrewDots
             LookWhoIsAboard();
         }
         Transform hull = _ship.transform;
+        Camera eyes = MainCamera.camera;
         foreach (Dot dot in Dots.Values)
         {
-            if (dot.Player && dot.Shown)
+            if (!dot.Player || !dot.Shown)
             {
-                dot.Shown.localPosition = hull.InverseTransformPoint(dot.Player.position) * _hologram.uiScale;
+                continue;
             }
+            Vector3 place = hull.InverseTransformPoint(dot.Player.position);
+            if (dot.IsFigure)
+            {
+                place.y -= Figures.Eyes * Figures.PersonHeight; // A player's place is at the height of their eyes.
+                Transform faces = dot.IsMe && eyes ? eyes.transform : dot.Player;
+                if (MapRules.Heading(hull.InverseTransformDirection(faces.forward), out Vector3 ahead))
+                {
+                    dot.Shown.localRotation = Quaternion.LookRotation(ahead, Vector3.up);
+                }
+            }
+            dot.Shown.localPosition = place * _hologram.uiScale;
         }
     }
 
     private static void LookWhoIsAboard()
     {
+        Figures.Want();
         foreach (Dot dot in Dots.Values)
         {
             dot.Aboard = false;
@@ -104,17 +119,25 @@ internal static class CrewDots
     /// <param name="friend">The other player in Nitrox, or null for this one.</param>
     private static void Show(ushort id, Transform player, object friend)
     {
-        if (!Dots.TryGetValue(id, out Dot dot))
+        if (Dots.TryGetValue(id, out Dot dot) && !dot.IsFigure && Figures.AreReady)
         {
-            Dots[id] = dot = new Dot();
+            Remove(dot);
+            Dots.Remove(id);
+            dot = null;
+        }
+        if (dot == null)
+        {
+            Dots[id] = dot = new Dot { IsMe = friend == null };
             if (!(friend == null ? NitroxBridge.OwnColor(out Color color) : FriendInfo.TryColor(friend, out color)))
             {
                 color = friend == null ? Color.cyan : Color.yellow;
             }
-            dot.Material = Markers.SolidMaterial(color);
-            dot.Shown = Markers.MakeDot(_hologram.iconHolder, dot.Material);
-            dot.Shown.gameObject.layer = _hologram.iconHolder.gameObject.layer;
-            dot.Shown.localScale = Vector3.one * (Size / Mathf.Max(0.01f, _hologram.iconHolder.lossyScale.x));
+            dot.Material = Figures.Look(color);
+            Transform holder = _hologram.iconHolder, figure = Figures.Make(Figures.Standing, holder, dot.Material);
+            dot.IsFigure = figure;
+            dot.Shown = figure ? figure : Markers.MakeDot(holder, dot.Material);
+            dot.Shown.gameObject.layer = holder.gameObject.layer;
+            dot.Shown.localScale = Vector3.one * (figure ? Figures.PersonHeight * _hologram.uiScale : Size / Mathf.Max(0.01f, holder.lossyScale.x));
         }
         dot.Player = player; // Nitrox makes a new body when someone rejoins.
         dot.Aboard = true;

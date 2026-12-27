@@ -29,6 +29,31 @@ internal struct BatGrip
         return Along(new Vector3(isLeft ? -place.x : place.x, place.y, place.z), tip, isLeft);
     }
 
+    // The pen grip: how far the bat is turned from the fist towards the knuckles, and where thumb and first finger hold its
+    // neck, in metres from the middle of the fist: towards the knuckles, and towards the thumb.
+    private static float _penTurn = 120f, _penAhead = 0.02f, _penUp = 0.045f, _penNeck = 0.045f; // The last: up from the handle's middle.
+
+    /// <summary>
+    /// The blade of a bat that is held like a pen, in the axes of one in a fist: where its middle is, and how it is turned.
+    /// The red side still faces where the palm does, but the tip points down past the fingers instead of up past the thumb.
+    /// </summary>
+    internal static Vector3 PenBlade(bool isLeft, out Quaternion turn)
+    {
+        double angle = _penTurn * Math.PI / 180.0, ahead = isLeft ? -1.0 : 1.0;
+        turn = new Quaternion(0f, 0f, (float)(-ahead * Math.Sin(angle / 2.0)), (float)Math.Cos(angle / 2.0));
+        var tip = new Vector3((float)(ahead * Math.Sin(angle)), (float)Math.Cos(angle), 0f);
+        var neck = new Vector3((float)ahead * _penAhead, _penUp - TennisNumbers.ToBlade, 0f);
+        return neck + tip * (TennisNumbers.ToBlade - _penNeck);
+    }
+
+    /// <summary>The same hand with the bat like a pen.</summary>
+    internal BatGrip AsPen(bool isLeft)
+    {
+        Vector3 blade = Blade + Way * PenBlade(isLeft, out Quaternion turn);
+        Quaternion way = Way * turn;
+        return new BatGrip { Handle = blade - way * new Vector3(0f, TennisNumbers.ToBlade, 0f), Way = way };
+    }
+
     /// <param name="handle">Its middle.</param>
     /// <param name="tip">From the little finger to the thumb, one metre long.</param>
     internal static BatGrip Along(Vector3 handle, Vector3 tip, bool isLeft) =>

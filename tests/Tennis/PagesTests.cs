@@ -10,7 +10,7 @@ using Phase = HundoBuddy.Tennis.Phase; // The game has one, too.
 internal static class PagesTests
 {
     private static readonly PageKind[] Opened =
-        { PageKind.None, PageKind.Sits, PageKind.Times, PageKind.TimesMore, PageKind.WrongCall, PageKind.WarmUpMore, PageKind.AloneMore };
+        { PageKind.None, PageKind.Sits, PageKind.Times, PageKind.TimesMore, PageKind.WrongCall, PageKind.WarmUpMore, PageKind.AloneMore, PageKind.Lot };
 
     public static void Run()
     {
@@ -89,7 +89,7 @@ internal static class PagesTests
                             CanFix = (bits & 128) != 0, DoesFriendFix = (bits & 256) != 0, IsMyFixOpen = (bits & 512) != 0,
                             IsTurning = (bits & 1024) != 0,
                         };
-                        f.HaveSaidReady = f.IsWindowOpen; // Any mixture will do.
+                        f.HaveSaidReady = f.IsMyLot = f.IsPen = f.IsWindowOpen; // Any mixture will do.
                         bool isPossible = (isWithFriend || !(f.IsCut || f.DoesFriendOffer || f.IsMyOfferOpen || f.HasKept || f.DoesFriendFix))
                             && !(f.DoesFriendOffer && f.IsMyOfferOpen) && (!f.CanFix || (game is GameKind.Computer or GameKind.Points && !TennisPages.IsRally(phase)));
                         if (isPossible)

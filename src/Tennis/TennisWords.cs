@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HundoBuddy.Halls;
 
 namespace HundoBuddy.Tennis;
 
@@ -158,6 +159,18 @@ internal static class TennisWords
     /// <summary>How much the game helps somebody, after "plays with" or in a list.</summary>
     public static string Help(HelpLevel help) => help == HelpLevel.Off ? "no help" : help == HelpLevel.ALittle ? "a little help" : "a lot of help";
 
+    /// <summary>What is on somebody's bat, after "Ben's bat:".</summary>
+    public static string Bat(in Rubbers bat) => bat.Red == bat.Black ? Rubber(bat.Red) : $"red {Rubber(bat.Red)}, black {Rubber(bat.Black)}";
+
+    private static string Rubber(BatKind kind) => kind switch
+    {
+        BatKind.Spinny => "spinny",
+        BatKind.Slow => "slow",
+        BatKind.LongPimples => "long pimples",
+        BatKind.Anti => "anti",
+        _ => "all-round",
+    };
+
     // ---------- The panel ----------
 
     /// <summary>What is written on a button, when it depends on the others beside it.</summary>
@@ -201,6 +214,13 @@ internal static class TennisWords
         PanelButton.SoundLater => "Sound later",
         PanelButton.BatLess => "Bat ahead: less",
         PanelButton.BatMore => "Bat ahead: more",
+        PanelButton.PenGrip => "Pen grip",
+        PanelButton.FistGrip => "Normal grip",
+        PanelButton.IServe => "I serve",
+        PanelButton.IReceive => "I receive",
+        PanelButton.OtherEnd => "Other end",
+        PanelButton.Surroundings => HallRoom.Word,
+        PanelButton.Pool => "Play pool",
         _ => "",
     };
 }

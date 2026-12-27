@@ -9,7 +9,7 @@ internal enum GameKind : byte { None, KnockUp, Computer, Machine, WarmUp, Points
 internal enum PageKind : byte
 {
     None, AllFree, Cut, FixAsked, Asked, Sits, Times, TimesMore, FixWaits, WrongCall, LookAhead, StandHere, OfferWaits, Break, BreakWaits, Over,
-    Points, Computer, Machine, WarmUp, WarmUpMore, Alone, AloneMore,
+    Points, Computer, Machine, WarmUp, WarmUpMore, Alone, AloneMore, Lot,
 }
 
 /// <summary>All that decides which page it is and which buttons are on it.</summary>
@@ -18,7 +18,7 @@ internal struct PageFacts
     public GameKind Game;
     public Phase Phase;
 
-    /// <summary>The page you opened yourself: Sits, Times, TimesMore, WrongCall, WarmUpMore, AloneMore, or None.</summary>
+    /// <summary>The page you opened yourself: Sits, Times, TimesMore, WrongCall, WarmUpMore, AloneMore, Lot, or None.</summary>
     public PageKind Opened;
 
     public bool HasSeenCard;       // "Is the room free?", once ever.
@@ -30,6 +30,8 @@ internal struct PageFacts
     public bool CanFix;            // The last rally can still be corrected, see WrongCall.
     public bool DoesFriendFix, IsMyFixOpen; // The match has this question open. Nobody can serve before it is closed.
     public bool HaveSaidReady;     // In this break.
+    public bool IsMyLot;           // The friend asks for a match, and I won the lot for it.
+    public bool IsPen;             // The bat is held like a pen.
 }
 
 /// <summary>
@@ -48,7 +50,13 @@ internal static class TennisPages
     private static readonly PanelButton[] AllFree = { PanelButton.AllFree, PanelButton.Leave };
     private static readonly PanelButton[] Cut = { PanelButton.GameMenu, PanelButton.Leave };
     private static readonly PanelButton[] Asked = { PanelButton.Yes, PanelButton.NotYet };
-    private static readonly PanelButton[] Sits = { PanelButton.Keep, PanelButton.Undo, PanelButton.Reset, PanelButton.NextPage, PanelButton.Leave };
+    private static readonly PanelButton[] AskedLot = { PanelButton.IServe, PanelButton.IReceive, PanelButton.OtherEnd, PanelButton.NotYet };
+    private static readonly PanelButton[] LotWon =
+        { PanelButton.IServe, PanelButton.IReceive, PanelButton.OtherEnd, PanelButton.Back, PanelButton.Leave };
+    private static readonly PanelButton[] Sits =
+        { PanelButton.Keep, PanelButton.Undo, PanelButton.Reset, PanelButton.PenGrip, PanelButton.NextPage, PanelButton.Leave };
+    private static readonly PanelButton[] SitsPen =
+        { PanelButton.Keep, PanelButton.Undo, PanelButton.Reset, PanelButton.FistGrip, PanelButton.NextPage, PanelButton.Leave };
     private static readonly PanelButton[] Times =
     {
         PanelButton.BuzzEarlier, PanelButton.BuzzLater, PanelButton.SoundEarlier, PanelButton.SoundLater, PanelButton.NextPage, PanelButton.Back,
@@ -143,7 +151,7 @@ internal static class TennisPages
             GameKind.Points => PageKind.Points,
             GameKind.Computer => PageKind.Computer,
             GameKind.Machine => PageKind.Machine,
-            GameKind.WarmUp => f.Opened == PageKind.WarmUpMore ? PageKind.WarmUpMore : PageKind.WarmUp,
+            GameKind.WarmUp => f.Opened is PageKind.WarmUpMore or PageKind.Lot ? f.Opened : PageKind.WarmUp,
             _ => f.Opened == PageKind.AloneMore ? PageKind.AloneMore : PageKind.Alone,
         };
     }
@@ -156,8 +164,10 @@ internal static class TennisPages
         {
             PageKind.AllFree => AllFree,
             PageKind.Cut => Cut,
+            PageKind.Asked when f.IsMyLot => AskedLot,
             PageKind.FixAsked or PageKind.Asked => Asked,
-            PageKind.Sits => Sits,
+            PageKind.Lot => LotWon,
+            PageKind.Sits => f.IsPen ? SitsPen : Sits,
             PageKind.Times => Times,
             PageKind.TimesMore => TimesMore,
             PageKind.FixWaits or PageKind.OfferWaits => Waits,
@@ -199,7 +209,7 @@ internal static class TennisPages
     public static PageKind StillOpened(in PageFacts f) => f.Opened switch
     {
         PageKind.WrongCall when !f.CanFix || f.DoesFriendFix => PageKind.None, // The friend's answer or question comes first.
-        PageKind.WarmUpMore when f.Game != GameKind.WarmUp => PageKind.None,
+        PageKind.WarmUpMore or PageKind.Lot when f.Game != GameKind.WarmUp => PageKind.None,
         PageKind.AloneMore when f.Game != GameKind.KnockUp => PageKind.None,
         _ => f.Opened,
     };
@@ -220,6 +230,15 @@ internal static class TennisPages
         PanelButton.MyPoint => me == Side.A ? FixTo.A : FixTo.B,
         PanelButton.FriendsPoint => me == Side.A ? FixTo.B : FixTo.A,
         _ => FixTo.Let,
+    };
+
+    /// <summary>What the winner of the lot wants, for one of the three buttons.</summary>
+    public static Lot LotFor(PanelButton button) => button switch
+    {
+        PanelButton.IServe => Lot.Serve,
+        PanelButton.IReceive => Lot.Receive,
+        PanelButton.OtherEnd => Lot.OtherEnd,
+        _ => Lot.None,
     };
 
     /// <summary>Whose point it would be then. None: it is played again.</summary>

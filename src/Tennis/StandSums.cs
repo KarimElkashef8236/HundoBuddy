@@ -184,20 +184,26 @@ internal sealed class MenuHold
 {
     private const double LongestFrame = 0.1; // Seconds. A longer frame is a hitch, and isn't holding a button.
 
-    private bool _isArmed;
+    private bool _isArmed, _isStale;
     private double _held;
 
-    /// <summary>From 0 to 1, for the ring on the panel.</summary>
+    /// <summary>From 0 to 1, for the ring on the panel. Never 1: whoever has held it long enough hears of it from Step.</summary>
     public float Share { get; private set; }
+
+    /// <summary>The last time it was SteamVR's own menu button, and not Y or B.</summary>
+    public bool WasPressed { get; private set; }
 
     /// <summary>Once a frame.</summary>
     /// <param name="isHeld">Y or B.</param>
     /// <param name="isPressed">SteamVR's own menu button, which needs no holding.</param>
     /// <param name="mayOpen">False while the game has its buttons: then it opens its menu itself.</param>
+    /// <param name="isTight">A hand holds something tight, and presses Y or B without meaning it. It has to let go of them first.</param>
     /// <returns>True in the one frame in which the menu has to open.</returns>
-    public bool Step(bool isHeld, bool isPressed, bool mayOpen, double seconds)
+    public bool Step(bool isHeld, bool isPressed, bool mayOpen, double seconds, bool isTight = false)
     {
         bool opens = false;
+        _isStale = isHeld && (isTight || _isStale);
+        isHeld &= !_isStale;
         if (!mayOpen)
         {
             _isArmed = false;
@@ -216,6 +222,7 @@ internal sealed class MenuHold
             {
                 _isArmed = false;
                 _held = 0;
+                WasPressed = isPressed;
             }
         }
         Share = (float)Math.Min(1.0, _held / TennisNumbers.MenuHold);

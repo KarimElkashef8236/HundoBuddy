@@ -1,3 +1,4 @@
+using HundoBuddy.Art;
 using UnityEngine;
 
 namespace HundoBuddy;
@@ -36,7 +37,8 @@ internal static class BoardFeel
     /// <summary>A newer version of a game that is on show.</summary>
     /// <param name="mine">Your side, or -1 when you only watch.</param>
     /// <param name="byMe">Whether it was your own move.</param>
-    public static void Changed(Vector3 place, BoardState before, BoardState after, int mine, bool byMe)
+    /// <param name="lands">Whether the piece itself will be heard when it lands.</param>
+    public static void Changed(Vector3 place, BoardState before, BoardState after, int mine, bool byMe, bool lands)
     {
         int winner = BoardPlay.Winner(after);
         bool plays = mine != BoardPlay.Nobody;
@@ -57,11 +59,40 @@ internal static class BoardFeel
         bool round = after.Game == BoardGame.Signs && after.FirstSign != HandSign.None;
         if (Stones.Count(after.AllStones) > Stones.Count(before.AllStones) || round)
         {
-            Play(ref _click, ClickPath, place);
+            if (!lands)
+            {
+                Play(ref _click, ClickPath, place);
+            }
             if (!byMe && plays)
             {
                 Haptics.Buzz(Haptics.Hand.Both, 0.06f, 70f, 0.4f); // It is your turn again.
             }
+        }
+    }
+
+    /// <summary>A real piece comes down: with a click in its place, softer in its tray.</summary>
+    /// <param name="table">What it moves along with.</param>
+    public static void Lands(Transform table, Vector3 place, bool inGame)
+    {
+        if (!SoundStock.IsReady)
+        {
+            if (inGame)
+            {
+                Play(ref _click, ClickPath, place);
+            }
+        }
+        else if (IsHeard(place))
+        {
+            SoundStock.Play(inGame ? SoundStock.Button : SoundStock.Knob, place, inGame ? 1.5f : 0.8f, table);
+        }
+    }
+
+    /// <summary>The slide under the frame.</summary>
+    public static void SlideOpens(Transform table)
+    {
+        if (IsHeard(table.position))
+        {
+            SoundStock.Play(SoundStock.SwitchOn, table.position, 1.2f, table);
         }
     }
 
@@ -79,9 +110,12 @@ internal static class BoardFeel
 
     public static void Pop(Vector3 place) => Play(ref _pop, PopPath, place);
 
+    private static bool IsHeard(Vector3 place) =>
+        MainCamera.camera && (MainCamera.camera.transform.position - place).sqrMagnitude < HeardWithin * HeardWithin;
+
     private static void Play(ref FMODAsset sound, string path, Vector3 place)
     {
-        if (!MainCamera.camera || (MainCamera.camera.transform.position - place).sqrMagnitude > HeardWithin * HeardWithin)
+        if (!IsHeard(place))
         {
             return;
         }

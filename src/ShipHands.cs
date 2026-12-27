@@ -353,11 +353,11 @@ internal static class ShipHands
             }
             Hand left = Hands[0];
             float now = Time.unscaledTime;
-            if (left.Held != null || now - left.TookAt < TriggerFollows)
+            if (left.Held != null || now - left.TookAt < TriggerFollows || BoardHand.Has(0))
             {
                 return false;
             }
-            if (left.Grip.Trigger(now) != TriggerUse.Wait)
+            if (left.Grip.Trigger(now) != TriggerUse.Wait && !(BoardHand.Reaches(0) && Aboard()))
             {
                 return true;
             }
@@ -382,7 +382,7 @@ internal static class ShipHands
         }
         GameObject target = _clicked;
         _clicked = null;
-        if (!ship || !target || !_clicker)
+        if (!ship || !target || !_clicker || BoardHand.Has(0))
         {
             return;
         }

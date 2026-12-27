@@ -202,6 +202,20 @@ internal static class BoardWords
         return side == mine ? "You win" : seat.Kind == SeatKind.Computer ? "The computer wins" : name(seat.Id) + " wins";
     }
 
+    /// <summary>
+    /// Before your very first move, instead of the score: that your hand can take a piece. "" at any other time.
+    /// </summary>
+    public static string Hint(BoardState state, byte me, Func<byte, bool> isHere)
+    {
+        int turn = BoardPlay.Turn(state);
+        bool first = turn != BoardPlay.Nobody && (turn == 0 ? state.FirstStones : state.SecondStones) == 0 && state.FirstWins + state.SecondWins == 0;
+        if (!first || BoardPlay.SideFor(state, me, isHere) != turn)
+        {
+            return "";
+        }
+        return $"Take a {(state.Game == BoardGame.Four ? "disc" : turn == 0 ? "cross" : "ring")} from your tray";
+    }
+
     /// <summary>"You 2 : 1 Ann", with this player first.</summary>
     public static string Score(BoardState state, byte me, Func<byte, string> name)
     {

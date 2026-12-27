@@ -78,8 +78,7 @@ internal static class HelmWheelHands
         {
             Learn(0, ___leftHand, ___leftElbow, ___leftTarget);
             Learn(1, ___rightHand, ___rightElbow, ___rightTarget);
-            Transform helm = HelmWheel.WheelBone;
-            Draw(helm ? helm : SeamothSticks.Yoke, Time.deltaTime, Time.unscaledTime);
+            Draw(HelmWheel.WheelBone, Time.deltaTime, Time.unscaledTime);
         }
         catch (Exception e)
         {

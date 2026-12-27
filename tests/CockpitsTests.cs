@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using HundoBuddy;
+using HundoBuddy.Art;
 using UnityEngine;
 using static HundoBuddyTests.Program;
 
@@ -26,8 +27,11 @@ internal static class CockpitsTests
         Triggers();
         PullsNearAHandle();
         Looking();
+        Grips();
         Torpedoes();
         Layout();
+        Boxes();
+        Keys();
         Fists();
         Rewrites();
     }
@@ -324,15 +328,19 @@ internal static class CockpitsTests
 
     private static void Looking()
     {
-        float within = (float)AccessTools.Field(typeof(CockpitButtons), "_looks").GetValue(null);
+        static float Within(string name) => (float)AccessTools.Field(typeof(CockpitButtons), name).GetValue(null);
+        float within = Within("_looks"), suitWithin = Within("_looksInSuit");
         Vector3 moth = (CockpitLayout.SeamothRight - CockpitLayout.SeamothEyes).normalized;
         Vector3 suit = (CockpitLayout.PrawnRight - CockpitLayout.PrawnEyes).normalized;
         static Vector3 Down(float degrees) => new(0f, -(float)Math.Sin(degrees * Math.PI / 180), (float)Math.Cos(degrees * Math.PI / 180));
-        Check("cockpit: the laser presses nothing while you look ahead, or down at what the arms do",
-            !CockpitLayout.LooksAt(Vector3.forward, moth, within) && !CockpitLayout.LooksAt(Vector3.forward, suit, within) && !CockpitLayout.LooksAt(Down(45f), suit, within));
+        Check("cockpit: the laser presses nothing while you look ahead, or down at what the arms do", !CockpitLayout.LooksAt(Vector3.forward, moth, within)
+            && !CockpitLayout.LooksAt(Vector3.forward, suit, suitWithin) && !CockpitLayout.LooksAt(Down(45f), suit, suitWithin));
+        // An arm at work on something beside you and a little below: the laser of that hand may well cross the box.
+        var beside = new Vector3(0.52f, -0.24f, 0.82f);
+        Check("cockpit: nor while you look at what an arm does beside you", !CockpitLayout.LooksAt(beside.normalized, suit, suitWithin));
         // Nobody turns the head all the way: the eyes do the rest.
         Check("cockpit: a glance is enough", CockpitLayout.LooksAt(Vector3.Lerp(Vector3.forward, moth, 0.5f).normalized, moth, within)
-            && CockpitLayout.LooksAt(Vector3.Lerp(Down(45f), suit, 0.5f).normalized, suit, within) && CockpitLayout.LooksAt(suit, suit, within));
+            && CockpitLayout.LooksAt(Vector3.Lerp(Down(45f), suit, 0.5f).normalized, suit, suitWithin) && CockpitLayout.LooksAt(suit, suit, suitWithin));
     }
 
     private static void Torpedoes()
@@ -349,34 +357,195 @@ internal static class CockpitsTests
         Check("torpedo choice: both arms and the Seamoth's tubes go by that list", UsesList("SeaMoth", "OnUpgradeModuleUse") && UsesList("ExosuitTorpedoArm", "TryShoot"));
     }
 
+    // ---------- The grips on the yoke ----------
+
+    private static void Grips()
+    {
+        // Where the game itself puts the driver's wrists, in the axes of the yoke. Its own hands close around the rim there.
+        (bool IsLeft, Vector3 Wrist, Quaternion Turn)[] own =
+        {
+            (true, new Vector3(-0.265f, -0.070f, -0.067f), FromSeamoth(new Quaternion(-0.4082f, 0.4228f, 0.4828f, 0.6492f))),
+            (false, new Vector3(0.265f, -0.061f, -0.069f), FromSeamoth(new Quaternion(0.6579f, -0.5157f, 0.3972f, 0.3787f))),
+        };
+        foreach ((bool isLeft, Vector3 wrist, Quaternion turn) in own)
+        {
+            GripRules.Bar(isLeft, true).Fit(isLeft, wrist, turn, out Vector3 held, out Quaternion way);
+            float moved = (held - wrist).magnitude;
+            float turned = 2f * Mathf.Acos(Mathf.Clamp(Math.Abs(turn.x * way.x + turn.y * way.y + turn.z * way.z + turn.w * way.w), 0f, 1f)) * Mathf.Rad2Deg;
+            Check($"grips: the {(isLeft ? "left" : "right")} hand lies on them about as the game's own hand does", moved < 0.02f && turned < 12f, $"{moved * 1000f:0} mm, {turned:0.0} degrees");
+        }
+        HandBar left = GripRules.Bar(true, true), right = GripRules.Bar(false, true);
+        Check("grips: left and right mirror each other", Mirrors(left.Middle, right.Middle) && Mirrors(left.Way, right.Way) && Mirrors(left.Palm, right.Palm));
+
+        // The model has to be where the hand looks for it, and as thick.
+        ModelFile file = ModelFile.Read(ModelStock.Load(SeamothGrips.Model));
+        ModelFile.Shape body = file.Shapes[file.Nodes.Single(node => node.Name == "Sleeve").Shape];
+        foreach (HandBar bar in new[] { left, right })
+        {
+            float least = 1f, most = 0f;
+            int count = 0;
+            foreach (Vector3 place in body.Places)
+            {
+                Vector3 to = place - bar.Middle;
+                float along = Vector3.Dot(to, bar.Way), far = (to - bar.Way * along).magnitude;
+                if (Math.Abs(along) < 0.02f && far < 0.05f)
+                {
+                    least = Math.Min(least, far);
+                    most = Math.Max(most, far);
+                    count++;
+                }
+            }
+            Check("grips: the rubber lies all around where the fist closes", count > 100 && least > 0.0185f && most < 0.0245f && Math.Abs(bar.Thick * 0.5f - 0.0202f) < 0.001f,
+                $"{count} corners, {least * 1000f:0.0} to {most * 1000f:0.0} mm");
+        }
+        string[] wanted = { "TriggerL", "TriggerR", "RingL", "RingR", "LampLights" };
+        Check("grips: the model has everything that moves or shines", wanted.Concat(Enum.GetNames(typeof(GripRules.Sign)).Select(sign => "Lamp" + sign))
+            .All(name => file.Nodes.Any(node => node.Name == name)));
+
+        Check("grips: the left lamp shows what the left trigger would do", GripRules.SignOf(TechType.SeamothSonarModule) == GripRules.Sign.Sonar
+            && GripRules.SignOf(TechType.SeamothElectricalDefense) == GripRules.Sign.Shock && GripRules.SignOf(TechType.SeamothTorpedoModule) == GripRules.Sign.Torpedo
+            && GripRules.SignOf(TechType.None) == GripRules.Sign.None && GripRules.SignOf(TechType.VehicleStorageModule) == GripRules.Sign.None);
+        float almost = GripRules.Ready(0.99f, 1f, false), ready = GripRules.Ready(1f, 1f, false), begins = GripRules.Ready(1f, 0f, true), full = GripRules.Ready(1f, 1f, true);
+        Check("grips: it is far brighter once the module is ready, and grows with the charge", ready > almost * 2f && GripRules.Ready(0f, 1f, false) < almost && begins < full && begins > almost);
+        Check("grips: a dark sign can still be read", GripRules.Shine(0f, 0f).g is > 0.03f and < 0.15f && GripRules.Shine(1f, 0f).g > 0.9f);
+        Check("grips: the finger goes in with the trigger", GripRules.Index(1f) > GripRules.Index(0f));
+    }
+
+    /// <summary>From the axes of a Seamoth to those of its yoke, which is tipped forward by 18 degrees.</summary>
+    private static Quaternion FromSeamoth(Quaternion turn) => new Quaternion(-0.15596f, 0f, 0f, 0.98776f) * turn;
+
     private static bool UsesList(string type, string method) =>
         PatchProcessor.GetOriginalInstructions(InGame(type, method)).Any(i => Equals(i.operand, typeof(Vehicle).GetField(nameof(Vehicle.torpedoTypes))));
 
+    /// <summary>A place in the vehicle, seen from the box: x right, y up, z away from the reader.</summary>
+    private static Vector3 InBox(Vector3 place, Vector3 centre, Vector3 eyes)
+    {
+        Vector3 away = (centre - eyes).normalized, right = Vector3.Cross(Vector3.up, away).normalized;
+        Vector3 to = place - centre;
+        return new Vector3(Vector3.Dot(to, right), Vector3.Dot(to, Vector3.Cross(away, right)), Vector3.Dot(to, away));
+    }
+
+    /// <summary>Metres between a place in the vehicle and the box, which is 15 cm high and 5 cm deep with its mount.</summary>
+    private static float Gap(Vector3 place, Vector3 centre, Vector3 eyes, float wide)
+    {
+        Vector3 at = InBox(place, centre, eyes);
+        return new Vector3(Math.Max(0f, Math.Abs(at.x) - wide * 0.5f), Math.Max(0f, Math.Abs(at.y + 0.004f) - 0.075f), Math.Max(0f, Math.Abs(at.z - 0.026f) - 0.026f)).magnitude;
+    }
+
     private static void Layout()
     {
-        HelmPadLayout.Spot[] spots = CockpitLayout.Spots;
-        bool apart = true;
-        for (int i = 0; i < spots.Length; i++)
+        foreach (bool isSuit in new[] { false, true })
         {
-            for (int k = 0; k < i; k++)
+            HelmPadLayout.Spot[] spots = CockpitLayout.Spots(isSuit);
+            bool apart = true;
+            for (int i = 0; i < spots.Length; i++)
             {
-                apart &= Math.Abs(spots[i].X - spots[k].X) >= (spots[i].Width + spots[k].Width) / 2f + 10f
-                         || Math.Abs(spots[i].Y - spots[k].Y) >= (spots[i].Height + spots[k].Height) / 2f + 10f;
+                for (int k = 0; k < i; k++)
+                {
+                    apart &= Math.Abs(spots[i].X - spots[k].X) >= (spots[i].Width + spots[k].Width) / 2f + 10f
+                             || Math.Abs(spots[i].Y - spots[k].Y) >= (spots[i].Height + spots[k].Height) / 2f + 10f;
+                }
             }
+            Check($"cockpit: {(isSuit ? "two buttons on each side of the suit" : "a button for each of the Seamoth's modules")}, and none touches another", spots.Length == (isSuit ? 2 : 4) && apart);
+            Check("cockpit: every button is wide enough for a finger", spots.All(s => s.Width * HelmPadLayout.UnitSize >= 0.045f && s.Height * HelmPadLayout.UnitSize >= 0.045f));
         }
-        Check("cockpit: a button for each of the Seamoth's modules, and none touches another", spots.Length == 4 && apart);
-        Check("cockpit: every button is wide enough for a finger", spots.All(s => s.Width * HelmPadLayout.UnitSize >= 0.045f && s.Height * HelmPadLayout.UnitSize >= 0.045f));
-        // Where the driver's palms are on the handles, measured on the game's model.
-        var palm = new Vector3(-0.277f, -0.249f, 0.363f);
-        float half = 150f * HelmPadLayout.UnitSize;
-        Check("cockpit: the buttons are well away from hands on the handles", (CockpitLayout.SeamothLeft - palm).magnitude - half > 0.15f);
+        // Where the driver's palm is in the axes of the yoke, measured on the game's model. The yoke turns by up to 32 degrees.
+        Vector3 moth = CockpitLayout.SeamothRight, suit = CockpitLayout.PrawnRight, palm = new(0.277f, -0.068f, -0.002f);
+        float least = 1f;
+        for (float turn = -32f; turn <= 32f; turn += 4f)
+        {
+            Vector3 at = Around(Vector3.forward, turn) * palm;
+            var inside = new Vector3(at.x, -0.185f + at.y * 0.951f - at.z * 0.308f, 0.386f + at.y * 0.308f + at.z * 0.951f);
+            least = Math.Min(least, Gap(inside, moth, CockpitLayout.SeamothEyes, 0.142f));
+        }
+        Check("cockpit: the buttons are well away from hands on the yoke, however it turns", least > 0.14f, $"{least * 1000f:0} mm");
+        // How far the knob on the suit's right lever goes in the game's own animations, and where its window is.
+        float lever = 1f, window = 0f;
+        for (int corner = 0; corner < 8; corner++)
+        {
+            var knob = new Vector3(corner % 2 == 0 ? 0.147f : 0.260f, corner / 2 % 2 == 0 ? 0.959f : 1.053f, corner / 4 == 0 ? 0.577f : 0.700f);
+            lever = Math.Min(lever, Gap(knob, suit, CockpitLayout.PrawnEyes, 0.082f));
+            Vector3 away = (suit - CockpitLayout.PrawnEyes).normalized, right = Vector3.Cross(Vector3.up, away).normalized, up = Vector3.Cross(away, right);
+            window = Math.Max(window, (suit + right * (corner % 2 == 0 ? -0.041f : 0.041f) + up * (corner / 2 % 2 == 0 ? -0.079f : 0.071f) + away * (corner / 4 == 0 ? 0f : 0.036f)).x);
+        }
+        Check("cockpit: the suit's box is clear of its lever and of the window", lever > 0.15f && window < 0.44f, $"{lever * 1000f:0} mm from the lever, x up to {window:0.000}");
+        // The frame around its window goes through this place. The line of sight through the middle of the box has to end there.
+        Vector3 frame = InBox(new Vector3(0.4445f, 0.800f, 0.9985f), suit, CockpitLayout.PrawnEyes);
+        Check("cockpit: the suit's box hides the frame and not the view", frame.z > 0f && Math.Abs(frame.x) < 0.02f && Math.Abs(frame.y) < 0.04f, $"{frame.x * 1000f:0} {frame.y * 1000f:0} mm beside it");
         static float Below(Vector3 panel, Vector3 eyes) =>
             (float)(Math.Atan2(eyes.y - panel.y, new Vector2(panel.x - eyes.x, panel.z - eyes.z).magnitude) * 180 / Math.PI);
-        Check("cockpit: they are within reach and below where you look out", (CockpitLayout.SeamothLeft - CockpitLayout.SeamothEyes).magnitude < 0.75f
-            && (CockpitLayout.PrawnLeft - CockpitLayout.PrawnEyes).magnitude < 0.75f && Below(CockpitLayout.SeamothLeft, CockpitLayout.SeamothEyes) > 25f
-            && Below(CockpitLayout.PrawnLeft, CockpitLayout.PrawnEyes) > 45f);
+        Check("cockpit: they are within reach of the right shoulder", (moth - new Vector3(0.19f, -0.12f, -0.10f)).magnitude < 0.63f && (suit - new Vector3(0.19f, 1.12f, 0.34f)).magnitude < 0.63f);
+        Check("cockpit: they are below where you look out", Below(moth, CockpitLayout.SeamothEyes) > 25f && Below(suit, CockpitLayout.PrawnEyes) > 35f);
         Check("cockpit: left and right mirror each other", Mirrors(CockpitLayout.SeamothLeft, CockpitLayout.SeamothRight)
             && Mirrors(CockpitLayout.PrawnLeft, CockpitLayout.PrawnRight));
+    }
+
+    /// <summary>The model of the box against the numbers in the code.</summary>
+    private static void Boxes()
+    {
+        ModelFile file = ModelFile.Read(ModelStock.Load(CockpitBox.Model));
+        ModelFile.Node Node(string name) => file.Nodes.Single(node => node.Name == name);
+        ModelFile.Shape Shape(string name) => file.Shapes[Node(name).Shape];
+        string[] signs = Enum.GetNames(typeof(BoxRules.Sign)).Skip(1).Select(sign => "Sign" + sign).ToArray();
+        string[] parts = signs.Concat(new[] { "Box", "Slim", "Key", "Cover", "Guard", "Bar", "MothArm", "PrawnArm" }).ToArray();
+        Check("box: the model has every part, and all of them start in the middle of the panel", parts.All(name => file.Nodes.Count(node => node.Name == name && node.Shape >= 0) == 1
+            && Node(name).Place.magnitude < 0.0001f && (Node(name).Size - Vector3.one).magnitude < 0.0001f && Math.Abs(Node(name).Turn.w) > 0.99999f));
+        // The arms were made for these places. Whoever moves a panel has to make the model again.
+        (string Arm, Vector3 Panel, Vector3 Eyes, Vector3 Bolted)[] arms =
+        {
+            ("MothArm", CockpitLayout.SeamothRight, CockpitLayout.SeamothEyes, new Vector3(0.716f, -0.483f, 0.600f)),
+            ("PrawnArm", CockpitLayout.PrawnRight, CockpitLayout.PrawnEyes, new Vector3(0.4445f, 0.800f, 0.9985f)),
+        };
+        foreach ((string arm, Vector3 panel, Vector3 eyes, Vector3 bolted) in arms)
+        {
+            float off = (Node(arm + "End").Place - InBox(bolted, panel, eyes)).magnitude;
+            Check($"box: {arm} ends where it is bolted on", off < 0.002f, $"{off * 1000f:0.0} mm");
+        }
+        ModelFile.Shape key = Shape("Key");
+        Vector3 low = key.Low, high = key.Low + key.Size;
+        Check("box: a key stands out as far as the code says, and is as wide as its button", Math.Abs(low.z + BoxRules.Proud) < 0.0002f && Math.Abs(low.x + 0.0238f) < 0.0005f
+            && Math.Abs(high.x - 0.0238f) < 0.0005f && Math.Abs(high.y - 0.0238f) < 0.0005f, $"{low.z * 1000f:0.0} mm");
+        Check("box: the signs lie on the key, not in it", signs.Append("Bar").All(name => Shape(name).Low.z < low.z && Shape(name).Low.z > low.z - 0.001f
+            && Shape(name).Low.x > low.x && Shape(name).Low.x + Shape(name).Size.x < high.x && Shape(name).Low.y + Shape(name).Size.y < high.y));
+        foreach (bool isSuit in new[] { false, true })
+        {
+            ModelFile.Shape box = Shape(isSuit ? "Slim" : "Box");
+            Check($"box: {(isSuit ? "the suit's" : "the Seamoth's")} goes around all its keys", CockpitLayout.Spots(isSuit).All(spot =>
+                spot.X * HelmPadLayout.UnitSize + low.x > box.Low.x + 0.005f && spot.X * HelmPadLayout.UnitSize + high.x < box.Low.x + box.Size.x - 0.005f
+                && spot.Y * HelmPadLayout.UnitSize + low.y > box.Low.y + 0.005f && spot.Y * HelmPadLayout.UnitSize + high.y < box.Low.y + box.Size.y - 0.005f));
+        }
+    }
+
+    private static void Keys()
+    {
+        Check("keys: one goes in from the touch on, to its end, and no further", BoxRules.Pushed(-0.01f) == 0f && BoxRules.Pushed(-0.001f) is > 0.0005f and < 0.002f
+            && BoxRules.Pushed(0f) is > 0.001f and < BoxRules.Travel && BoxRules.Pushed(0.01f) == BoxRules.Travel);
+        Check("keys: a box with nothing but covers isn't shown, and with the first module it is", !BoxRules.HasKey(new[] { true, true, true, true })
+            && Enumerable.Range(0, 4).All(key => BoxRules.HasKey(Enumerable.Range(0, 4).Select(place => place != key).ToArray())));
+        Check("keys: a hand that reached through it holds nothing down", BoxRules.Pushed(0.1f) == 0f);
+        float down = BoxRules.Follow(0f, BoxRules.Travel, Frame), up = down;
+        int frames = 0;
+        for (; up > 0f && frames < 100; frames++)
+        {
+            up = BoxRules.Follow(up, 0f, Frame);
+        }
+        Check("keys: down at once with the finger, and up on its spring", down == BoxRules.Travel && frames * Frame is > 0.04f and < 0.15f, $"{frames * Frame * 1000f:0} ms");
+        TechType[] known =
+        {
+            TechType.Flashlight, TechType.BaseHatch, TechType.VehicleStorageModule, TechType.GasTorpedo, TechType.WhirlpoolTorpedo, TechType.SeamothTorpedoModule, TechType.SeamothSonarModule,
+            TechType.SeamothElectricalDefense, TechType.VehicleHullModule1, TechType.VehicleHullModule2, TechType.VehicleHullModule3, TechType.SeamothSolarCharge, TechType.VehiclePowerUpgradeModule,
+            TechType.VehicleArmorPlating,
+        };
+        Check("keys: every module of the game has a sign and a word that fits", known.All(type => BoxRules.SignOf(type, out string word) != BoxRules.Sign.None && word.Length is > 2 and < 8));
+        Check("keys: one from another mod has the game's picture instead", BoxRules.SignOf(TechType.Titanium, out string none) == BoxRules.Sign.None && none.Length == 0);
+        static float Bright(Color colour) => Math.Max(colour.r, Math.Max(colour.g, colour.b));
+        Color on = BoxRules.Shine(BoxRules.Sign.Lights, true, 1f, false), ready = BoxRules.Shine(BoxRules.Sign.Lights, false, 1f, false), dead = BoxRules.Shine(BoxRules.Sign.Lights, false, 0.3f, false);
+        Check("keys: on, ready and useless can be told apart, and all can be read", Bright(on) > Bright(ready) * 1.3f && Bright(ready) > Bright(dead) * 2f && Bright(dead) > 0.12f && on.g > on.r * 2f);
+        Check("keys: the little light is only on with the thing itself", BoxRules.Bar(true, 1f).g > 0.9f && BoxRules.Bar(false, 1f) == Color.black);
+        Color leave = BoxRules.Shine(BoxRules.Sign.GetOut, false, 1f, false);
+        Check("keys: getting out has a colour of its own", leave.r > leave.g * 2f && leave.g > leave.b);
+        Check("keys: one that works brightens under your finger, others don't", Bright(BoxRules.Shine(BoxRules.Sign.Lights, false, 1f, true)) > Bright(ready) * 1.1f
+            && BoxRules.Shine(BoxRules.Sign.Lights, false, 0.3f, true) == dead);
     }
 
     private static bool Mirrors(Vector3 left, Vector3 right) => left.x == -right.x && left.y == right.y && left.z == right.z;

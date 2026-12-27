@@ -108,7 +108,7 @@ internal sealed partial class Robot
     // ---------- The free hand ----------
 
     /// <summary>How fast the hand has to be for the ball to rise so high.</summary>
-    private static double TossSpeed => Math.Sqrt(2.0 * Ball.G * Rise) * 1.01 / TennisNumbers.TossLift;
+    private double TossSpeed => Math.Sqrt(2.0 * Ball.G * Rise) * 1.01 / TennisNumbers.TossLift;
 
     // Where the hand waits: the way that it needs to get this fast below where it lets go.
     private V3 HandHold(double speed) =>
@@ -190,7 +190,7 @@ internal sealed partial class Robot
             return;
         }
         face = Tilted(face, _serveUp, _serveSideways);
-        blade *= (1.0 + _serveTooFast) / Stroke.Share(Bat);
+        blade *= (1.0 + _serveTooFast) / Stroke.Share(Bat, _help);
         // The arm comes from the right, so the tip points to the ball's other side.
         _arm.Strike(_shown, V3.Add(p, face, -Swing.Reach), blade, RobotArm.Facing(face, Right * -1.0, true), time);
         _isAtRest = false;

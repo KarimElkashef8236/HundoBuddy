@@ -101,6 +101,7 @@ internal static partial class QuestionTests
             {
                 first = stuck++ == 0 ? $" Run {run}: {before}, then {table}." : first;
             }
+            table.Settle(); // The server may go on before the other one has heard that it does.
             apart += table.AreSame ? 0 : 1;
         }
         bool isWorthIt = questions > runs / 2 && breaks > runs; // Or they never got into anything that could go wrong.

@@ -10,7 +10,7 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 
 $exe = Join-Path $Tests 'bin\Release\net472\HundoBuddyTests.exe'
 $runs = @()
-foreach ($part in 'all', 'hooks-vr', 'hooks-flat') { $runs += @{ Name = "plugin $part"; File = $exe; Args = $part } }
+foreach ($part in 'all-1', 'all-2', 'all-3', 'all-4', 'art', 'hooks-vr', 'hooks-flat') { $runs += @{ Name = "plugin $part"; File = $exe; Args = $part } }
 foreach ($part in 'use', 'stops', 'play') {
     $runs += @{ Name = "updater $part"; File = 'powershell.exe'; Args = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Tests 'updater.tests.ps1')`" -Part $part" }
 }

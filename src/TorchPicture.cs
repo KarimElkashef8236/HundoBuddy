@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using HundoBuddy.Art;
 using UnityEngine;
 using UWE;
 
@@ -121,7 +122,7 @@ internal sealed class TorchPicture
             }
         }
         root.SetActive(true);
-        root.AddComponent<SkyApplier>().renderers = drawn; // The ship's own light falls on it.
+        PlaceLight.FallOn(root, drawn);
         return new TorchPicture(root, root.transform.Find("Lamps").gameObject);
     }
 

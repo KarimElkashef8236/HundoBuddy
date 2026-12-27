@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using HundoBuddy;
+using HundoBuddy.Art;
 using UnityEngine;
 using static HundoBuddyTests.Program;
 
@@ -25,6 +26,8 @@ internal static class GlideMapTests
         Texts();
         Motion();
         Lamps();
+        FiguresOnMaps();
+        TurnsToYou();
     }
 
     private static void Buttons()
@@ -295,5 +298,80 @@ internal static class GlideMapTests
     {
         Check("glide gauge: full, half and empty", GlideMapRules.Lamps(1f, 5) == 5 && GlideMapRules.Lamps(0.5f, 5) == 3 && GlideMapRules.Lamps(0f, 5) == 0);
         Check("glide gauge: the last lamp stays on to the end", GlideMapRules.Lamps(0.01f, 5) == 1 && GlideMapRules.Lamps(0.2f, 5) == 1 && GlideMapRules.Lamps(0.21f, 5) == 2);
+    }
+
+    // ---------- Figures ----------
+
+    private static float Light(Color32 tint) => (tint.r + tint.g + tint.b) / 765f;
+
+    // How light a figure is at one of its ends, on average.
+    private static float LightWhere(ModelFile.Shape shape, Func<Vector3, bool> where) =>
+        Enumerable.Range(0, shape.Places.Length).Where(i => where(shape.Places[i])).Select(i => Light(shape.Tints[i])).DefaultIfEmpty(-1f).Average();
+
+    private static void FiguresOnMaps()
+    {
+        ModelFile file = ModelFile.Read(ModelStock.Load(Figures.Model));
+        ModelFile.Shape Shape(string name) => file.Shapes[file.Nodes.Single(node => node.Name == name).Shape];
+        string[] names = { Figures.Cyclops, Figures.Seamoth, Figures.Prawn, Figures.Swimming, Figures.Standing, Figures.Pin, Figures.Foam + 1, Figures.Foam + 2, Figures.Foam + 3 };
+        Check("figures: the model has every one of them", names.All(name => file.Nodes.Count(node => node.Name == name) == 1));
+        Check("figures: they are drawn with few triangles", names.All(name => Shape(name).Parts.Sum(part => part.Length / 3) is > 100 and <= 410),
+            string.Join(", ", names.Select(name => $"{name} {Shape(name).Parts.Sum(part => part.Length / 3)}")));
+        Check("figures: each has one look, and its shade in its corners", names.All(name => Shape(name).Parts.Length == 1 && Shape(name).Tints != null
+            && Shape(name).Tints.Max(Light) > 0.8f && Shape(name).Tints.Max(Light) - Shape(name).Tints.Min(Light) > 0.2f && Shape(name).Tints.All(tint => tint.a == 255)));
+        bool One(float size) => Math.Abs(size - 1f) < 0.04f;
+        Check("figures: those that lie are one long, those that stand one high", One(Shape(Figures.Cyclops).Size.z) && One(Shape(Figures.Seamoth).Size.z)
+            && One(Shape(Figures.Swimming).Size.z) && One(Shape(Figures.Prawn).Size.y) && One(Shape(Figures.Standing).Size.y) && One(Shape(Figures.Pin).Size.y));
+        Check("figures: nothing is off its middle to one side", names.Where(name => !name.StartsWith(Figures.Foam)).All(name => Math.Abs(Shape(name).Low.x + Shape(name).Size.x / 2f) < 0.005f));
+
+        // The dark glass is in front, and front is +z.
+        ModelFile.Shape ship = Shape(Figures.Cyclops), moth = Shape(Figures.Seamoth), suit = Shape(Figures.Prawn), diver = Shape(Figures.Standing);
+        Check("figures: the ship's glass nose is in front", LightWhere(ship, p => p.z > 0.44f) < 0.5f * LightWhere(ship, p => p.z < -0.44f));
+        Check("figures: so is the glass of the Seamoth", LightWhere(moth, p => p.z > 0.2f && Math.Abs(p.x) < 0.09f) < 0.4f * LightWhere(moth, p => p.z < 0f && p.z > -0.3f && Math.Abs(p.x) < 0.2f));
+        Check("figures: and that of the Prawn Suit", LightWhere(suit, p => p.z > 0.2f && Math.Abs(p.x) < 0.08f && p.y > 0f) < 0.4f * LightWhere(suit, p => p.z < -0.1f && p.y > 0f));
+        Check("figures: the diver's mask is before the eyes, and the eyes are where a player is", LightWhere(diver, p => p.z > 0.075f && Math.Abs(p.y - Figures.Eyes) < 0.05f) is > 0f and < 0.3f);
+        float feet = diver.Low.y - Figures.Eyes;
+        Check("figures: in the hologram the diver's feet are on the deck", Math.Abs(feet * Figures.PersonHeight + 1.68f) < 0.05f, $"{-feet * Figures.PersonHeight:0.00} m below the eyes");
+        Check("figures: light falls from above", names.Take(5).All(name => LightWhere(Shape(name), p => p.y > Shape(name).Low.y + 0.7f * Shape(name).Size.y) > 0.25f));
+
+        ModelFile.Shape pin = Shape(Figures.Pin);
+        int tip = Array.FindIndex(pin.Places, p => p.magnitude < 0.05f);
+        Check("figures: the tip of the pin is at the place it shows", tip >= 0 && pin.Low.y > -0.001f);
+        Check("figures: the pin has a hole one can look through", !pin.Places.Any(p => new Vector2(p.x, p.y - 0.66f).magnitude < 0.13f));
+        Check("figures: a lump of foam has a radius of one", new[] { 1, 2, 3 }.All(i => Math.Abs(Shape(Figures.Foam + i).Places.Max(p => p.magnitude) - 1f) < 0.01f));
+
+        Check("figures: a vehicle is as large in the hologram as beside the ship", Math.Abs(Figures.Size(false, 0.05f) - 0.2015f) < 1e-4f && Math.Abs(Figures.Size(true, 0.05f) - 0.2255f) < 1e-4f);
+        Check("figures: a parked vehicle looks to the bow", (HullPlaces.Facing * Vector3.forward).z < -0.999f);
+    }
+
+    private static void TurnsToYou()
+    {
+        Check("map: the way ahead is level and one long", MapRules.Heading(new Vector3(0.36f, 0.8f, -0.48f), out Vector3 ahead)
+            && (ahead - new Vector3(0.6f, 0f, -0.8f)).magnitude < 1e-5f);
+        Check("map: looking straight up or down gives no way ahead", !MapRules.Heading(Vector3.up, out _) && !MapRules.Heading(new Vector3(0.05f, -0.9987f, 0f), out _));
+
+        const float Lean = 0.87f;
+        var random = new System.Random(3);
+        bool turns = true, upright = true, one = true;
+        for (int i = 0; i < 500; i++)
+        {
+            var to = new Vector3((float)random.NextDouble() - 0.5f, (float)random.NextDouble() - 0.5f, (float)random.NextDouble() - 0.5f);
+            if (to.x * to.x + to.z * to.z < 0.02f * Vector3.Dot(to, to))
+            {
+                continue;
+            }
+            to *= 30f;
+            Vector3 faces = MapRules.PinFaces(to, Vector3.forward, Lean);
+            one &= Math.Abs(faces.magnitude - 1f) < 1e-4f;
+            upright &= Math.Abs(faces.y) <= Math.Sin(Lean) + 1e-4f;
+            turns &= faces.x * to.z - faces.z * to.x < 1e-3f && faces.x * to.x + faces.z * to.z > 0f
+                && (Math.Abs(to.y) / to.magnitude > Math.Sin(Lean) || Vector3.Distance(faces, to / to.magnitude) < 1e-3f);
+        }
+        Check("pin: its face turns to your eyes", turns && one);
+        Check("pin: it never lies down", upright);
+        Vector3 before = MapRules.PinFaces(new Vector3(0f, 5f, -5f), Vector3.zero, Lean), over = MapRules.PinFaces(new Vector3(0.01f, 5f, 0.02f), before, Lean);
+        Check("pin: right above it, it keeps the way it had", over.z < -0.5f && Math.Abs(over.x) < 0.01f, $"{over}");
+        Check("pin: no eyes and no way before still give one", MapRules.PinFaces(Vector3.zero, Vector3.back, Lean) == Vector3.back
+            && Math.Abs(MapRules.PinFaces(Vector3.up, Vector3.zero, Lean).magnitude - 1f) < 1e-4f);
+        Check("pin: it grows with the distance as the dot did", MarkerRules.PinHeight(1f) == 2f * MarkerRules.DotSize(1f) && MarkerRules.PinHeight(80f) > 2.5f && MarkerRules.PinHeight(80f) < 3f);
     }
 }

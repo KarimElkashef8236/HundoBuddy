@@ -173,8 +173,10 @@ internal static partial class TableTennis
     /// Why somebody aboard doesn't say that he has a table. An older HundoBuddy knows of none, and without HundoBuddy
     /// there is nothing that he could do, so the sign only says what you can do yourself.
     /// </summary>
-    private static string WithoutTable(ushort player) => PeerCheck.Knows(player, ModVersion.Mine) ? "Your friend has the table switched off"
+    private static string WithoutTable(ushort player) => PeerCheck.Knows(player, FirstWithTable) ? "Your friend has the table switched off"
         : PeerCheck.Knows(player, default) ? "Your friend needs the newest HundoBuddy to play" : HowToPlay;
+
+    private static readonly ModVersion FirstWithTable = new(0, 7, 0);
 
     private const string NeedsHeadset = "You need a headset to play";
 
@@ -268,15 +270,20 @@ internal static partial class TableTennis
         Transform table = TennisPlace.TableRoot;
         if (!Talk.HasMatch || !table || !HandSync.DrawnHands.TryGetValue(Talk.Opponent, out RemoteVrHands hands) || !hands)
         {
+            TennisLook.MeetFriend(null);
             return;
         }
+        TennisLook.MeetFriend(hands);
         Picture picture = Game.Picture;
         if (!picture.HasFriendBat)
         {
             hands.LetGoOfBat();
             return;
         }
-        FriendGrip.Wrist(picture.FriendBat, picture.IsFriendLeft, out Vector3 wrist, out Quaternion way);
+        if (!TennisLook.TryGloveWrist(out Vector3 wrist, out Quaternion way))
+        {
+            FriendGrip.Wrist(picture.FriendBat, picture.IsFriendLeft, picture.IsFriendPen, out wrist, out way);
+        }
         hands.HoldBat(table, picture.IsFriendLeft, wrist, way);
         if (picture.HasFriendPalm)
         {

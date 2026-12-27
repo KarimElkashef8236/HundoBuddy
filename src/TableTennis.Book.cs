@@ -38,6 +38,11 @@ internal static partial class TableTennis
         LogProblem();
     }
 
+    /// <summary>Whether somebody on this PC has read a card. The pool keeps its own ones here, too.</summary>
+    internal static bool HasSeen(string card) => Book.Best(card) > 0;
+
+    internal static void Remember(string card) => Records.IsDirty |= Book.KeepBest(card, 1);
+
     private static void LogProblem()
     {
         if (Records.TakeProblem() is string problem)

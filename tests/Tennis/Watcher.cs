@@ -45,6 +45,7 @@ internal sealed partial class Watcher
         public double At, Shown, Taken; // Shown: by the clock of who said it.
         public HitMessage Hit;
         public EndMessage End;
+        public bool? IsBlack;    // The side of the bat, as the one who struck hears it.
     }
 
     /// <summary>What one picture had.</summary>
@@ -71,7 +72,7 @@ internal sealed partial class Watcher
     public readonly List<(bool IsServe, double Off)> StartsOff = new();
     public readonly Dictionary<byte, int> Calls = new();
     public int Rallies => _rallies;
-    public int Strokes, Compared, LateHits, LateMisses, LineLets, Bounces, StrokesAhead, StrokesTakenBack;
+    public int Strokes, Compared, LateHits, LateMisses, LineLets, Bounces, StrokesAhead, StrokesTakenBack, RedHeard, BlackHeard, OtherSideHeard;
     public double WorstJump, LongestWait, WorstEnd, WorstAlong;
 
     public Watcher(TwoPcs game)

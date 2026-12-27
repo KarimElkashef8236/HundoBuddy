@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HundoBuddy.Art;
 using UnityEngine;
 
 namespace HundoBuddy;
@@ -236,8 +237,7 @@ internal static class TankView
             // Eggs stand on their lowest point, creatures turn around their middle.
             Vector3 foot = isEgg ? new Vector3(size.center.x, size.min.y, size.center.z) : size.center;
             copy.transform.localPosition -= foot * scale;
-            var sky = body.AddComponent<SkyApplier>();
-            sky.renderers = drawn.ToArray(); // The ship's own light falls on it.
+            PlaceLight.FallOn(body, drawn.ToArray());
             body.transform.SetParent(tank, false);
             body.transform.localPosition = isEgg ? Spots[spot] + Vector3.down * _sunk : PathAt(DayNightCycle.main.timePassed, seed);
             picture.Lies = Quaternion.Euler(0f, seed % 360, 0f);

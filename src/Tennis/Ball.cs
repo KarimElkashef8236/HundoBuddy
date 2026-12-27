@@ -48,6 +48,8 @@ public sealed class Bat
     public static readonly Bat AllRound = new Bat(0.855, 0.0176, 0.45, 0.720, 0.0078, 0.45, 0.75, 1.0);
     public static readonly Bat Spinny = new Bat(0.878, 0.0200, 0.45, 0.728, 0.0040, 0.45, 0.75, 1.3);
     public static readonly Bat Slow = new Bat(0.803, 0.0178, 0.38, 0.700, 0.0078, 0.45, 0.75, 0.8);
+    public static readonly Bat LongPimples = new Bat(0.745, 0.0069, 0.50, 0.195, -0.0226, 0.0, 0.44, 0.8);
+    public static readonly Bat Anti = new Bat(0.533, 0.0, 0.533, 0.400, 0.0, 0.0, 0.40, 0.197);
 }
 
 /// <summary>

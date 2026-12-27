@@ -27,6 +27,8 @@ internal static class PeerMail
     public const byte Log = 4;     // The ship's log, or what is new in it. See LogBook.
     public const byte Smile = 6;   // Somebody is about to take a picture.
     public const byte Tennis = 7;  // How a table tennis match stands, for somebody who comes back to it.
+    public const byte Pool = 8;    // The result of a shot, or how a pool match stands. See PoolSheet.
+    public const byte PoolSeen = 9; // How a pool match stands, for somebody who only looks on. See PoolOnlooker.
 
     /// <summary>The longest text of plain letters that can be sent.</summary>
     public const int LongestText = MailCodec.MostPieces * MailCodec.PieceLength;

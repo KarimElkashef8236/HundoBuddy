@@ -154,8 +154,7 @@ internal sealed class Flight
         GoOn(time);
         if (time >= _knots[_all - 1].Time)
         {
-            Show(_all - 1, out p, out v, out w);
-            v = default; // It lies there.
+            RollOn(time, out p, out v, out w);
             return;
         }
         // Nearly always the next moment is asked for, so it is near the last one.
@@ -170,6 +169,40 @@ internal sealed class Flight
         }
         _looked = i;
         Between(i, Math.Max(time, _knots[i].Time), out p, out v, out w);
+    }
+
+    /// <summary>
+    /// On the floor it doesn't stop at once, but rolls until friction has used up its speed. That is only for the eyes: the
+    /// point was over when it touched the floor, and a friend with 0.7.0 sees it lie where it fell.
+    /// </summary>
+    private void RollOn(double time, out V3 p, out V3 v, out V3 w)
+    {
+        const double Slows = 0.6 * 0.02 * Ball.G; // Friction 0.02. A hollow ball has 3/5 of it left for its way.
+        Show(_all - 1, out p, out v, out w);
+        // Until it rolls, the floor takes speed from its way and gives it to its turning, or the other way round.
+        v = new V3(0.6 * v.x + 0.4 * Ball.R * w.y, 0.6 * v.y - 0.4 * Ball.R * w.x, 0.0);
+        double left = time - _knots[_all - 1].Time;
+        for (double speed = v.Len; speed > 1e-6 && left > 0.0; speed = v.Len)
+        {
+            V3 along = v * (1.0 / speed), wall = default;
+            double lasts = Math.Min(left, speed / Slows), way = lasts * (speed - 0.5 * Slows * lasts), free = way;
+            for (int i = 0; i < Ball.Planes; i++)
+            {
+                double gap = Math.Max(0.0, Ball.Gap(i, p, out V3 n)), towards = -V3.Dot(along, n);
+                if (towards > 1e-9 && gap < free * towards)
+                {
+                    free = gap / towards;
+                    wall = n;
+                }
+            }
+            double then = free < way ? Math.Sqrt(Math.Max(0.0, speed * speed - 2.0 * Slows * free)) : speed - Slows * lasts;
+            left -= free < way ? (speed - then) / Slows : left;
+            p = V3.Add(p, along, free);
+            // It turns towards a wall that it comes to, and that takes what the wall gives back. Only the way along it is left.
+            v = V3.Add(along, wall, -V3.Dot(along, wall)) * then;
+        }
+        v = v.Len > 1e-6 ? v : default;
+        w = new V3(-v.y / Ball.R, v.x / Ball.R, 0.0);
     }
 
     private void GoOn(double time)

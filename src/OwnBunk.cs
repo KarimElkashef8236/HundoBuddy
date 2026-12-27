@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using HundoBuddy.Art;
+using HundoBuddy.Tennis;
 using TMPro;
 using UnityEngine;
 
@@ -30,6 +32,9 @@ internal static class OwnBunk
         public WallPanel Panel;
         public TextMeshProUGUI Text;
         public string Written;
+        public ModelThing Frame; // Null until it is ready.
+        public GameObject LampOn, LampOff;
+        public Light Shine; // What falls on the pillow.
         public bool Taken, OwnerIsHere;
         public BunkRules.Claim Claim; // Whose it is, when it is taken.
         public float AskedUntil, NextLook;
@@ -47,6 +52,13 @@ internal static class OwnBunk
     private static Vector3 _plateAt = new(0f, 0.96f, -1.2f);
     private static float _plateLeans = 0.35f, _besideMiddle = 0.52f;
     private const float Width = 1250f, Height = 330f; // Units of 0.4 mm.
+
+    /// <summary>A weak and warm light, only for the pillow. It has no shadows, so it must not reach much further.</summary>
+    private static float _lampReach = 1.6f, _lampAngle = 62f, _lampBright = 1.4f;
+    private static Color _lampColor = new(1f, 0.8f, 0.55f);
+
+    /// <summary>The frame around the plate, on its foot, with a reading lamp (art/models/bunkplate.py).</summary>
+    internal const string Model = "bunkplate";
 
     private static readonly List<Plate> Plates = new();
     private static readonly List<ushort> Roster = new();
@@ -104,16 +116,31 @@ internal static class OwnBunk
             Plate plate = Plates[i];
             if (!plate.Panel.Exists || !plate.Bed || !plate.Built.constructed)
             {
-                plate.Panel.Remove();
+                Remove(plate);
                 Plates.RemoveAt(i);
                 continue;
             }
+            if (plate.Frame == null && ModelStock.IsReady(Model))
+            {
+                Dress(plate, ship);
+            }
+            bool isHidden = TennisHall.Hides(plate.Bed.gameObject); // The plate isn't a part of its bed.
+            Show(plate.Panel.Root, !isHidden);
+            Show(plate.Frame?.Root, !isHidden);
             float far = (plate.Place - eyes).magnitude;
             if (far < _reads && now >= plate.NextLook)
             {
                 Write(plate, now);
             }
-            plate.Panel.Tick(now, free && far < _touches);
+            plate.Panel.Tick(now, !isHidden && free && far < _touches);
+        }
+    }
+
+    private static void Show(Transform part, bool isShown)
+    {
+        if (part && part.gameObject.activeSelf != isShown)
+        {
+            part.gameObject.SetActive(isShown);
         }
     }
 
@@ -131,15 +158,57 @@ internal static class OwnBunk
     {
         foreach (Plate plate in Plates)
         {
-            plate.Panel.Remove();
+            Remove(plate);
         }
         Plates.Clear();
         _lookAt = 0f;
     }
 
+    private static void Remove(Plate plate)
+    {
+        plate.Panel.Remove();
+        plate.Frame?.Remove();
+    }
+
+    /// <summary>The model stands upright on the headboard, and is already made for a plate that leans.</summary>
+    private static void Dress(Plate plate, SubRoot ship)
+    {
+        plate.Frame = ModelStock.Make(Model, ship.transform).LitByPlace();
+        plate.Frame.Root.localPosition = plate.Place;
+        plate.Frame.Root.rotation = plate.Bed.transform.rotation * new Quaternion(0f, 1f, 0f, 0f); // It is read from the foot.
+        plate.LampOn = plate.Frame.Find("LampOn").gameObject;
+        plate.LampOff = plate.Frame.Find("LampOff").gameObject;
+        plate.Shine = plate.Frame.Find("Shines").gameObject.AddComponent<Light>();
+        plate.Shine.enabled = false;
+        plate.Shine.type = LightType.Spot;
+        plate.Shine.range = _lampReach;
+        plate.Shine.spotAngle = _lampAngle;
+        plate.Shine.intensity = _lampBright;
+        plate.Shine.color = _lampColor;
+        plate.Shine.shadows = LightShadows.None;
+        Light(plate);
+    }
+
+    /// <summary>The lamp is on over your own bunk.</summary>
+    private static void Light(Plate plate)
+    {
+        if (plate.Frame == null)
+        {
+            return;
+        }
+        bool on = plate.Taken && plate.Claim.IsMine;
+        plate.Shine.enabled = BunkRules.Shines(on, !DayNightCycle.main || DayNightCycle.main.IsDay());
+        if (plate.LampOn.activeSelf != on || plate.LampOff.activeSelf == on)
+        {
+            plate.LampOn.SetActive(on);
+            plate.LampOff.SetActive(!on);
+        }
+    }
+
     /// <summary>Every two seconds: new beds, and who is in the session.</summary>
     private static void LookAround(SubRoot ship)
     {
+        ModelStock.Want(Model);
         _me ??= NitroxBridge.MyName();
         NitroxBridge.RemotePlayerIds(Roster);
         Here.Clear();
@@ -204,6 +273,7 @@ internal static class OwnBunk
     {
         plate.NextLook = now + WriteEvery;
         Look(plate);
+        Light(plate);
         bool mine = plate.Taken && plate.Claim.IsMine;
         string owner = plate.Taken ? ChatText.Literal(mine ? _me ?? "" : plate.Claim.Owner) : null;
         string text = BunkRules.Plate(owner, mine, plate.OwnerIsHere, now < plate.AskedUntil);

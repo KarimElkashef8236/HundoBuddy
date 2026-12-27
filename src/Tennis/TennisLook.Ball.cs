@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 namespace HundoBuddy.Tennis;
@@ -17,8 +16,8 @@ internal static partial class TennisLook
     private static readonly TennisGlow Glow = new();
 
     private static TennisPiece _ball, _marks, _rings, _shade, _glow;
-    private static Mesh _glowMesh, _netMesh;
-    private static Vector3[] _netStill, _netNow;
+    private static Mesh _glowMesh;
+    private static NetPoints _plainNet, _swings; // The second is the net that is shown.
     private static Quaternion _turned = Quaternion.identity;
     private static double _ballShown, _netHitAt;
     private static float _netX, _netWay, _ballWay;
@@ -56,8 +55,8 @@ internal static partial class TennisLook
     private static void ForgetBall()
     {
         _ball = _marks = _rings = _shade = _glow = null;
-        _glowMesh = _netMesh = null;
-        _netStill = _netNow = null;
+        _glowMesh = null;
+        _plainNet = _swings = null;
         _isNetMoving = _isNetHit = false;
         Glow.Restart();
     }
@@ -94,7 +93,7 @@ internal static partial class TennisLook
 
         bool isOnTable = ShadeOf(at, out Vector3 below, out float up);
         _shade.Show(up >= 0f);
-        _shade.Put(below, Quaternion.identity);
+        _shade.Put(isOnTable ? below : CourtSums.OnFloor(below, CourtLight.IsInRoom), Quaternion.identity);
         _shade.Size(Mathf.LerpUnclamped(_shadeWide, _shadeWideUp, Mathf.Min(up, 2f)));
         _shade.Paint(new Color(1f, 1f, 1f, Mathf.Lerp(_shadeDark, _shadeDarkUp, up) * (isOnTable ? 1f : 0.7f)));
 
@@ -167,15 +166,21 @@ internal static partial class TennisLook
 
     // ---------- The net ----------
 
+    // It moves, so this has to fit always.
+    private static Bounds NetBounds => new(new Vector3(0f, TennisPaint.NetHeight / 2f, 0f), new Vector3(2f * TennisShapes.NetHalf, 0.2f, 0.1f));
+
     private static void BuildNet(Material material)
     {
         TennisShape shape = TennisShapes.Net();
-        _netStill = shape.Corners.ToArray();
-        _netNow = shape.Corners.ToArray();
-        _netMesh = Made.Keep(shape.ToMesh("HundoBuddyTennisNet"));
-        _netMesh.MarkDynamic();
-        _netMesh.bounds = new Bounds(new Vector3(0f, TennisPaint.NetHeight / 2f, 0f), new Vector3(2f * TennisShapes.NetHalf, 0.2f, 0.1f));
-        _net = new TennisPiece(Made, "Net", _root, _netMesh, material);
+        Mesh mesh = Made.Keep(shape.ToMesh("HundoBuddyTennisNet"));
+        mesh.MarkDynamic();
+        mesh.bounds = NetBounds;
+        _net = new TennisPiece(Made, "Net", _root, mesh, material);
+        _plainNet = new NetPoints { Mesh = mesh, Still = shape.Corners.ToArray(), Now = shape.Corners.ToArray() };
+        if (_fine == null)
+        {
+            UseNet(_plainNet);
+        }
     }
 
     /// <summary>The ball touched the net. It gives way there for a moment.</summary>
@@ -189,18 +194,29 @@ internal static partial class TennisLook
 
     private static void DrawNet(double shown)
     {
-        if (!_isNetMoving || !_netMesh)
+        if (!_isNetMoving || _swings == null || !_swings.Mesh)
         {
             return;
         }
         float swing = _netWay * TennisShapes.Swing((float)(shown - _netHitAt));
         _isNetMoving = shown - _netHitAt < 0.3;
-        for (int i = 0; i < _netStill.Length; i++)
+        if (!_isNetMoving)
         {
-            Vector3 at = _netStill[i];
-            at.z = _isNetMoving ? swing * TennisShapes.Bulge(at.x - _netX, at.y / TennisPaint.NetHeight) : 0f;
-            _netNow[i] = at;
+            _swings.Rest();
+            return;
         }
-        _netMesh.SetVertices(_netNow);
+        Swing(_swings.Still, _swings.Now, _netX, swing);
+        _swings.Mesh.SetVertices(_swings.Now);
+    }
+
+    /// <summary>Pushes every point aside, as far as the net gives way there. The band keeps its thickness.</summary>
+    internal static void Swing(Vector3[] still, Vector3[] now, float hitAt, float swing)
+    {
+        for (int i = 0; i < still.Length; i++)
+        {
+            Vector3 at = still[i];
+            at.z += swing * TennisShapes.Bulge(at.x - hitAt, at.y / TennisPaint.NetHeight);
+            now[i] = at;
+        }
     }
 }

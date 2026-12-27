@@ -28,7 +28,8 @@ internal static class StuckTests
     private static readonly PanelButton[] Quiet =
     {
         PanelButton.Lower, PanelButton.Higher, PanelButton.Undo, PanelButton.Reset, PanelButton.Machine, PanelButton.BuzzEarlier, PanelButton.BuzzLater,
-        PanelButton.SoundEarlier, PanelButton.SoundLater, PanelButton.BatLess, PanelButton.BatMore,
+        PanelButton.SoundEarlier, PanelButton.SoundLater, PanelButton.BatLess, PanelButton.BatMore, PanelButton.PenGrip,
+        PanelButton.FistGrip,
     };
 
     /// <summary>What the two evenings of one test have been through.</summary>

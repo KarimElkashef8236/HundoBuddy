@@ -93,7 +93,7 @@ internal static class OnTheBatTests
     private static void InTheWarmUp()
     {
         const double Seconds = 8.0;
-        int games = 0, lost = 0, through = 0, fewest = 999, elsewhere = 0, places = 0;
+        int games = 0, lost = 0, through = 0, fewest = 999, elsewhere = 0, places = 0, atRest = 0;
         string worst = "";
         FieldInfo mine = Places("_myPlaces"), his = Places("_hisPlaces");
         foreach (V3 home in new[] { new V3(-1.9, 0.2, 0.2), new V3(-1.0, -0.3, 0.3), new V3(-0.7, 1.2, 0.1) }) // Behind the table, over it and beside it.
@@ -109,7 +109,7 @@ internal static class OnTheBatTests
                         Rules = new MatchRules { Mode = PlayMode.Free, First = Side.A }, LevelA = RobotLevel.Club, LevelB = RobotLevel.Club,
                     });
                     var person = new Person(home, lift, drop, games) { Blinks = games % 3 == 0 };
-                    int hits = 0;
+                    int hits = 0, lying = 0;
                     bool isLost = false, isThrough = false;
                     game.OnInput = pc =>
                     {
@@ -132,6 +132,7 @@ internal static class OnTheBatTests
                             return;
                         }
                         hits += pc.News.Count(news => news.Kind == NewsKind.MyStroke);
+                        lying += hits > 0 && pc.Picture.IsBallHeld ? 1 : 0;
                         if (!isLost && hits > 0 && off.z < -0.02)
                         {
                             isLost = true;
@@ -141,14 +142,17 @@ internal static class OnTheBatTests
                     game.Run(Seconds + 1.0, () => isLost);
                     lost += isLost ? 1 : 0;
                     through += isThrough ? 1 : 0;
-                    worst = hits < fewest ? $"lifted with {lift} m/s from {drop * 100:F0} cm at {home.x}, {home.y}" : worst;
-                    fewest = Math.Min(fewest, hits);
+                    // On a bat that is only held it comes to rest, as it does on a real one.
+                    atRest += lift == 0.0 && lying > 45 ? 1 : 0;
+                    worst = lift > 0.0 && hits < fewest ? $"lifted with {lift} m/s from {drop * 100:F0} cm at {home.x}, {home.y}" : worst;
+                    fewest = lift > 0.0 ? Math.Min(fewest, hits) : fewest;
                     places += ((Middle)mine.GetValue(game.A.Match)).Count + ((Middle)his.GetValue(game.B.Match)).Count;
                 }
             }
         }
         Check("tennis on the bat: in the warm-up the ball bounces on one's own bat for as long as one likes", lost == 0 && fewest >= 14,
             $"{lost} of {games} lost, {through} of them through the bat; at least {fewest} hits in {Seconds:F0} s, {worst}");
+        Check("tennis on the bat: when the bat is only held, it comes to rest there", atRest == 9, $"{atRest} of 9");
         Check("tennis on the bat: and the friend sees it there", elsewhere == 0, $"{elsewhere} pictures");
         Check("tennis on the bat: where one does that says nothing about where one strikes a ball that comes", places == 0, $"{places}");
     }
@@ -162,18 +166,25 @@ internal static class OnTheBatTests
         var machine = new Machine(MachineProgram.Easy, Side.A, HelpLevel.Off, BatKind.AllRound, 1);
         var hits = new List<int>();
         int hitsNow = 0;
-        double shown = 10.0, lastBall = double.NaN, lastHit = 0.0;
+        double shown = 10.0, lastBall = double.NaN, lastHit = 0.0, tipped = 0.0, hopped = 0.0;
         RawBat seenBat = default;
         while (!(shown > lastBall + Longer))
         {
             shown += Frame;
-            // Then somebody opens the menu and nothing new is thrown, so the last ball hops lower and lower.
+            // Then somebody opens the menu and nothing new is thrown, so the last ball hops lower and lower and lies down.
             lastBall = double.IsNaN(lastBall) && machine.Fed == 8 ? shown : lastBall;
             Picture seen = machine.Picture;
             V3 next = V3.Add(seen.Ball, seen.BallSpeed, Frame);
             bool isMine = seen.HasBall && !seen.IsBallHeld && (hitsNow > 0 || seen.Ball.x < -1.2 && seen.BallSpeed.z < 0.0);
             bool isLost = shown > lastBall + 2.0 && shown % 0.7 < 0.06;
-            seenBat = isLost ? seenBat : new RawBat { Place = isMine ? new V3(next.x, next.y, Height) : new V3(-1.8, 0, -0.5), Way = Rot.FromVector(new V3(0, -Math.PI / 2, 0)) };
+            // While a ball lies on the bat no other comes. So it is tipped off, but not the last one.
+            hopped = Math.Abs(seen.Ball.z - Height - Swing.Reach) < 0.0001 ? hopped : shown;
+            tipped = double.IsNaN(lastBall) && shown > hopped + 0.1 ? shown : tipped;
+            seenBat = isLost ? seenBat : new RawBat
+            {
+                Place = isMine && shown >= tipped + 0.3 ? new V3(next.x, next.y, Height) : new V3(-1.8, 0, -0.5),
+                Way = Rot.FromVector(new V3(shown < tipped + 0.3 ? 1.5 : 0.0, 0, 0)).After(Rot.FromVector(new V3(0, -Math.PI / 2, 0))),
+            };
             seenBat.IsValid = !isLost;
             machine.Frame(new FrameInput { Now = shown, Shown = shown, Rate = 90, IsReady = double.IsNaN(lastBall), Bat = seenBat });
             while (machine.TryNews(out News news))
@@ -188,6 +199,8 @@ internal static class OnTheBatTests
             }
         }
         Check("tennis on the bat: a ball of the machine can be struck again and again", hits.Min() >= 4, string.Join(", ", hits));
-        Check("tennis on the bat: also when it hardly hops any more, or the controller is lost for a moment", hitsNow > 50 && lastHit > shown - 0.3, $"{hitsNow} hits in {Longer:F0} s, the last one {shown - lastHit:F2} s before the end");
+        double above = machine.Picture.Ball.z - Height;
+        Check("tennis on the bat: the last one comes to rest and stays, also when the controller is lost for a moment", hitsNow < 30 && Math.Abs(above - Swing.Reach) < 0.001,
+            $"{hitsNow} hits, the last one {shown - lastHit:F1} s before the end, {above * 1000:F0} mm above the middle of the blade");
     }
 }

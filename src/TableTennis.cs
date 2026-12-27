@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using HundoBuddy.Halls;
 using HundoBuddy.Tennis;
 using UnityEngine;
 using UnityEngine.XR;
@@ -25,18 +26,20 @@ internal static partial class TableTennis
     internal enum Games { One = 1, Three = 3, Five = 5, Seven = 7 }
 
     private const string Section = "TableTennis";
+    private static readonly ModVersion FirstWithRubbers = new(0, 8, 0); // Also the first that lets the winner of the lot choose.
     private const float LookEvery = 0.25f; // Seconds between two looks at who is there.
 
     private static readonly TennisTalk Talk = new(Environment.TickCount);
     private static readonly TennisGame Game = new(() => TennisHub.Now);
     private static readonly TennisButtons Buttons = new(Game, Talk, Say);
     private static readonly System.Random Chance = new();
+    private static readonly Action<int> Take = TakeBat;
 
-    private static ConfigEntry<bool> _table, _changeEnds, _stepWithStick, _calmHall;
+    private static ConfigEntry<bool> _table, _changeEnds, _stepWithStick;
     private static ConfigEntry<HelpLevel> _help;
     private static ConfigEntry<Games> _bestOf;
     private static ConfigEntry<ServeRules> _serveRules;
-    private static ConfigEntry<BatKind> _bat;
+    private static ConfigEntry<BatKind> _redSide, _blackSide;
     private static ConfigEntry<BallColour> _ballColour;
     private static ConfigEntry<int> _tableHeight;
     private static ConfigEntry<float> _vibration;
@@ -53,21 +56,41 @@ internal static partial class TableTennis
     {
         _table = config.Bind(Section, "Table", true, "A table tennis table in the middle room of the Cyclops. Take a bat to play.");
         _help = config.Bind(Section, "Help", HelpLevel.ALittle,
-            "Saves balls that would only just miss. Your friend sees what you chose. Counts from the next game on.");
+            "Real: nothing helps you, and the edge of the bat is a real edge. It goes well with the serve rule Strict. A little: saves what the "
+            + "headset gets wrong. A lot: saves most near misses. Your friend sees what you chose. Counts from the next game on.");
         _bestOf = config.Bind(Section, "BestOf", Games.Three, "How many games a match has at most.");
         _serveRules = config.Bind(Section, "ServeRules", ServeRules.Normal,
             "How exact a serve has to be. Easy: the first bad serve of each point is played again.");
         _changeEnds = config.Bind(Section, "ChangeEnds", true, "Change ends after each game, as in a real match.");
-        _bat = config.Bind(Section, "Bat", BatKind.AllRound,
-            "Spinny is fast and grips more. Slow counts your swing at 70 %. Counts from the next game on.");
+        _redSide = config.Bind(Section, "RedSide", BatKind.AllRound,
+            "The rubber on the red side of your bat. Spinny is fast and grips more. Slow is calmer: it counts your swing at 70 %, "
+            + "but not with Real. Long pimples and anti send spin back turned round, and sound duller. Counts from the next game on.");
+        _blackSide = config.Bind(Section, "BlackSide", BatKind.AllRound, "The rubber on the black side of your bat, with the same choice.");
+        KeepOldBat(config);
         _ballColour = config.Bind(Section, "BallColour", BallColour.White, "The colour of the ball.");
         _tableHeight = config.Bind(Section, "TableHeight", 0, new ConfigDescription(
             "Raises or lowers the table for you alone, in centimetres.", new AcceptableValueRange<int>(-20, 20)));
         _stepWithStick = config.Bind(Section, "StepWithStick", true, "Small steps with the stick of your free hand, for small rooms.");
-        _calmHall = config.Bind(Section, "CalmHall", true, "Hides the room around the table while you play.");
         _vibration = config.Bind(Section, "Vibration", 1f, new ConfigDescription(
             "How strongly the bat vibrates.", new AcceptableValueRange<float>(0f, 1.5f)));
     }
+
+    /// <summary>Up to 0.7.0 one choice was for both sides. Whoever had made it keeps it.</summary>
+    private static void KeepOldBat(ConfigFile config)
+    {
+        ConfigEntry<BatKind> both = config.Bind(Section, "Bat", BatKind.AllRound);
+        BatKind kind = both.Value;
+        config.Remove(both.Definition); // First, or it would be written down again and win over every later choice.
+        if (kind != BatKind.AllRound)
+        {
+            _redSide.Value = _blackSide.Value = kind;
+        }
+    }
+
+    /// <summary>There is a table tennis on this PC, and it works.</summary>
+    internal static bool IsOn => _table != null && _table.Value && !_isBroken;
+
+    private static Rubbers Bat => new(_redSide.Value, _blackSide.Value);
 
     public static void Register()
     {
@@ -76,7 +99,12 @@ internal static partial class TableTennis
         TennisLook.Register();
         TennisWire.Register();
         TennisHall.Register();
-        TennisPlace.OnBatTaken = TakeBat;
+        TennisPlace.OnBatTaken = hand => HallGames.Took(HallKind.Tennis, hand);
+        HallGames.SayAtTennis = Say;
+        HallGames.LeaveTennis = () => Leave(null);
+        HallGames.IsTennisOn = () => _isAt || Talk.IsFriendAtTable;
+        HallGames.FriendsAtTennis = Talk.FriendsAtTable;
+        TennisLook.Game = Game;
         TennisHub.Play = Game.Play;
         TennisHub.TakeNews = Game.TryNews;
         TennisHub.OnBroken = Broken;
@@ -100,8 +128,9 @@ internal static partial class TableTennis
     public static void Tick()
     {
         double now = TennisHub.Now;
-        bool isOn = _table.Value && !_isBroken;
-        TennisPlace.IsOn = isOn;
+        bool isOn = IsOn;
+        HallGames.TakeBat = isOn && TennisHub.IsFine ? Take : null;
+        TennisPlace.IsOn = isOn || PoolTable.IsOn; // The cues hang there, too.
         TennisPlace.Tick(); // First: without a ship there is no table to stand at any more.
         if (_isAt && MustLeave(isOn, out string why))
         {
@@ -142,6 +171,7 @@ internal static partial class TableTennis
     public static void TurnedOff()
     {
         _isBroken = true;
+        HallGames.TakeBat = null;
         Talk.SayGone();
         SendAll();
     }
@@ -159,7 +189,7 @@ internal static partial class TableTennis
     internal static void TakeBat(int hand)
     {
         SubRoot ship = TennisPlace.Ship;
-        if (_isAt || !ship || !_table.Value || _isBroken || !TennisHub.IsFine)
+        if (_isAt || !ship || !_table.Value || _isBroken || !TennisHub.IsFine || TennisStand.HasGuest)
         {
             return;
         }
@@ -189,7 +219,7 @@ internal static partial class TableTennis
             BuildTable();
             TennisPanel.Build(TennisPlace.TableRoot);
             TennisSound.Build();
-            TennisHall.Build(ship);
+            HallRoom.Build(ship, HallKind.Tennis);
             ArriveAt(end);
             if (Game.Kind == GameKind.None)
             {
@@ -206,8 +236,13 @@ internal static partial class TableTennis
     /// <summary>The settings, where they are needed. They can be changed in the middle of a rally.</summary>
     private static void Settle()
     {
-        TennisHub.Bat = Game.Kind == GameKind.None ? _bat.Value : Game.Bat; // The one that strikes the ball, too.
+        TennisHub.Bat = Game.Kind == GameKind.None ? Bat : Game.Bat; // The one that strikes the ball, too.
         Talk.Help = _help.Value;
+        Talk.IsFriendNew = Talk.HasOpponent && PeerCheck.Knows(Talk.Opponent, FirstWithRubbers);
+        if (Game.Match != null)
+        {
+            Game.Match.IsFriendNew = Talk.IsFriendNew;
+        }
         TennisHub.Vibration = _vibration.Value;
         TennisHub.MayStep = _stepWithStick.Value;
         TennisStand.TableHeight = _tableHeight.Value / 100f;
@@ -237,7 +272,10 @@ internal static partial class TableTennis
     /// </summary>
     private static void Leave(string said)
     {
-        Safely(TennisStand.Give);
+        if (!TennisStand.HasGuest) // Whoever plays pool in the hall isn't ours to throw out.
+        {
+            Safely(TennisStand.Give);
+        }
         if (!_isAt)
         {
             return;
@@ -248,13 +286,14 @@ internal static partial class TableTennis
         Talk.Leave();
         Game.Stop();
         Safely(StopTuning);
-        Safely(TennisHall.Clear);
+        Safely(HallRoom.Clear);
         Safely(TennisPanel.Clear);
         Safely(TennisSound.Clear);
         Safely(TennisBoard.Clear);
         Safely(ClearTable); // Shown again in this frame if a friend goes on playing.
         ForgetPages();
         ForgetWatches();
+        _isPoolAsked = false;
         if (said != null)
         {
             GameMessages.Show(said);
@@ -278,8 +317,12 @@ internal static partial class TableTennis
     /// <summary>It stands there while somebody has a bat, and is folded otherwise.</summary>
     private static void ShowTable()
     {
-        bool isShown = TennisPlace.TableRoot && (_isAt || Talk.IsFriendAtTable);
-        TennisPlace.ShowBats(Talk.BatsOut);
+        // Never in the middle of a pool table: a friend with an older HundoBuddy may play tennis while you play pool.
+        bool isShown = TennisPlace.TableRoot && (_isAt || (Talk.IsFriendAtTable && !TennisStand.HasGuest));
+        if (TennisPlace.TableRoot)
+        {
+            TennisLook.WantModels(); // Early, or the first match begins at the plain table.
+        }
         if (isShown)
         {
             BuildTable();

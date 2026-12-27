@@ -1,13 +1,43 @@
 using System;
+using System.ComponentModel;
 
 namespace HundoBuddy.Tennis;
 
 internal enum Side : byte { None, A, B }
 internal enum PlayMode : byte { Match, Free, Unused, Machine }
 internal enum ServeRules : byte { Easy, Normal, Strict }
-internal enum HelpLevel : byte { Off, ALittle, ALot }
-internal enum BatKind : byte { AllRound, Spinny, Slow }
+
+/// <summary>
+/// Off is called "Real" wherever a player reads it: then nothing is made easier, and the edge of the bat is one. It keeps its
+/// old name here, because that is what stands in everybody's settings.
+/// </summary>
+internal enum HelpLevel : byte { [Description("Real")] Off, ALittle, ALot }
+
+/// <summary>
+/// A rubber. Long pimples and anti hardly grip, so the spin that comes goes back turned round. 0.7.0 only knows the first
+/// three, and always the same one on both sides.
+/// </summary>
+internal enum BatKind : byte { AllRound, Spinny, Slow, LongPimples, Anti }
 internal enum HitKind : byte { Return, Serve, Free, Toss }
+
+/// <summary>What is glued on the two sides of a bat.</summary>
+internal readonly struct Rubbers
+{
+    public readonly BatKind Red, Black;
+
+    public Rubbers(BatKind red, BatKind black)
+    {
+        Red = red;
+        Black = black;
+    }
+
+    public BatKind Of(bool isRed) => isRed ? Red : Black;
+
+    public static implicit operator Rubbers(BatKind both) => new(both, both);
+
+    /// <summary>The nearest thing that 0.7.0 can draw. An unknown one would leave the friend without a bat to see.</summary>
+    public Rubbers ForOldFriend => Red <= BatKind.Slow ? Red : Black <= BatKind.Slow ? Black : BatKind.Slow;
+}
 
 /// <summary>
 /// A turning. The same four numbers as in Unity, with x, y and z swapped round like the axes of the table. That swap goes

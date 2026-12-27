@@ -31,7 +31,10 @@ internal static class HangRules
     internal static float LongAt = 0.25f, LongestAt = 1.3f; // The pull grows from gentle to hardest between these gaps.
     // The same, up and down on a jumping suit.
     internal static float KneesGentle = 10f, KneesHardest = 24f, KneesDeep = 1.4f, KneesCloseIn = 0.3f;
+    internal static float LandsWithin = 1.2f;   // How far you go down at most when it lands, however fast it fell.
+    internal static float LiftsWith = 5f;       // Should you be further down, it lifts you up again no faster than this.
     internal static float Fastest = 20f;        // Faster, nobody can hold on.
+    internal static float FastestSuit = 40f;    // On a suit you sit. It drops into the deep at 32 m/s, and nobody wants to be left behind there.
     internal static float FastestSwing = 6f;    // How fast its turning alone may carry your place around.
     internal static float FastestBow = 9f;      // The same on a ship. The bow of a Cyclops that turns goes 6 m/s sideways.
     internal static float Furthest = 1.6f;      // From your place. An arm is not longer than that.
@@ -58,9 +61,21 @@ internal static class HangRules
         }
         Vector3 up = Vector3.up;
         Vector3 change = Change(Flat(mine), Flat(spot), Flat(gap), CloseIn, Strength(Flat(gap).magnitude), time);
-        float rise = Mathf.Abs(gap.y) / KneesDeep;
-        return mine + change + Change(up * mine.y, up * spot.y, up * gap.y, KneesCloseIn, Mathf.Lerp(KneesGentle, KneesHardest, rise), time);
+        float knees = Mathf.Max(Mathf.Lerp(KneesGentle, KneesHardest, Mathf.Abs(gap.y) / KneesDeep), Landing(spot.y - mine.y, gap.y));
+        Vector3 next = mine + change + Change(up * mine.y, up * spot.y, up * gap.y, KneesCloseIn, knees, time);
+        // How fast it goes is only known a moment later, where it is at once. And it is under you, so you can't go lower.
+        next.y = Mathf.Max(next.y, Mathf.Min((gap.y - LandsWithin) / time, Mathf.Max(0f, spot.y) + LiftsWith));
+        return next;
     }
+
+    /// <summary>
+    /// How hard your knees have to brake, so that you stop above the suit and don't fall on through it. For what a jump
+    /// does, they are strong enough anyway.
+    /// </summary>
+    /// <param name="sinking">How fast you go down, seen from your place.</param>
+    /// <param name="below">How far below your place you are already.</param>
+    internal static float Landing(float sinking, float below) =>
+        sinking > 0f ? sinking * sinking / (2f * Mathf.Max(LandsWithin - Mathf.Max(0f, below), 0.1f)) : 0f;
 
     private static Vector3 Change(Vector3 mine, Vector3 spot, Vector3 gap, float closeIn, float most, float time)
     {
@@ -136,8 +151,7 @@ internal static class HangRules
     /// <param name="swing">How fast your place goes only because the thing turns.</param>
     /// <param name="over">How far your place is above the water.</param>
     /// <param name="air">Seconds of air left. Infinite when you don't need any.</param>
-    /// <param name="ship">Whether it is a ship.</param>
-    public static HangEnd Why(float gap, float speed, float swing, float over, float air, bool ship)
+    public static HangEnd Why(float gap, float speed, float swing, float over, float air, HangKind kind)
     {
         if (air <= LastAir)
         {
@@ -147,11 +161,11 @@ internal static class HangRules
         {
             return HangEnd.Surface;
         }
-        if (swing > (ship ? FastestBow : FastestSwing))
+        if (swing > (kind == HangKind.Hull ? FastestBow : FastestSwing))
         {
             return HangEnd.Swung;
         }
-        return gap > Furthest || speed > Fastest ? HangEnd.Torn : HangEnd.None;
+        return gap > Furthest || speed > (kind == HangKind.Prawn ? FastestSuit : Fastest) ? HangEnd.Torn : HangEnd.None;
     }
 
     /// <summary>
@@ -256,31 +270,39 @@ internal static class PrawnSeats
 {
     internal readonly struct Seat
     {
-        /// <summary>Where the hand holds on, and where the rider's eyes are.</summary>
+        /// <summary>Where the hand holds on, and where the rider's eyes are: an arm behind it.</summary>
         public readonly Vector3 Handle, Eyes;
 
-        public Seat(Vector3 handle, Vector3 eyes)
+        /// <summary>0 for the right shoulder, 1 for the left one, 2 for the back.</summary>
+        public readonly int Number;
+
+        public Seat(int number, Vector3 handle, Vector3 eyes)
         {
+            Number = number;
             Handle = handle;
             Eyes = eyes;
         }
     }
 
-    // Not constants, so they can be tried out while the game runs.
+    // On the bare shell. Not constants, so they can be tried out while the game runs.
     internal static Vector3 ShoulderHandle = new(0.72f, 1.8f, -0.6f), ShoulderEyes = new(0.95f, 2.4f, -1.05f);
     internal static Vector3 BackHandle = new(0f, 1.62f, -1.3f), BackEyes = new(0f, 2.25f, -1.9f);
 
+    // The handles on the shoulders are that much further ahead, and the rider with them. Without them, the hand would be
+    // right beside the face there.
+    internal static Vector3 HandleAhead = new(0f, 0f, 0.22f);
+
     private const float Middle = 0.4f; // Half the width of the back.
 
-    /// <summary>The seat for a hand that took hold here.</summary>
-    internal static Seat For(Vector3 hand)
+    /// <summary>The number of the seat for a hand that took hold here.</summary>
+    internal static int NumberFor(Vector3 hand) => Mathf.Abs(hand.x) < Middle && hand.z < 0f ? 2 : hand.x < 0f ? 1 : 0;
+
+    /// <param name="hasHandle">Whether the yellow handle of this seat is there, see GrabHandles. Then the hand is on it.</param>
+    internal static Seat Of(int number, bool hasHandle)
     {
-        if (Mathf.Abs(hand.x) < Middle && hand.z < 0f)
-        {
-            return new Seat(BackHandle, BackEyes);
-        }
-        float side = hand.x < 0f ? -1f : 1f;
-        return new Seat(Mirrored(ShoulderHandle, side), Mirrored(ShoulderEyes, side));
+        Vector3 hold = number == 2 ? BackHandle : Mirrored(ShoulderHandle, number == 0 ? 1f : -1f);
+        Vector3 eyes = number == 2 ? BackEyes : Mirrored(hasHandle ? ShoulderEyes + HandleAhead : ShoulderEyes, number == 0 ? 1f : -1f);
+        return new Seat(number, hasHandle ? HandleRules.Suit[number].Middle : hold, eyes);
     }
 
     private static Vector3 Mirrored(Vector3 place, float side) => new(place.x * side, place.y, place.z);

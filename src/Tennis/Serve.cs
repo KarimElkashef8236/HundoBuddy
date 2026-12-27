@@ -16,6 +16,9 @@ internal struct FreeHand
 
     /// <summary>The trigger is held.</summary>
     public bool IsClosed;
+
+    /// <summary>The grip is held. It catches a ball, as the trigger does, but doesn't throw one.</summary>
+    public bool IsGripping;
 }
 
 /// <summary>
@@ -24,13 +27,15 @@ internal struct FreeHand
 /// The toss is the hardest movement in VR, so there are two ways that always work: an open hand that moves up and slows down
 /// throws the ball like a real one, and a closed one throws when the trigger is let go. A toss that isn't struck costs nothing.
 ///
+/// Until it is served, it is my own ball, and I may do with it what I like, see Serve.Play.cs.
+///
 /// The order within a frame is what makes it work: Step, then the bat, and Catch only when the bat struck nothing. A hand that
 /// stays up after the toss is only a few centimetres below the ball's way. If it came first, it would take the ball away just
 /// when the bat arrives.
 ///
 /// One of these is enough for a whole match: it keeps room for a flight.
 /// </summary>
-internal sealed class Serve
+internal sealed partial class Serve
 {
     private const double LongPause = 0.25; // Seconds without Step. What is remembered of the hand is worth nothing then.
 
@@ -38,20 +43,21 @@ internal sealed class Serve
     private readonly Side _server;
     private readonly HandMemory _hand = new();
     private double _lastStep = double.NaN, _handSeen;
-    private bool _mayServe, _wasClosed, _wasTrigger;
+    private bool _mayServe, _mayPlay, _wasClosed, _wasTrigger;
 
     // Of the toss that is in the air.
     private double _touches, _rise, _lean;
-    private bool _wasAbovePalm, _hasTouched, _wasJudged;
+    private bool _wasAbovePalm, _hasTouched, _wasJudged, _isToss; // IsToss: it was thrown up, not only let go.
 
     private bool _hasEnd;
     private byte _end;
 
     /// <param name="server">The player on this PC. The net and the end line are where they are for that side.</param>
-    public Serve(ServeRules rules, Side server)
+    public Serve(ServeRules rules, Side server, HelpLevel help)
     {
         _rules = rules;
         _server = server;
+        Bat = new OnBat(help);
     }
 
     public BallHand State { get; private set; }
@@ -69,10 +75,15 @@ internal sealed class Serve
     /// Off: the ball disappears from the hand. One that is in the air stays there, so that a friend who stops being ready in
     /// that moment doesn't take it away from a bat that is on its way. Nothing is said of how such a toss ends.
     /// </summary>
-    public void Allow(bool mayServe)
+    /// <param name="mayPlay">
+    /// The ball is mine, even when no serve may come now. What I play with stays there then, on the bat or in the air.
+    /// </param>
+    public void Allow(bool mayServe, bool mayPlay = false)
     {
         _mayServe = mayServe;
-        if (!mayServe && (State == BallHand.InHand || _wasJudged))
+        _mayPlay = mayPlay;
+        bool isPlay = State != BallHand.None && IsPlay;
+        if (isPlay ? !mayServe && !mayPlay : !mayServe && (State == BallHand.InHand || _wasJudged))
         {
             Struck();
         }
@@ -82,10 +93,11 @@ internal sealed class Serve
     public void Struck()
     {
         State = BallHand.None;
-        _wasJudged = false;
+        _wasJudged = IsPlay = false;
+        Bat.Take();
     }
 
-    /// <summary>Once a frame, before the hit test: holds and throws the ball. Never takes it back.</summary>
+    /// <summary>Once a frame, before the hit test: holds and throws the ball. Never takes one back that is in the air.</summary>
     public void Step(double shown, in FreeHand hand, in BatPose bat, bool batTrigger)
     {
         if (!(Math.Abs(shown - _lastStep) <= LongPause))
@@ -94,8 +106,10 @@ internal sealed class Serve
             _handSeen = isKnownGone ? shown - 2 * TennisNumbers.HandGoneFor : shown;
             _wasClosed = hand.IsClosed;
             _wasTrigger = batTrigger;
+            _wasGripping = hand.IsGripping;
             _hand.Clear();
         }
+        _stepBefore = _lastStep;
         _lastStep = shown;
         bool isPressed = batTrigger && !_wasTrigger;
         _wasTrigger = batTrigger;
@@ -104,6 +118,7 @@ internal sealed class Serve
         {
             _handSeen = shown;
             isLetGo = _wasClosed && !hand.IsClosed;
+            SeeGrab(shown, hand);
             _wasClosed = hand.IsClosed;
         }
         else
@@ -111,6 +126,7 @@ internal sealed class Serve
             _hand.Clear(); // Where it comes back says nothing about how fast it was.
         }
         bool isFloating = shown - _handSeen > TennisNumbers.HandGoneFor;
+        _isCalled = isFloating ? isPressed : _hasClosedAt == shown;
 
         if (State == BallHand.Tossed)
         {
@@ -118,11 +134,17 @@ internal sealed class Serve
             Ball = ball;
             return;
         }
-        if (!_mayServe || (State == BallHand.None && !hand.IsTracked && !isFloating))
+        if (IsOnBat)
+        {
+            KeepOnBat(shown, hand);
+            return;
+        }
+        if (!(_mayServe || IsPlay) || (State == BallHand.None && !hand.IsTracked && !isFloating))
         {
             State = BallHand.None;
             return;
         }
+        IsPlay &= !_mayServe;
         if (State == BallHand.None)
         {
             State = BallHand.InHand;
@@ -135,7 +157,7 @@ internal sealed class Serve
             Ball = V3.Add(bat.Place, new V3(-Sides.Sign(_server), 0, 0), TennisNumbers.FloatAhead);
             if (isPressed)
             {
-                Throw(shown, new V3(0, 0, TennisNumbers.FloatToss));
+                Throw(shown, new V3(0, 0, TennisNumbers.FloatToss), true);
             }
         }
         else if (hand.IsTracked)
@@ -145,11 +167,13 @@ internal sealed class Serve
             if (isLetGo)
             {
                 V3 best = _hand.Fastest(shown, TennisNumbers.ReleaseWithin);
-                Throw(shown, Lifted(best, best.z >= TennisNumbers.ReleaseSpeed));
+                bool isToss = best.z >= TennisNumbers.ReleaseSpeed, isDown = !isToss && hand.Speed.z < -TennisNumbers.ThrownDown;
+                Throw(shown, isDown ? hand.Speed : Lifted(best, isToss), isToss);
+                IsPlay |= isDown || (!isToss && _rules == ServeRules.Strict);
             }
             else if (!hand.IsClosed && _hand.HasTossed(out V3 fastest))
             {
-                Throw(shown, Lifted(fastest, true));
+                Throw(shown, Lifted(fastest, true), true);
             }
         }
     }
@@ -168,13 +192,19 @@ internal sealed class Serve
         double time = shown - TossZero;
         Toss.At(time, out V3 ball, out V3 speed, out _);
         Ball = ball;
+        IsPlay |= !_isToss && time >= _touches; // It was only dropped. That was no serve.
+        if (IsPlay)
+        {
+            CatchPlay(shown, ball, speed, hand, bat);
+            return;
+        }
         if (!_hasTouched && time >= _touches)
         {
             _hasTouched = true;
             const double RealToss = 0.05; // Metres. A ball that only rolls off the hand isn't in play yet.
             Ended(_rules == ServeRules.Strict && _rise >= RealToss ? ServeReason.Missed : ServeReason.TossAgain);
         }
-        if (hand.IsTracked && speed.z < 0 && IsAtPalm(ball, hand) && IsBatAway(ball, bat))
+        if ((speed.z < 0 && IsAtPalm(ball, hand) && IsBatAway(ball, bat)) || (time > ThrownFor && IsGrabbed(shown, hand)) || (_hasTouched && _isCalled))
         {
             if (!_hasTouched)
             {
@@ -240,22 +270,34 @@ internal sealed class Serve
 
     // ---------- The toss ----------
 
+    // At every level of help: nobody can feel the weight of this ball, so without it every toss ends up too low.
     private static V3 Lifted(V3 hand, bool isToss)
     {
         double up = isToss ? TennisNumbers.TossLift * hand.z : 0;
         return new V3(TennisNumbers.TossCalm * hand.x, TennisNumbers.TossCalm * hand.y, up);
     }
 
-    private void Throw(double shown, V3 speed)
+    private void Throw(double shown, V3 speed, bool isToss)
     {
         double most = TennisNumbers.MostToss, length = speed.Len;
         if (!(length <= most))
         {
             speed = length > most && !double.IsInfinity(length) ? speed * (most / length) : default;
         }
-        Toss.Compute(new Launch { P = Ball, V = speed, By = _server, Kind = HitKind.Toss });
-        TossZero = shown;
+        _isToss = isToss;
+        Start(new Launch { P = Ball, V = speed, Kind = HitKind.Toss }, shown);
+        FindTop();
+    }
+
+    // The ball is in the air from now on, from the hand or from the bat.
+    private void Start(Launch launch, double zero)
+    {
+        launch.By = _server;
+        Toss.Compute(launch);
+        TossZero = zero;
         State = BallHand.Tossed;
+        Bat.Take();
+        IsPlay = !_mayServe;
         _hasTouched = _wasJudged = _wasAbovePalm = _hasEnd = false;
         _hand.Clear();
         _touches = Toss.End;
@@ -268,7 +310,6 @@ internal sealed class Serve
                 break;
             }
         }
-        FindTop();
     }
 
     /// <summary>How high the ball will rise, and how straight. From its real way, because that is what both players see.</summary>
@@ -292,6 +333,10 @@ internal sealed class Serve
 
     private bool IsAtPalm(V3 ball, in FreeHand hand)
     {
+        if (!hand.IsTracked || (!_isToss && hand.Up.z < FacesUp))
+        {
+            return false; // What a hand lets go doesn't stay in it, unless it lies on the palm.
+        }
         V3 off = V3.Add(ball, hand.Palm, -1);
         bool isOverHand = off.x * off.x + off.y * off.y <= TennisNumbers.CatchSide * TennisNumbers.CatchSide;
         bool wasAbove = _wasAbovePalm;
@@ -305,7 +350,9 @@ internal sealed class Serve
 
     private void BackInHand()
     {
-        State = _mayServe ? BallHand.InHand : BallHand.None;
+        State = _mayServe || (IsPlay && _mayPlay) ? BallHand.InHand : BallHand.None;
+        IsPlay = State != BallHand.None && !_mayServe;
+        Bat.Take();
         _hand.Clear();
     }
 
@@ -313,72 +360,5 @@ internal sealed class Serve
     {
         _hasEnd = _mayServe;
         _end = why;
-    }
-
-    /// <summary>How fast the hand was in the last moments, and how high.</summary>
-    private sealed class HandMemory
-    {
-        private const int Room = 64; // 0.15 s at more than 400 pictures a second.
-        private readonly double[] _times = new double[Room];
-        private readonly V3[] _speeds = new V3[Room];
-        private readonly double[] _heights = new double[Room];
-        private int _count, _next;
-
-        public void Clear() => _count = 0;
-
-        public void Add(double shown, V3 speed, double height)
-        {
-            _times[_next] = shown;
-            _speeds[_next] = speed;
-            _heights[_next] = height;
-            _next = (_next + 1) % Room;
-            _count = Math.Min(_count + 1, Room);
-        }
-
-        /// <summary>The speed with the most upwards in it. Only after an Add in the same frame.</summary>
-        public V3 Fastest(double shown, double within)
-        {
-            V3 best = _speeds[(_next + Room - 1) % Room];
-            for (int i = 2; i <= _count; i++)
-            {
-                int at = (_next + Room - i) % Room;
-                if (shown - _times[at] > within)
-                {
-                    break;
-                }
-                best = _speeds[at].z > best.z ? _speeds[at] : best;
-            }
-            return best;
-        }
-
-        /// <summary>
-        /// Whether an open hand has tossed the ball: it went up fast and slows down now. A speed comes from three pictures
-        /// only, so half a millimetre of error makes a single one much too low, the more so the higher the picture rate.
-        /// In the middle of a lift that looked like a hand that slows down, and the ball left too early and too low. So
-        /// the fastest moment has to be over for a while, and the hand has to have gone up some way.
-        /// </summary>
-        /// <param name="fastest">The hand's speed at that moment.</param>
-        public bool HasTossed(out V3 fastest)
-        {
-            int newest = (_next + Room - 1) % Room;
-            double now = _times[newest], since = now, lowest = _heights[newest];
-            fastest = _speeds[newest];
-            for (int i = 2; i <= _count; i++)
-            {
-                int at = (_next + Room - i) % Room;
-                if (now - _times[at] > TennisNumbers.TossWithin)
-                {
-                    break;
-                }
-                lowest = Math.Min(lowest, _heights[at]);
-                if (_speeds[at].z > fastest.z)
-                {
-                    fastest = _speeds[at];
-                    since = _times[at];
-                }
-            }
-            return fastest.z >= TennisNumbers.TossSpeed && _speeds[newest].z <= TennisNumbers.TossSlowed * fastest.z
-                && now - since >= TennisNumbers.TossOver && _heights[newest] - lowest >= TennisNumbers.TossWay;
-        }
     }
 }

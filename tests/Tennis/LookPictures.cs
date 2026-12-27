@@ -33,11 +33,14 @@ internal static class LookPictures
         {
             Shape(folder, "bat" + (int)kind, TennisShapes.Bat(kind));
         }
+        Shape(folder, "battwo", TennisShapes.Bat(new Rubbers(BatKind.Spinny, BatKind.LongPimples)));
         for (int i = 0; i < TennisNotes.Count; i++)
         {
-            File.WriteAllBytes(Path.Combine(folder, (TennisNote)i + ".pcm"), TennisNotes.Make((TennisNote)i));
+            File.WriteAllBytes(Path.Combine(folder, $"{TennisNotes.Of(i, out int step, out int version)}{step}-{version}.pcm"), TennisNotes.Make(i));
         }
         Shape(folder, "batglove", TennisShapes.BatGlove());
+        Shape(folder, "batpen", TennisShapes.BatGlove(false, true));
+        Shape(folder, "batpenleft", TennisShapes.BatGlove(true, true));
         foreach (TennisShapes.Grip grip in Enum.GetValues(typeof(TennisShapes.Grip)))
         {
             Shape(folder, "glove" + (int)grip, TennisShapes.Glove(grip));

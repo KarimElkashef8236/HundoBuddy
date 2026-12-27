@@ -8,6 +8,7 @@ internal struct AroundPanel
     public bool HasSeenCard, HasKept;    // See PageFacts.
     public bool IsTurning, IsFar, IsWindowOpen;
     public bool IsReached;               // A finger is on its way to a button.
+    public bool IsPen;                   // The bat is held like a pen.
 }
 
 /// <summary>
@@ -83,6 +84,8 @@ internal sealed class TennisButtons
             DoesFriendFix = _game.WrongCall.IsTheirs,
             IsMyFixOpen = _game.WrongCall.IsMine,
             HaveSaidReady = _game.HasSaidReady,
+            IsMyLot = _talk.IsMyLot,
+            IsPen = around.IsPen,
         };
         Opened = facts.Opened = TennisPages.StillOpened(facts);
         Page = TennisPages.Choose(facts);
@@ -110,7 +113,16 @@ internal sealed class TennisButtons
     /// up together with a window of the game.
     /// </summary>
     public bool CanPress(PanelButton button) =>
-        !IsDim && (!_isWindowOpen || Page == PageKind.Cut) && TennisPages.Has(Buttons, button);
+        !IsDim && (!_isWindowOpen || Page == PageKind.Cut) && (IsBelow(button) || TennisPages.Has(Buttons, button));
+
+    /// <summary>
+    /// What stands on the strip below every page. It isn't one of their buttons: the pages are full, and which room you see
+    /// around you has nothing to do with any of them.
+    /// </summary>
+    private bool IsBelow(PanelButton button) => button == PanelButton.Surroundings || (button == PanelButton.Pool && MayPlayPool);
+
+    /// <summary>Nothing is lost by going over to the other game now: you play alone, both of you warm up, or a match has just ended.</summary>
+    public bool MayPlayPool => Page is PageKind.Alone or PageKind.AloneMore or PageKind.WarmUp or PageKind.WarmUpMore or PageKind.Over;
 
     /// <returns>False when there is something left to do for whoever has the things in the game.</returns>
     public bool Press(PanelButton button, double now)
@@ -124,6 +136,19 @@ internal sealed class TennisButtons
             case PanelButton.NotYet:
                 Answer(button == PanelButton.Yes, now);
                 return true;
+            case PanelButton.PlayForPoints when _talk.HasWonLot():
+                Opened = PageKind.Lot; // Then the offer already says what I chose.
+                return true;
+            case PanelButton.IServe:
+            case PanelButton.IReceive:
+            case PanelButton.OtherEnd:
+                if (Page == PageKind.Asked)
+                {
+                    _talk.Answer(true, now, TennisPages.LotFor(button));
+                    return true;
+                }
+                Opened = PageKind.None;
+                return false;
             case PanelButton.TimeOut:
                 _game.Want(TennisPause.TimeOut, true);
                 return true;

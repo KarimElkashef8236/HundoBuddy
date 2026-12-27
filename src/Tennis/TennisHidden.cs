@@ -22,9 +22,10 @@ internal sealed class TennisHidden
 
     /// <summary>Hides what is drawn below this object, except the clip proxy, which keeps the sea out of the ship.</summary>
     /// <param name="kept">Whatever is below one of these stays.</param>
-    public void Take(GameObject whole, List<Transform> kept, bool alsoCanvases)
+    /// <param name="alsoSleeping">Also what is switched off right now, so that it can't appear later.</param>
+    public void Take(GameObject whole, List<Transform> kept, bool alsoCanvases, bool alsoSleeping = false)
     {
-        whole.GetComponentsInChildren(false, Found);
+        whole.GetComponentsInChildren(alsoSleeping, Found);
         foreach (Renderer one in Found)
         {
             if (!one.forceRenderingOff && !IsBelow(one.transform, kept) && !one.TryGetComponent(out WaterClipProxy _))
@@ -38,16 +39,31 @@ internal sealed class TennisHidden
         {
             return;
         }
-        whole.GetComponentsInChildren(false, FoundCanvases);
+        whole.GetComponentsInChildren(alsoSleeping, FoundCanvases);
         foreach (Canvas one in FoundCanvases)
         {
             if (one.enabled && !IsBelow(one.transform, kept))
             {
                 one.enabled = false;
-                _canvases.Add(one);
+                if (!_canvases.Contains(one)) // The game may have switched it on again.
+                {
+                    _canvases.Add(one);
+                }
             }
         }
         FoundCanvases.Clear();
+    }
+
+    /// <summary>Canvases that somebody has switched on again meanwhile. Called every frame, by whoever can't have that.</summary>
+    public void Hold()
+    {
+        foreach (Canvas one in _canvases)
+        {
+            if (one && one.enabled)
+            {
+                one.enabled = false;
+            }
+        }
     }
 
     /// <summary>Everything visible again. What was destroyed meanwhile is left out.</summary>
@@ -99,12 +115,41 @@ internal sealed class TennisRoom
 
     private const float Every = 1f;
 
-    private static readonly Collider[] Touched = new Collider[256];
+    /// <summary>The hall's own box, in the axes of the ship.</summary>
+    internal static readonly Bounds Hall = Between(TennisShapes.HallLeft, TennisShapes.HallRight, TennisShapes.HallBack, TennisShapes.HallFront);
+
+    private static readonly Collider[] Touched = new Collider[512]; // Most of them are the ship's own.
 
     private readonly List<Thing> _things = new();
+    private Bounds _box = Hall;
     private float _next;
 
     public int Count => _things.Count;
+
+    /// <summary>It is hidden right now, with all that is below it.</summary>
+    public bool Has(GameObject whole) => Find(whole) != null;
+
+    /// <summary>Where to look, in the axes of the ship. Another box is looked at in the next <see cref="Hide"/>.</summary>
+    public Bounds Box
+    {
+        get => _box;
+        set
+        {
+            if (_box != value)
+            {
+                _box = value;
+                _next = 0f;
+            }
+        }
+    }
+
+    /// <summary>Also pets and fish that swim through. Not where you see all the rest of the ship: they would come and go.</summary>
+    public bool AlsoCreatures { get; set; } = true;
+
+    /// <summary>A box from the floor to the top of the hall.</summary>
+    internal static Bounds Between(float left, float right, float back, float front) => new(
+        new Vector3((left + right) / 2f, (TennisShapes.HallFloor + TennisShapes.HallTop) / 2f, (back + front) / 2f),
+        new Vector3(right - left, TennisShapes.HallTop - TennisShapes.HallFloor, front - back));
 
     /// <summary>Called every frame while the hall is there. Looks once a second.</summary>
     /// <param name="kept">Players, and everything of the tennis.</param>
@@ -119,16 +164,12 @@ internal sealed class TennisRoom
         {
             thing.IsHere = false;
         }
-        var middle = new Vector3((TennisShapes.HallLeft + TennisShapes.HallRight) / 2f, (TennisShapes.HallFloor + TennisShapes.HallTop) / 2f,
-            (TennisShapes.HallBack + TennisShapes.HallFront) / 2f);
-        var size = new Vector3(TennisShapes.HallRight - TennisShapes.HallLeft, TennisShapes.HallTop - TennisShapes.HallFloor,
-            TennisShapes.HallFront - TennisShapes.HallBack);
-        int count = Physics.OverlapBoxNonAlloc(ship.TransformPoint(middle), size * 0.5f, Touched, ship.rotation, ~0, QueryTriggerInteraction.Collide);
+        int count = Physics.OverlapBoxNonAlloc(ship.TransformPoint(_box.center), _box.extents, Touched, ship.rotation, ~0, QueryTriggerInteraction.Collide);
         for (int i = 0; i < count; i++)
         {
             GameObject whole = WholeOf(Touched[i]);
             Touched[i] = null;
-            if (whole && !TennisHidden.IsBelow(whole.transform, kept))
+            if (whole && !TennisHidden.IsBelow(whole.transform, kept) && (AlsoCreatures || !whole.GetComponent<Creature>()))
             {
                 Add(whole, kept);
             }
@@ -154,17 +195,26 @@ internal sealed class TennisRoom
 
     private void Add(GameObject whole, List<Transform> kept)
     {
+        Thing thing = Find(whole);
+        if (thing == null)
+        {
+            thing = new Thing { Whole = whole };
+            _things.Add(thing); // First, so that one that fails halfway is given back like any other.
+        }
+        thing.IsHere = true;
+        thing.Hidden.Take(whole, kept, alsoCanvases: true); // Each time: a fabricator gets a new model for whatever a friend makes there.
+    }
+
+    private Thing Find(GameObject whole)
+    {
         foreach (Thing known in _things)
         {
             if (ReferenceEquals(known.Whole, whole))
             {
-                known.IsHere = true;
-                return;
+                return known;
             }
         }
-        var thing = new Thing { Whole = whole, IsHere = true };
-        _things.Add(thing); // First, so that one that fails halfway is given back like any other.
-        thing.Hidden.Take(whole, kept, alsoCanvases: true);
+        return null;
     }
 
     public void Give()

@@ -16,6 +16,7 @@ internal static partial class MatchTests
     private static void RunBats()
     {
         LateBounces();
+        TwoRubbers();
         BlindStrokes();
         OnePicture();
         Test("a ball that goes through the bat because the controller was only just seen again is a let", -0.075, 0.004, true);
@@ -70,20 +71,43 @@ internal static partial class MatchTests
 
     private sealed class Blind
     {
-        public int Good, Lets, Bad, TooSoon;
+        public int Good, Lets, Bad, Edges, TooSoon;
+    }
+
+    /// <summary>
+    /// A friend with this version sees both rubbers and how the bat is held. One with 0.7.0 would drop every message about a
+    /// bat that he doesn't know, and then nobody could serve, so he is told of one that he knows.
+    /// </summary>
+    private static void TwoRubbers()
+    {
+        string wrong = "";
+        foreach (bool isNew in new[] { false, true })
+        {
+            Setting setting = Clean(3);
+            var game = new TwoPcs(setting);
+            var bat = new Rubbers(BatKind.LongPimples, BatKind.Spinny);
+            game.A.Match = new TennisMatch(TwoPcs.MatchId, 1, Side.A, setting.Rules, setting.Help, bat, game.A.Out) { IsFriendNew = isNew };
+            game.OnInput = pc => pc.Input.IsPen = true;
+            game.Run(1.0);
+            Picture his = game.B.Picture;
+            Rubbers right = isNew ? bat : new Rubbers(BatKind.Spinny, BatKind.Spinny);
+            wrong += his.HasFriendBat && his.FriendBatKind.Equals(right) && his.IsFriendPen == isNew ? "" : $" {isNew}: {his.FriendBatKind.Red} {his.FriendBatKind.Black} {his.IsFriendPen}";
+        }
+        Check("tennis match: a friend with this version sees both rubbers, one with 0.7.0 a bat that he knows", wrong == "", wrong);
     }
 
     /// <summary>
     /// Two robots that make no mistakes. One of them can't see its controller for a while in each stroke, until shortly
     /// before the ball. Where the bat is then, is partly a guess, so it may be a let, but never a stroke that costs the point.
+    /// Only a ball that really came to the edge of the blade may go astray, and that is rare.
     /// </summary>
     private static void BlindStrokes()
     {
         RobotLevel[] levels = { RobotLevel.Friendly, RobotLevel.Club, RobotLevel.Strong };
         Blind[] all = All(levels.Length * Games, seed => PlayBlind(seed, levels[seed % levels.Length]));
-        int good = all.Sum(one => one.Good), lets = all.Sum(one => one.Lets), bad = all.Sum(one => one.Bad);
-        Check("tennis match: a bat that slides back to its controller never strikes a ball away", bad == 0 && good > 20 * Games && good > 2 * lets,
-            $"{good} land, {lets} lets, {bad} points lost by a stroke");
+        int good = all.Sum(one => one.Good), lets = all.Sum(one => one.Lets), bad = all.Sum(one => one.Bad), edges = all.Sum(one => one.Edges);
+        Check("tennis match: a bat that slides back to its controller never strikes a ball away", bad == 0 && edges <= 1 + good / 500 && good > 20 * Games && good > 2 * lets,
+            $"{good} land, {lets} lets, {bad} points lost by a stroke, {edges} by the edge");
         Check("tennis match: and its sound is never told for a wrong moment", all.All(one => one.TooSoon == 0), $"{all.Sum(one => one.TooSoon)}");
     }
 
@@ -177,10 +201,17 @@ internal static partial class MatchTests
         };
         // A bat that is back on its controller may tell it, but then the stroke has to come, and at that moment.
         double told = double.NaN;
+        bool isAstray = false;
         game.OnFrame = (pc, _) =>
         {
             foreach (News news in pc.News.Where(_ => pc == game.A))
             {
+                if (news.Kind == NewsKind.MyStroke && isAstray)
+                {
+                    result.Edges += news.IsRim ? 1 : 0;
+                    result.Bad += news.IsRim ? 0 : 1;
+                    isAstray = false;
+                }
                 if (news.Kind == NewsKind.MyStrokeSoon && pc.Shown >= from && pc.Shown < to + 0.02)
                 {
                     told = news.At;
@@ -202,7 +233,7 @@ internal static partial class MatchTests
             if (parcel.Type == Codec.HitEvent && Codec.TryRead(parcel.Data, parcel.Floats, pc.Match.Round, pc.Me, out HitMessage hit) && hit.BeforeTime > 0.0)
             {
                 result.Good += hit.Card <= 1 ? 1 : 0;
-                result.Bad += hit.Card <= 1 ? 0 : 1;
+                isAstray = hit.Card > 1;
                 isOpen = false;
             }
             else if (TryEnd(pc, parcel, out EndMessage end))

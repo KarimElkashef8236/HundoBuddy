@@ -28,7 +28,41 @@ internal static class PlaceTests
         CheckKept();
         CheckWatches();
         CheckHints();
+        CheckLostServes();
         CheckNumbers();
+        CheckKeyOverCue();
+    }
+
+    // The model has the key 1.85 m high and 6 cm from the wall, and the upper cue 1.69 m and 12.6 cm.
+    private static void CheckKeyOverCue()
+    {
+        var key = new Vector3(0f, 1.85f, 0.06f);
+        const float CueHigh = 1.69f, CueOut = 0.126f, InReach = 0.09f;
+        int fingers = 0, inReach = 0, taken = 0, grips = 0, refused = 0;
+        for (int degrees = 0; degrees <= 60; degrees += 5)
+        {
+            for (float off = 0f; off <= 0.03f; off += 0.01f)
+            {
+                double up = degrees * Math.PI / 180.0;
+                var way = new Vector3(0f, (float)Math.Sin(up), -(float)Math.Cos(up));
+                Vector3 palm = key + new Vector3(off, 0f, 0f) - way * 0.14f;
+                fingers++;
+                bool isNearCue = new Vector2(palm.y - CueHigh, palm.z - CueOut).magnitude < InReach;
+                inReach += isNearCue ? 1 : 0;
+                taken += isNearCue && !RoomKey.PointsAt(palm, palm - way * 0.09f, key) ? 1 : 0;
+            }
+        }
+        // A fist round the cue: the hand comes from the room, level or up to 45 degrees upwards.
+        for (int degrees = 0; degrees <= 45; degrees += 5)
+        {
+            double up = degrees * Math.PI / 180.0;
+            var way = new Vector3(0f, (float)Math.Sin(up), -(float)Math.Cos(up));
+            var palm = new Vector3(0f, CueHigh, CueOut + 0.02f);
+            grips++;
+            refused += RoomKey.PointsAt(palm, palm - way * 0.09f, key) ? 1 : 0;
+        }
+        Check("tennis place: a finger on its way to the key above the cues takes no cue", taken == 0 && inReach > 5, $"{inReach} of {fingers} ways are near the cue, {taken} take it");
+        Check("tennis place: and a hand that reaches for the cue under the key gets it", refused <= 3, $"{refused} of {grips} refused");
     }
 
     private static float Some(float most) => ((float)Chance.NextDouble() * 2f - 1f) * most;
@@ -75,7 +109,7 @@ internal static class PlaceTests
             Quaternion way = SomeTurn();
             var place = new Vector3(Some(2f), Some(1f), Some(2f));
             var bat = new BatPose { Place = TennisAxes.ToCourt(place), Way = TennisAxes.ToCourt(way) };
-            FriendGrip.Wrist(bat, isLeft, out Vector3 wrist, out Quaternion hand);
+            FriendGrip.Wrist(bat, isLeft, false, out Vector3 wrist, out Quaternion hand);
             Vector3 fingers = hand * new Vector3(0f, 0f, 1f), palm = hand * new Vector3(0f, 1f, 0f);
             Vector3 tip = way * new Vector3(0f, 1f, 0f), red = way * new Vector3(0f, 0f, 1f), handle = place - tip * 0.11f;
             // The same sum as HandReach.PalmFaces, solved for the side of the thumb.
@@ -89,6 +123,21 @@ internal static class PlaceTests
             }
         }
         Check("tennis place: a friend's hand is closed around the handle, thumb to the blade, palm to the red side", isRight, worst);
+
+        // The same hand with a bat in a fist and like a pen: the friend's hand has to stay where it is.
+        float off = 0f;
+        foreach (bool isLeft in new[] { true, false })
+        {
+            BatGrip fist = BatGrip.Start(isLeft), pen = fist.AsPen(isLeft);
+            Vector3 At(BatGrip grip, bool isPen, out Quaternion hand)
+            {
+                var bat = new BatPose { Place = TennisAxes.ToCourt(grip.Blade), Way = TennisAxes.ToCourt(grip.Way) };
+                FriendGrip.Wrist(bat, isLeft, isPen, out Vector3 wrist, out hand);
+                return wrist;
+            }
+            off = Math.Max(off, (At(fist, false, out Quaternion one) - At(pen, true, out Quaternion other)).magnitude + BatGrip.Degrees(one * BatGrip.Back(other)) / 100f);
+        }
+        Check("tennis place: and it is the same hand when they hold it like a pen", off < 1e-3f, $"{off:0.0e0}");
     }
 
     // ---------- The way to the friend ----------
@@ -341,6 +390,46 @@ internal static class PlaceTests
         return hints.See(10 + seconds, facts);
     }
 
+    /// <summary>Real matches in which A's serves go wrong, one after the other. After the fifth one the board has a word for it.</summary>
+    private static void CheckLostServes()
+    {
+        string wrong = null;
+        foreach (ServeRules rules in new[] { ServeRules.Easy, ServeRules.Normal, ServeRules.Strict })
+        {
+            // How many of A's serves are bad before a good one comes. B serves well, and wins or loses.
+            foreach (int bad in new[] { 4, 5, 12 })
+            {
+                var referee = new Referee(new MatchRules { Mode = PlayMode.Match, BestOf = 5, Serve = rules, First = Side.A });
+                var mine = new ServeWatch();
+                var his = new ServeWatch();
+                int inRow = 0, told = 0, toldHim = 0, toldAt = 0;
+                for (int i = 0; i < 200 && !referee.Score.IsOver; i++)
+                {
+                    referee.Step(new RefereeEvent { Kind = Fact.Next });
+                    Side server = referee.Score.Server, other = Sides.Other(server);
+                    bool isBad = server == Side.A && inRow < bad;
+                    referee.Step(new RefereeEvent { Kind = Fact.Toss, Who = server });
+                    referee.Step(new RefereeEvent { Kind = Fact.Hit, Who = server, Kmh = 20 });
+                    Call call = isBad ? default : referee.Step(new RefereeEvent { Kind = Fact.Court, Who = server });
+                    call = referee.Step(isBad ? new RefereeEvent { Kind = Fact.Net } : new RefereeEvent { Kind = Fact.Court, Who = other });
+                    call = isBad ? call : referee.Step(new RefereeEvent { Kind = Fact.Floor });
+                    inRow = isBad ? inRow + 1 : server == Side.A ? 0 : inRow;
+                    if (mine.See(call, Side.A, referee.Strokes, referee.LastHitter, referee.Score.Server))
+                    {
+                        told++;
+                        toldAt = inRow;
+                    }
+                    toldHim += his.See(call, Side.B, referee.Strokes, referee.LastHitter, referee.Score.Server) ? 1 : 0;
+                }
+                bool isRight = told == (bad >= 5 ? 1 : 0) && (bad < 5 || toldAt == 5) && toldHim == 0;
+                wrong ??= isRight ? null : $"{rules}, {bad} bad ones: told {told} times, after {toldAt}, the other one {toldHim} times";
+            }
+        }
+        Check("tennis place: after five lost serves in a row the board says once that there is more help", wrong == null, wrong ?? "");
+        Check("tennis place: two rubbers are named by their colour, two alike once", TennisWords.Bat(BatKind.Slow) == "slow"
+            && TennisWords.Bat(new Rubbers(BatKind.Spinny, BatKind.LongPimples)) == "red spinny, black long pimples");
+    }
+
     private static void CheckNumbers()
     {
         double good = 0, bad = 0;
@@ -350,7 +439,7 @@ internal static class PlaceTests
             bad = TableTennis.FriendlyErrors(bad, hasLostPoint: false);
         }
         Check("tennis place: the friendly computer gets better and worse with you, within limits",
-            good == 1 && bad == 2.5 && Math.Abs(TableTennis.FriendlyErrors(0, true) - 1.35) < 1e-9);
+            good == 1 && bad == 3 && Math.Abs(TableTennis.FriendlyErrors(0, true) - 1.35) < 1e-9);
         double delay = 0.025;
         for (int i = 0; i < 20; i++)
         {

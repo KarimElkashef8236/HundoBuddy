@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using HundoBuddy;
+using HundoBuddy.Art;
 using UnityEngine;
 using static HundoBuddyTests.Program;
 
@@ -36,6 +37,8 @@ internal static class ShipMachinesTests
         KeepersWithoutHundoBuddy();
         SwitchedOff();
         KeepersInAnyOrder();
+        FrontsShow();
+        FrontsFit();
     }
 
     private static MachinePlan Plan(MachineKind kind, string name, Func<TechType, bool> belongs, params (TechType, int)[] parts)
@@ -402,5 +405,60 @@ internal static class ShipMachinesTests
         }
         Check("keeper: never two at once, whoever comes, goes or takes the helm", most == 1, $"{most} at once");
         Check("keeper: in the end there is always one", someone);
+    }
+
+    // ---------- What the lockers look like ----------
+
+    private static void FrontsShow()
+    {
+        bool cold = true, burns = true, flickers = false;
+        for (float now = 0f; now < 60f; now += 0.07f)
+        {
+            cold &= MachineRules.Glow(0f, now) == 0f;
+            float glow = MachineRules.Glow(300f, now), low = MachineRules.Glow(2f, now);
+            burns &= glow is > 0.65f and < 1.05f && low is > 0.25f and < 0.7f;
+            flickers |= Math.Abs(glow - MachineRules.Glow(300f, now + 0.2f)) > 0.03f;
+        }
+        Check("fronts: a cold burner is dark", cold);
+        Check("fronts: one that burns glows and flickers, and weaker when the fire dies", burns && flickers);
+        Check("fronts: the tube shows the label's percent", MachineRules.Filled(0f) == 0f && MachineRules.Filled(37f) == 0.37f && MachineRules.Filled(100f) == 1f && MachineRules.Filled(140f) == 1f);
+        // What a front shows in the other game comes from the label alone.
+        Check("fronts: a friend's game reads the same from the label", MachineRules.ReadLabel(MachineRules.Label(MachineKind.Water, 37.2f, true), out float level) == MachineKind.Water
+            && Math.Abs(MachineRules.Filled(level) - 0.37f) < 0.011f);
+    }
+
+    private static void FrontsFit()
+    {
+        ModelFile file = ModelFile.Read(ModelStock.Load(Figures.Model));
+        ModelFile.Node Node(string name) => file.Nodes.Single(node => node.Name == name);
+        ModelFile.Shape Shape(string name) => file.Shapes[Node(name).Shape];
+        Check("fronts: coals and water hang on their machine", file.Nodes[Node("Embers").Parent].Name == "Burner" && file.Nodes[Node("Level").Parent].Name == "Water");
+        // Measured on the game's door, in its own axes. x is to the left of who stands before it.
+        bool on = true, free = true, handle = true;
+        float furthest = 0f, deepest = 0f;
+        foreach (string name in new[] { "Burner", "Water", "Embers" })
+        {
+            foreach (Vector3 p in Shape(name).Places)
+            {
+                on &= p.x is > -0.365f and < 0.383f && p.y is > -0.690f and < 0.704f;
+                free &= !(p.x is > -0.262f and < 0.250f && p.y is > -0.075f and < 0.135f);
+                handle &= !(p.x < -0.295f && p.y is > -0.07f and < 0.17f);
+                furthest = Math.Max(furthest, p.z);
+                deepest = Math.Min(deepest, p.z);
+            }
+        }
+        Check("fronts: they stay on the door", on && furthest < 0.15f, $"{furthest * 1000f:0} mm out");
+        Check("fronts: and don't come out at its back, which is 40 mm further", deepest > -0.03f, $"{-deepest * 1000f:0} mm in");
+        Check("fronts: label and colour buttons stay free", free);
+        Check("fronts: so does the handle", handle);
+        ModelFile.Node water = Node("Level");
+        ModelFile.Shape column = Shape("Level");
+        float foot = water.Place.y, top = foot + water.Size.y;
+        Check("fronts: the water is one high and stands on its foot", Math.Abs(column.Low.y) < 1e-4f && Math.Abs(column.Size.y - 1f) < 1e-3f);
+        Check("fronts: a full tube is a full tube", water.Size.y > 1f && Shape("Water").Places.Any(p => Math.Abs(p.x - water.Place.x) < 0.03f && p.y > top - 0.02f && p.y < top + 0.05f));
+        // On the shut door the front's own axes are those of the locker, and it lies on the door's face.
+        Vector3 At(Vector3 p) => LockerDoor.Place + LockerDoor.Turn * (LockerDoor.FrontPlace + LockerDoor.FrontTurn * p);
+        Check("fronts: on the shut door they stand upright on its face", Vector3.Distance(At(Vector3.zero), new Vector3(0f, 0f, LockerDoor.Face)) < 1e-4f
+            && Vector3.Distance(At(new Vector3(0.1f, 0.2f, 0.3f)), new Vector3(0.1f, 0.2f, LockerDoor.Face + 0.3f)) < 1e-4f);
     }
 }

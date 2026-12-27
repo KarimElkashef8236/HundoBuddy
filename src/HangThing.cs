@@ -89,6 +89,11 @@ internal sealed class HangThing
     public bool IsMine(Player player) =>
         player && (_vehicle ? player.GetVehicle() == _vehicle : _ship && HelmControls.Steering() == _ship);
 
+    /// <summary>Null for a ship or a creature.</summary>
+    public Vehicle Vehicle => _vehicle;
+
+    public SubRoot Ship => _ship;
+
     public Vector3 Position => _root.position;
 
     /// <summary>Its axes. A Prawn Suit counts as upright, because you ride on it and don't lean with it.</summary>

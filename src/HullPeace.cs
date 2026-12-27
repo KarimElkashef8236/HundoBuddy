@@ -37,7 +37,8 @@ internal sealed class HullPeace
     /// <summary>When neither may hurt the other any more. See HullParking.</summary>
     public float EndsAt { get; set; }
 
-    private static void Solid(GameObject thing, List<Collider> into)
+    /// <summary>All parts of a thing that others can bump into.</summary>
+    internal static void Solid(GameObject thing, List<Collider> into)
     {
         thing.GetComponentsInChildren(into);
         into.RemoveAll(part => part.isTrigger || !part.enabled);

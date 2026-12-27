@@ -50,7 +50,7 @@ internal static partial class ServeTests
         for (int n = 0; n < count; n++)
         {
             double way = 0.22 + 0.13 * random.NextDouble(), seconds = 0.28 + 0.08 * random.NextDouble(), newest = -9, next = -0.5, newestThere = 0;
-            var serve = new Serve(ServeRules.Normal, Side.A);
+            var serve = new Serve(ServeRules.Normal, Side.A, HelpLevel.ALittle);
             var path = new PalmPath();
             var bat = new BatPose { Place = new V3(-1.9, -0.7, 0) };
             var samples = new Queue<(double At, double There, double Place)>();
@@ -95,7 +95,7 @@ internal static partial class ServeTests
     private static int Trembles(double rate, double error, double seconds)
     {
         var random = new System.Random(9);
-        var serve = new Serve(ServeRules.Normal, Side.A);
+        var serve = new Serve(ServeRules.Normal, Side.A, HelpLevel.ALittle);
         var path = new PalmPath();
         var bat = new BatPose { Place = new V3(-1.9, -0.7, 0) };
         int thrown = 0;

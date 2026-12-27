@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HundoBuddy.Tennis;
 
 /// <summary>What the ship needs you for. The most urgent one last.</summary>
-internal enum ShipNeed : byte { None, Leak, Fire, Attack, Sinking }
+internal enum ShipNeed : byte { None, Leak, NoAir, Fire, Attack, Sinking }
 
 /// <summary>
 /// When the ship needs you more than the match does. An alarm goes on and off while it lasts, so it is only over when
@@ -207,6 +207,35 @@ internal sealed class HintWatch
         }
         // Without a free hand the ball floats in front of the bat, and striking at it does nothing.
         return f.IsBallHeld && !f.HasFreeHand && !f.HasThrown ? TennisHint.ThrowBall : TennisHint.None;
+    }
+}
+
+/// <summary>
+/// Counts serves that somebody loses in a row, to tell them once that there is more help. No game objects.
+/// </summary>
+internal sealed class ServeWatch
+{
+    private const byte First = 10, Last = 14; // The referee's reasons for a serve that went wrong. A bad toss isn't one of them.
+    private static int _enough = 5;
+
+    private int _lost;
+    private bool _hasSaid;
+
+    /// <summary>After each call. True once, when it has been too many.</summary>
+    /// <param name="strokes">In this rally, of which the last one was by that side.</param>
+    /// <param name="serves">Whose serve is next. After a bad one that is played again, it was theirs.</param>
+    public bool See(in Call call, Side me, int strokes, Side lastHitter, Side serves)
+    {
+        bool isPoint = call.Verdict == Verdict.Point, isFault = call.Why is >= First and <= Last;
+        Side server = isFault ? isPoint ? Sides.Other(call.For) : serves : (strokes & 1) == 1 ? lastHitter : Sides.Other(lastHitter);
+        if (server != me || (!isFault && (!isPoint || strokes == 0)))
+        {
+            return false;
+        }
+        _lost = isFault ? _lost + 1 : 0;
+        bool isTime = _lost >= _enough && !_hasSaid;
+        _hasSaid |= isTime;
+        return isTime;
     }
 }
 

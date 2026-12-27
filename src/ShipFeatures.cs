@@ -22,10 +22,12 @@ internal static class ShipFeatures
         new("ShipHands", ShipHands.Tick, ShipHands.Reset),
         new("OutsideScreen", OutsideScreen.Tick, OutsideScreen.Reset),
         new("ShipMachines", ShipMachines.Tick, ShipMachines.Reset),
+        new("MachineFronts", MachineFronts.Tick, MachineFronts.Reset),
         new("ShipGarden", ShipGarden.Tick, ShipGarden.Reset),
         new("PeerMail", PeerMail.Tick, PeerMail.Reset),
         new("PhotoWall", PhotoWall.Tick, PhotoWall.Reset),
         new("ShipsLog", ShipsLog.Tick, ShipsLog.Reset),
+        new("ShipOutfit", ShipOutfit.Tick, ShipOutfit.Reset),
     };
 
     private static volatile bool _sessionEnded;
@@ -51,6 +53,7 @@ internal static class ShipFeatures
         PeerMail.Bind(config);
         PhotoWall.Bind(config);
         ShipsLog.Bind(config);
+        ShipOutfit.Bind(config);
     }
 
     public static void Register()

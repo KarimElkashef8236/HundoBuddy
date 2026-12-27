@@ -14,11 +14,49 @@ internal struct Contact
     public V3 Normal;
     /// <summary>Arm: from the middle of the blade to where the ball touches it. BladeSpeed is that of the middle.</summary>
     public V3 BladeSpeed, Turning, Arm;
+    /// <summary>Where on the blade the ball's middle was, in metres from the blade's: to the side, and towards the tip.</summary>
+    public double Across, Along;
+    /// <summary>How far the ball's middle was behind the place where it touches the face, when it came in over the rim.</summary>
+    public double Deep;
     /// <summary>The ball's middle was beside the blade, or came in over its rim.</summary>
     public bool IsRim;
     public bool IsRed;
     /// <summary>Metres per second along the normal.</summary>
     public double Impact;
+
+    /// <summary>
+    /// How much the handle shakes, from 0.2 at the sweet spot, 19 mm above the middle, to 1 at the rim. The shape along the
+    /// bat is measured (Kawazoe and Suzuki 2004), across it is a guess.
+    /// </summary>
+    public double Ring
+    {
+        get
+        {
+            double up = (Along - 0.019) / 0.038, aside = Across / 0.045;
+            return 0.2 + 0.8 * Math.Min(1.0, Math.Sqrt(up * up + aside * aside));
+        }
+    }
+
+    /// <summary>
+    /// How much of the stroke goes across the rubber: 0 straight into the ball, 1 only brushed. Above a half the ball slides
+    /// over the rubber faster than it hits it.
+    ///
+    /// Only as much of it counts as the blade itself moves along its face. A ball with much spin slides over a bat that is
+    /// only held there, too, and a block hissed like a loop.
+    /// </summary>
+    public double Brush
+    {
+        get
+        {
+            V3 slip = BallSpeed - PointSpeed - V3.Cross(BallSpin, Normal * Tennis.Ball.R);
+            double into = V3.Dot(slip, Normal), own = V3.Add(PointSpeed, Normal, -V3.Dot(PointSpeed, Normal)).Len;
+            double across = Math.Min(V3.Add(slip, Normal, -into).Len, TennisNumbers.OwnBrush * own), all = across + Math.Abs(into);
+            return all > 1e-9 ? across / all : 0.0;
+        }
+    }
+
+    /// <summary>The ball's middle was clearly beside the blade.</summary>
+    public bool IsBeside => !Swing.IsWithin(Across, Along, 0.002);
 
     /// <summary>How the blade moves, and how hard it meets the ball with that. Normal and Arm have to be there.</summary>
     public void SetBlade(V3 speed, V3 turning)
@@ -26,6 +64,24 @@ internal struct Contact
         BladeSpeed = speed;
         Turning = turning;
         Impact = V3.Dot(PointSpeed - BallSpeed, Normal);
+    }
+
+    /// <summary>
+    /// The blade's speed from a longer stretch of its way, whatever that way was like: for a ball that comes to lie. How it
+    /// begins to roll is less than what the last three pictures tremble. All 0 when nobody has worked it out.
+    /// </summary>
+    public V3 CalmSpeed, CalmTurning;
+    public bool HasCalm;
+
+    /// <summary>The same contact of a bat that moves that calmly, if it is one then.</summary>
+    public Contact Calmed()
+    {
+        Contact calm = this;
+        if (HasCalm)
+        {
+            calm.SetBlade(CalmSpeed, CalmTurning);
+        }
+        return calm.Impact > 0.0 ? calm : this;
     }
 
     /// <summary>Of the blade, where the ball touches it.</summary>
@@ -40,6 +96,9 @@ internal struct Contact
 /// the last three places that were shown, and the speed of the stroke is the speed on that parabola. SteamVR's own speed
 /// isn't used: some drivers carry the place of a controller ahead to the moment of the picture but not its speed, and then
 /// the ball gets the speed of another moment than the one that is seen.
+///
+/// Three pictures are right for a fast stroke, but the speed of a bat that is only held or pushed a little drowns in the
+/// trembling of the tracking. So a slow bat takes its speed from a longer stretch of its way.
 /// </summary>
 internal sealed class Swing
 {
@@ -48,6 +107,7 @@ internal sealed class Swing
 
     private const double PerStep = 0.010; // Metres that ball and blade may come closer in one step.
     private const int FewestSteps = 2, MostSteps = 64;
+    private const int FewestCalm = 3;     // Poses.
 
     private struct Shown
     {
@@ -62,6 +122,11 @@ internal sealed class Swing
     private V3 _turn;                  // From _from to _to.
     private V3 _speedFrom, _speedTo, _turningFrom, _turningTo;
     private V3 _pull, _pullTurn;       // Half of how much the speed changes in a second.
+    private readonly CalmWay _calm = new();
+    private readonly HeldJitter _jitter = new();
+
+    /// <summary>How much the middle of the held bat trembles, in metres. 0 until it was held still for a moment.</summary>
+    public double Jitter => _jitter.Size;
 
     /// <summary>Two poses since the last <see cref="Restart"/>.</summary>
     public bool HasPath => _count >= 2;
@@ -70,7 +135,12 @@ internal sealed class Swing
     public bool IsGuessed => _count > 0 && _to.IsGuessed || _count > 1 && _from.IsGuessed;
 
     /// <summary>The next pose starts a new path. Between the old one and the new one nothing is struck.</summary>
-    public void Restart() => _count = 0;
+    public void Restart()
+    {
+        _count = 0;
+        _calm.Restart();
+        _jitter.Interrupt();
+    }
 
     /// <summary>The pose that is shown now. Its Speed and Turning are filled in here.</summary>
     /// <param name="isGuessed">Tracking is missing, the bat only goes on.</param>
@@ -85,6 +155,7 @@ internal sealed class Swing
         _from = _to;
         _to = new Shown { Time = shown, Place = pose.Place, Way = pose.Way, IsGuessed = isGuessed };
         _count = Math.Min(3, _count + 1);
+        _calm.Push(shown, pose.Place, pose.Way);
         _pull = _pullTurn = _turn = _speedFrom = _speedTo = _turningFrom = _turningTo = default;
         if (_count >= 2)
         {
@@ -105,6 +176,16 @@ internal sealed class Swing
         }
         pose.Speed = _speedTo;
         pose.Turning = _turningTo;
+        if (!isGuessed && _calm.IsSeen(TennisNumbers.CalmAfter, default, out double middle, out _)
+            && _calm.IsSeen(TennisNumbers.CalmAfter, HeldJitter.Aside, out double aside, out _)
+            && _calm.At(shown, TennisNumbers.CalmFor, FewestCalm, default, out CalmPose calm))
+        {
+            _jitter.See(length, calm.Speed.Len, middle, aside);
+        }
+        else
+        {
+            _jitter.Interrupt();
+        }
     }
 
     private static V3 AtMost(V3 v, double most)
@@ -154,7 +235,8 @@ internal sealed class Swing
     /// <summary>Whether bat and ball met since the last picture, and how.</summary>
     /// <param name="ballZero">Shown time of the flight's ball time 0.</param>
     /// <param name="rim">Metres around the blade that still count.</param>
-    public bool Find(Flight ball, double ballZero, double rim, out Contact contact)
+    /// <param name="lean">How much a ball beside the blade is pushed outwards. 1: as by a real edge. 0: as if it were on it.</param>
+    public bool Find(Flight ball, double ballZero, double rim, double lean, out Contact contact)
     {
         contact = default;
         if (!HasPath || ball == null)
@@ -172,7 +254,7 @@ internal sealed class Swing
             double start = from + length * (i - 1) / steps;
             V3 now = Seen(ball, ballZero, from + length * i / steps);
             if (Touches(last, now, rim, out double part, out double side, out bool isOverRim)
-                && Meet(ball, ballZero, start + part * length / steps, side, isOverRim, out contact))
+                && Meet(ball, ballZero, start + part * length / steps, side, isOverRim, lean, out contact))
             {
                 return true;
             }
@@ -185,9 +267,9 @@ internal sealed class Swing
     /// The path carried on: whether it will meet the ball before a moment, at least so many metres within the blade. Only
     /// good enough for starting a sound in time.
     /// </summary>
-    public bool Foresee(Flight ball, double ballZero, double until, double inside, out double shown)
+    public bool Foresee(Flight ball, double ballZero, double until, double inside, out Contact contact)
     {
-        shown = 0.0;
+        contact = default;
         double from = Math.Max(_to.Time, ballZero), length = until - from;
         if (!HasPath || ball == null || !(length > 1e-6) || !IsNear(ball, ballZero, from, length, out int steps))
         {
@@ -199,9 +281,8 @@ internal sealed class Swing
             double start = from + length * (i - 1) / steps;
             V3 now = Seen(ball, ballZero, from + length * i / steps);
             if (Touches(last, now, -inside, out double part, out double side, out bool isOverRim) && !isOverRim
-                && Meet(ball, ballZero, start + part * length / steps, side, false, out _))
+                && Meet(ball, ballZero, start + part * length / steps, side, false, 0.0, out contact))
             {
-                shown = start + part * length / steps;
                 return true;
             }
             last = now;
@@ -238,7 +319,8 @@ internal sealed class Swing
         return closest < way + 0.3;
     }
 
-    private static bool IsWithin(double y, double z, double more)
+    /// <summary>Whether a place on the blade, to the side and towards the tip, is within its outline.</summary>
+    internal static bool IsWithin(double y, double z, double more)
     {
         double a = HalfAcross + more, b = HalfLong + more;
         return y * y / (a * a) + z * z / (b * b) <= 1.0;
@@ -299,30 +381,93 @@ internal sealed class Swing
     }
 
     // Everything at the moment of the touch, once more from the curves. False when the two move apart there.
-    private bool Meet(Flight ball, double ballZero, double shown, double side, bool isOverRim, out Contact contact)
+    private bool Meet(Flight ball, double ballZero, double shown, double side, bool isOverRim, double lean, out Contact contact)
     {
         ball.At(shown - ballZero, out V3 p, out V3 v, out V3 w);
         PoseAt(shown, out BatPose bat);
         V3 seen = bat.Way.Back().Turn(p - bat.Place);
         contact = new Contact
         {
-            Shown = shown, BallTime = shown - ballZero, Ball = p, BallSpeed = v, BallSpin = w,
+            Shown = shown, BallTime = shown - ballZero, Ball = p, BallSpeed = v, BallSpin = w, Across = seen.y, Along = seen.z,
             IsRim = isOverRim || !IsWithin(seen.y, seen.z, 0.0),
         };
-        Strike(ref contact, bat, seen, side);
+        Strike(ref contact, bat, seen, side, lean);
         if (!(contact.Impact > 0.0) && isOverRim)
         {
             // It came in over the rim behind the face that moves towards it. The rim takes it along with that face.
-            Strike(ref contact, bat, seen, -side);
+            Strike(ref contact, bat, seen, -side, lean);
         }
-        return contact.Impact > 0.0;
+        if (!(contact.Impact > 0.0))
+        {
+            return false;
+        }
+        GiveSpeed(ref contact);
+        return true;
     }
 
-    private static void Strike(ref Contact contact, in BatPose bat, V3 seen, double side)
+    /// <summary>
+    /// The blade's speed at the contact: that of the last three poses for a fast bat, the calm one for a slow bat, and a
+    /// mixture in between. But the calm one comes from a longer stretch, and a hand that jabs or gives way changes its speed
+    /// within that. So it only counts while the bat has moved as steadily as its own trembling lets one see.
+    /// It never undoes a contact: when the two would only move apart with the calm speed, the other stays.
+    /// </summary>
+    public void GiveSpeed(ref Contact contact)
+    {
+        At(contact.Shown, out BatPose bat);
+        contact.SetBlade(bat.Speed, bat.Turning);
+        contact.HasCalm = _calm.At(contact.Shown, TennisNumbers.CalmFor, FewestCalm, default, out CalmPose calm);
+        contact.CalmSpeed = calm.Speed;
+        contact.CalmTurning = calm.Turning;
+        var touched = new V3(0.0, contact.Across, contact.Along);
+        if (!contact.HasCalm || !_calm.IsSeen(TennisNumbers.CalmAfter, touched, out _, out double off))
+        {
+            return;
+        }
+        Contact mixed = contact;
+        mixed.SetBlade(calm.Speed, calm.Turning);
+        double trembles = _jitter.At(touched.Len);
+        double part = Fading(Math.Max(contact.PointSpeed.Len, mixed.PointSpeed.Len), TennisNumbers.CalmBelow, TennisNumbers.QuickAbove)
+            * Fading(off, TennisNumbers.CalmWithin * trembles, TennisNumbers.CalmNever * trembles);
+        if (part > 0.0)
+        {
+            mixed.SetBlade(V3.Add(bat.Speed, calm.Speed - bat.Speed, part), V3.Add(bat.Turning, calm.Turning - bat.Turning, part));
+            contact = mixed.Impact > 0.0 ? mixed : contact;
+        }
+    }
+
+    // 1 up to the first number, 0 from the second one on.
+    private static double Fading(double value, double all, double none) => value <= all ? 1.0 : value >= none ? 0.0 : (none - value) / (none - all);
+
+    private static void Strike(ref Contact contact, in BatPose bat, V3 seen, double side, double lean)
     {
         contact.IsRed = side > 0.0;
-        contact.Normal = bat.Way.Turn(new V3(side, 0, 0));
-        contact.Arm = bat.Way.Turn(new V3(side * (Reach - Ball.R), seen.y, seen.z));
+        contact.Deep = contact.IsRim ? Math.Max(0.0, Reach - side * seen.x) : 0.0;
+        if (lean > 0.0 && contact.IsRim && TryLean(seen, side, lean, out V3 normal))
+        {
+            contact.Normal = bat.Way.Turn(normal);
+            contact.Arm = bat.Way.Turn(V3.Add(new V3(side * Reach, seen.y, seen.z), normal, -Ball.R));
+        }
+        else
+        {
+            contact.Normal = bat.Way.Turn(new V3(side, 0, 0));
+            contact.Arm = bat.Way.Turn(new V3(side * (Reach - Ball.R), seen.y, seen.z));
+        }
         contact.SetBlade(bat.Speed, bat.Turning);
+    }
+
+    // A ball whose middle is beside the blade touches the edge, and that pushes it outwards. Only the hitter works it out.
+    private static bool TryLean(V3 seen, double side, double lean, out V3 normal)
+    {
+        double y = seen.y / HalfAcross, z = seen.z / HalfLong, outside = y * y + z * z;
+        normal = default;
+        if (!(outside > 1.0))
+        {
+            return false;
+        }
+        double beside = Math.Sqrt(seen.y * seen.y + seen.z * seen.z) * (1.0 - 1.0 / Math.Sqrt(outside));
+        double angle = lean * Math.Asin(Math.Min(1.0, beside / Ball.R)), wayY = y / HalfAcross, wayZ = z / HalfLong;
+        double size = Math.Sin(angle) / Math.Sqrt(wayY * wayY + wayZ * wayZ);
+        normal = new V3(side * Math.Cos(angle), wayY * size, wayZ * size);
+        return true;
     }
 }

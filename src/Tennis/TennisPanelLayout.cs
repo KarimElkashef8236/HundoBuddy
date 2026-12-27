@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -16,14 +17,20 @@ internal sealed class TennisPanelLayout
     internal const int Rows = 3, Places = 2 * Rows;
     internal const float ButtonWidth = (Width - 3f * Gap) / 2f, ButtonHeight = (Height - Header - (Rows + 1) * Gap) / Rows;
 
-    /// <summary>What Hit says for the two upper corners.</summary>
-    internal const int Arrow = Places, More = Places + 1;
+    /// <summary>What Hit says for the two upper corners, and for the two buttons below the panel.</summary>
+    internal const int Arrow = Places, More = Places + 1, BelowLeft = Places + 2, BelowRight = Places + 3;
 
     private const float Letters = 24f; // Two lines of these fit.
     private const float Top = Height / 2f - Gap - (Header - Gap) / 2f, Aside = (Width - ArrowWidth) / 2f - Gap;
 
     internal static readonly TennisBoardLayout.Spot BackSpot = new(-Aside, Top, ArrowWidth, Header - Gap, 22f),
         MoreSpot = new(Aside, Top, ArrowWidth, Header - Gap, 22f);
+
+    // Below the panel, on a strip of its own: what is there on every page and has nothing to do with it. So far from the
+    // others that nobody who reaches for "Leave" gets them.
+    private const float StripGap = 14f, StripHigh = 40f;
+
+    internal static readonly TennisBoardLayout.Spot Strip = new(0f, -Height / 2f - StripGap - StripHigh / 2f, Width, StripHigh, Letters);
 
     // The left one of two that belong together: less on the left, more on the right.
     private static readonly PanelButton[] FirstOfTwo =
@@ -33,6 +40,12 @@ internal sealed class TennisPanelLayout
 
     private readonly List<PanelButton> _cells = new(); // Two for each row, None for an empty one.
     private bool _hasNext;
+
+    /// <summary>What is on the strip below the panel: nothing, one button, or two.</summary>
+    public int Below { get; set; }
+
+    /// <summary>A guest's own pairs. The tennis's are always known.</summary>
+    public Func<PanelButton, PanelButton, bool> Pairs { get; set; }
 
     public int Pages { get; private set; } = 1;
 
@@ -97,8 +110,12 @@ internal sealed class TennisPanelLayout
         _cells.Add(PanelButton.None);
     }
 
-    private static bool IsPair(PanelButton first, PanelButton second)
+    private bool IsPair(PanelButton first, PanelButton second)
     {
+        if (Pairs != null && Pairs(first, second))
+        {
+            return true;
+        }
         foreach (PanelButton one in FirstOfTwo)
         {
             if (first == one)
@@ -147,7 +164,15 @@ internal sealed class TennisPanelLayout
         return new TennisBoardLayout.Spot((left + right) / 2f, Top, right - left, high, Letters);
     }
 
-    /// <summary>What a finger is on: a place from 0 to 5, Arrow, More, or -1.</summary>
+    /// <summary>One of the two buttons on the strip. The first one gets all of it when it is alone.</summary>
+    public TennisBoardLayout.Spot BelowSpot(int place)
+    {
+        const float High = StripHigh - Gap;
+        return Below < 2 ? new TennisBoardLayout.Spot(0f, Strip.Y, Width - Gap, High, Letters)
+            : new TennisBoardLayout.Spot((place == BelowLeft ? -1f : 1f) * (Width + Gap / 2f) / 4f, Strip.Y, (Width - 2.5f * Gap) / 2f, High, Letters);
+    }
+
+    /// <summary>What a finger is on: a place from 0 to 5, Arrow, More, one of the two below, or -1.</summary>
     public int Hit(int page, float x, float y)
     {
         for (int place = 0; place < Places; place++)
@@ -157,7 +182,8 @@ internal sealed class TennisPanelLayout
                 return place;
             }
         }
-        return HasBack && IsOn(BackSpot, x, y) ? Arrow : HasMore && IsOn(MoreSpot, x, y) ? More : -1;
+        return HasBack && IsOn(BackSpot, x, y) ? Arrow : HasMore && IsOn(MoreSpot, x, y) ? More
+            : Below > 0 && IsOn(BelowSpot(BelowLeft), x, y) ? BelowLeft : Below > 1 && IsOn(BelowSpot(BelowRight), x, y) ? BelowRight : -1;
     }
 
     // A finger rarely hits the middle, and right beside a button nothing else is meant.
@@ -168,6 +194,9 @@ internal sealed class TennisPanelLayout
 
     // Not constants, so they can be tried out while the game runs. Metres and degrees.
     private static float _along = 1.75f, _aside = 0.95f, _up = 0.05f, _lean = 40f, _playerAt = 2.14f;
+
+    /// <summary>How far it leans back where it stands beside a table.</summary>
+    internal static float Leaning => _lean;
 
     /// <summary>The place and the way of the panel in the axes of the table: beside you, facing you, like a lectern.</summary>
     /// <param name="turn">Degrees around the upright.</param>
@@ -189,12 +218,16 @@ internal sealed class TennisPanelLayout
     /// could only read there what would help him: the nearest place from which it says so is nearly 1.5 m away.
     /// </summary>
     /// <param name="eyes">In the axes of the table, as the heading.</param>
-    internal static void Bring(Vector3 eyes, float heading, out Vector3 place, out float lean, out float turn)
+    /// <param name="aside">A guest's: so many degrees to the right of the way he looks, and facing him from there.</param>
+    /// <param name="lowest">A guest's: its middle is never lower than this.</param>
+    internal static void Bring(Vector3 eyes, float heading, out Vector3 place, out float lean, out float turn,
+        float aside = 0f, float lowest = float.MinValue)
     {
-        float way = heading * Mathf.Deg2Rad;
+        turn = heading + aside;
+        float way = turn * Mathf.Deg2Rad;
         place = eyes + new Vector3(Mathf.Sin(way) * _ahead, -_below, Mathf.Cos(way) * _ahead);
+        place.y = Mathf.Max(place.y, lowest);
         lean = _slope;
-        turn = heading;
     }
 
     /// <summary>
@@ -207,4 +240,34 @@ internal sealed class TennisPanelLayout
         float way = heading * Mathf.Deg2Rad;
         return there.sqrMagnitude > _reach * _reach || there.x * Mathf.Sin(way) + there.z * Mathf.Cos(way) < 0f;
     }
+}
+
+/// <summary>
+/// A page that comes by itself, such as a friend's question, comes in while a finger may be on its way to a button of the
+/// page before. Where "Start" was there is "Leave" then, sooner than anybody can read it. So such a page takes no touch in
+/// its first moment, and is seen to come. A page that somebody calls up with a button takes the next touch at once.
+/// </summary>
+internal sealed class PanelPatience
+{
+    internal const float Lasts = 0.5f;     // Seconds: to see that it is another page, and to stop a finger.
+    internal const float FromPress = 0.4f; // What changes this soon after a press, and first, is what was pressed for.
+    internal const float FaintAt = 0.35f;
+
+    private float _pressedAt = float.NegativeInfinity, _changedAt = float.NegativeInfinity;
+
+    public void Pressed(float now) => _pressedAt = now;
+
+    public void Changed(float now)
+    {
+        if (now - _pressedAt > FromPress)
+        {
+            _changedAt = now;
+        }
+        _pressedAt = float.NegativeInfinity;
+    }
+
+    public bool Takes(float now) => !(now - _changedAt < Lasts);
+
+    /// <summary>How well it is seen: from <see cref="FaintAt"/> to 1 while it comes.</summary>
+    public float Clear(float now) => Takes(now) ? 1f : FaintAt + (1f - FaintAt) * Math.Max(0f, now - _changedAt) / Lasts;
 }

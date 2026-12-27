@@ -5,8 +5,12 @@ using UnityEngine.Rendering;
 
 namespace HundoBuddy.Tennis;
 
+/// <summary>
+/// All is what the calm hall leaves out. A room that is larger than the ship's own needs HideSigns, too: the calm hall's
+/// walls stand in front of the ship's displays, but there one of them would hang in the middle of the room.
+/// </summary>
 [Flags]
-internal enum QuietStep : byte { None = 0, CullFar = 1, HideShip = 2, NoWater = 4, NoFog = 8, All = 15 }
+internal enum QuietStep : byte { None = 0, CullFar = 1, HideShip = 2, NoWater = 4, NoFog = 8, All = 15, HideSigns = 16 }
 
 /// <summary>
 /// The calm hall around the table, for this player only. It fades in over the room, and while it is fully there, what lies
@@ -28,7 +32,10 @@ internal static class TennisHall
     private static TennisPiece _hall;
     private static Transform _hallPlace;
     private static Material _look;
-    private static bool _isSolid;
+    private static Transform _keeps;
+    private static bool _isSolid, _isReplaced;
+    private static Bounds _walls = TennisRoom.Hall;
+    private static Bounds? _way;
     private static int _lastTick;
     private static float _nextKept;
 
@@ -38,8 +45,20 @@ internal static class TennisHall
     /// <summary>From the end of the fade in to the start of the fade out. Only then the steps are on.</summary>
     public static bool IsFull => _hall != null && Blend.IsFull;
 
+    /// <summary>Nothing of it is to be seen, and nothing is hidden because of it.</summary>
+    internal static bool IsGone => _hall == null || Blend.Share <= 0f;
+
+    /// <summary>It is full, and nothing of the ship is drawn. Only then something larger than the ship's room can stand here.</summary>
+    internal static bool HidesShip => IsFull && (TennisQuiet.On & QuietStep.HideShip) != 0;
+
+    /// <summary>This is something built where the hall or the table is, and it is hidden as long as somebody plays there.</summary>
+    internal static bool Hides(GameObject whole) => Room.Has(whole);
+
+    /// <summary>What it hangs on, in the ship's axes and at its middle. Null while there is no hall.</summary>
+    internal static Transform Place => _hallPlace;
+
     /// <summary>The hall is to be seen, but nobody has called Tick for a while.</summary>
-    internal static bool IsLeftAlone => _hall != null && Blend.Share > 0f && Time.frameCount - _lastTick > LeftAloneAfter;
+    internal static bool IsLeftAlone => _hall != null && (Blend.Share > 0f || Room.Count > 0) && Time.frameCount - _lastTick > LeftAloneAfter;
 
     /// <summary>Queues the hook.</summary>
     public static void Register() => TennisQuiet.Register();
@@ -95,17 +114,91 @@ internal static class TennisHall
         try
         {
             Blend.Step(Time.unscaledDeltaTime);
-            if (Blend.HidesRoom)
+            if (Blend.HidesRoom || _way.HasValue)
             {
                 KeepInSight(isUrgent: Blend.IsFull != _isSolid); // The whole ship is about to be hidden.
-                Room.Hide(_ship.transform, Kept, Time.unscaledTime);
+                HideInTheWay();
             }
             else
             {
                 Room.Give();
             }
-            TennisQuiet.Use(Blend.IsFull ? Steps : QuietStep.None, _ship, Kept);
-            Draw();
+            HideAndDraw();
+        }
+        catch (Exception e)
+        {
+            Guard.Failed(e);
+            GiveBack();
+        }
+    }
+
+    private static void HideAndDraw()
+    {
+        TennisQuiet.Use(!Blend.IsFull ? QuietStep.None : _isReplaced ? Steps | QuietStep.HideSigns : Steps, _ship, Kept);
+        Draw();
+    }
+
+    /// <summary>
+    /// A larger room has taken the place of these walls, or gives it back. Everything else goes on, so the ship stays as
+    /// hidden as it is. Call it in the same frame in which the other room comes or goes.
+    /// </summary>
+    /// <param name="box">Where the other room is, in the axes of the ship.</param>
+    internal static void Replace(bool isReplaced, Bounds box)
+    {
+        if (_hall == null || !_ship || _isReplaced == isReplaced)
+        {
+            return;
+        }
+        _isReplaced = isReplaced;
+        _walls = isReplaced ? box : TennisRoom.Hall;
+        HideAnew();
+    }
+
+    /// <summary>
+    /// The place that the game itself needs, in the axes of the ship. Somebody who lives in his Cyclops has lockers and a bed
+    /// in this room, and with the ship around you the table would stand in the middle of them. So what is built or lies in
+    /// this place isn't drawn while you play, also without the walls of the hall. The rest of the ship stays as it is.
+    /// </summary>
+    /// <param name="box">Null: nobody plays any more, and all of it comes back.</param>
+    internal static void MakeWay(Bounds? box) => _way = box;
+
+    private static void HideInTheWay()
+    {
+        Room.AlsoCreatures = Blend.HidesRoom;
+        Room.Box = Blend.HidesRoom ? _walls : _way ?? _walls;
+        Room.Hide(_ship.transform, Kept, Time.unscaledTime);
+    }
+
+    /// <summary>
+    /// What stays in sight besides the hall and the players: the root of the game that is played. Null: the tennis table.
+    /// When another game takes the same hall, everything is hidden anew, because the first one's table has to go now.
+    /// </summary>
+    internal static void Keep(Transform root)
+    {
+        if (ReferenceEquals(_keeps, root))
+        {
+            return;
+        }
+        _keeps = root;
+        if (_hall == null || !_ship || !Blend.HidesRoom)
+        {
+            return;
+        }
+        GiveBack();
+        HideAnew();
+    }
+
+    /// <summary>In the middle of a frame, and not only in the next Tick, so that no picture shows anything between the two.</summary>
+    private static void HideAnew()
+    {
+        try
+        {
+            if (Blend.HidesRoom)
+            {
+                KeepInSight(isUrgent: true);
+                HideInTheWay();
+            }
+            HideAndDraw();
         }
         catch (Exception e)
         {
@@ -116,7 +209,7 @@ internal static class TennisHall
 
     private static void Draw()
     {
-        _hall.Show(Blend.Share > 0f);
+        _hall.Show(Blend.Share > 0f && !_isReplaced);
         _hall.Paint(new Color(1f, 1f, 1f, Blend.Solid));
         if (_isSolid != Blend.IsFull)
         {
@@ -137,7 +230,7 @@ internal static class TennisHall
         _nextKept = Time.unscaledTime + 0.5f;
         Kept.Clear();
         Kept.Add(_hallPlace);
-        Kept.Add(TennisPlace.TableRoot);
+        Kept.Add(_keeps ? _keeps : TennisPlace.TableRoot);
         if (Player.main)
         {
             Kept.Add(Player.main.transform);
@@ -186,7 +279,10 @@ internal static class TennisHall
             _hall = null;
             _hallPlace = null;
             _look = null;
-            _isSolid = false;
+            _keeps = null;
+            _isSolid = _isReplaced = false;
+            _walls = TennisRoom.Hall;
+            _way = null;
             Kept.Clear();
             _nextKept = 0f;
         }

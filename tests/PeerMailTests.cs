@@ -201,7 +201,7 @@ internal static class PeerMailTests
         for (int hands = 5; hands <= 60; hands++) slower &= 1f / PeerMail.Gap(hands) < hands && 1f / PeerMail.Gap(hands) <= 15.001f;
         Check("mail: always slower than the hands", slower, $"{1 / PeerMail.Gap(30):F0} pieces a second for 30 hands");
         Check("mail: a picture of the largest size can be sent", (PhotoPrints.MostBytes + 2) / 3 * 4 <= PeerMail.LongestText);
-        Check("mail: HundoBuddy's own numbers for it differ", new[] { PeerMail.Wall, PeerMail.Want, PeerMail.Picture, PeerMail.Smile, MailCodec.Read }.Distinct().Count() == 5);
+        Check("mail: HundoBuddy's own numbers for it differ", new[] { PeerMail.Wall, PeerMail.Want, PeerMail.Picture, PeerMail.Smile, PeerMail.Tennis, PeerMail.Pool, PeerMail.PoolSeen, MailCodec.Read }.Distinct().Count() == 8);
     }
 
     private static void Arriving()

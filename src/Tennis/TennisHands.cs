@@ -15,7 +15,9 @@ internal static class TennisHands
     private static readonly GripTuning Tuning = new();
 
     private static bool _isLeft, _isTuning, _hasStarted, _trigger, _triggerWent, _menuWent;
-    private static BatGrip _start = BatGrip.Start(false), _grip = _start;
+    private static BatGrip _fist = BatGrip.Start(false), _start = _fist, _grip = _start; // In a fist, as it starts, and as it is.
+    private static bool _isPen;
+    private const string PenMark = " pen";
     private static double _readAt;
     private static int _frame;
     private static Vector3 _press;
@@ -35,13 +37,14 @@ internal static class TennisHands
         {
             _isLeft = value;
             _hasStarted = true;
-            _start = BatGrip.Start(value);
+            _fist = BatGrip.Start(value);
+            _isPen = false;
             string from = "the usual place, because SteamVR doesn't know a better one";
             try
             {
                 if (Resolve() && TennisSteam.TryFist(value, out Vector3 fist, out Vector3 thumb))
                 {
-                    from = BatGrip.TryFrom(fist, thumb, value, out _start) ? "SteamVR's place for a fist"
+                    from = BatGrip.TryFrom(fist, thumb, value, out _fist) ? "SteamVR's place for a fist"
                         : $"the usual place, because SteamVR's fist is at {fist:0.000} towards {thumb:0.00}";
                 }
             }
@@ -49,7 +52,7 @@ internal static class TennisHands
             {
                 Plugin.LogOnce("tennis-fist", $"SteamVR couldn't be asked how a hand holds this controller. {e}");
             }
-            _grip = _start;
+            _grip = _start = _fist;
             Plugin.Log.LogInfo($"Table tennis with {Driver}: the bat is in the {(value ? "left" : "right")} hand, at {from}.");
             Restart();
         }
@@ -58,13 +61,29 @@ internal static class TennisHands
     /// <summary>How the bat sits, as text for the file. Text that isn't a grip leaves everything as it is.</summary>
     internal static string Grip
     {
-        get => _grip.ToString();
+        get => _grip + (_isPen ? PenMark : "");
         set
         {
-            if (BatGrip.TryParse(value, _start, out BatGrip grip))
+            bool isPen = value != null && value.EndsWith(PenMark, StringComparison.Ordinal);
+            BatGrip start = isPen ? _fist.AsPen(_isLeft) : _fist;
+            if (BatGrip.TryParse(isPen ? value.Substring(0, value.Length - PenMark.Length) : value, start, out BatGrip grip))
             {
                 _grip = grip;
+                _start = start;
+                _isPen = isPen;
             }
+        }
+    }
+
+    /// <summary>The bat is held like a pen. Setting it puts the bat there as it sits at first.</summary>
+    public static bool IsPen
+    {
+        get => _isPen;
+        set
+        {
+            _isPen = value;
+            _grip = _start = value ? _fist.AsPen(_isLeft) : _fist;
+            Tuning.Restart(); // What it could take back belongs to the other grip.
         }
     }
 
@@ -88,6 +107,9 @@ internal static class TennisHands
 
     /// <summary>Y or B was held long enough, or SteamVR's menu button pressed. True for one frame.</summary>
     public static bool MenuDown => _menuWent && IsNew;
+
+    /// <summary>And it was SteamVR's menu button, which nobody presses for anything else.</summary>
+    internal static bool IsMenuButton => MenuButton.WasPressed;
 
     /// <summary>The free hand's stick. x to the right, y ahead.</summary>
     public static Vector2 Stick => Free.IsThere && FreeHandOf().Stick != null ? FreeHandOf().Stick() : Vector2.zero;
@@ -135,7 +157,7 @@ internal static class TennisHands
         Tuning.Restart();
         _isTuning = _trigger = _triggerWent = _menuWent = false;
         MenuButton.Step(false, false, false, 0);
-        if (!_hasStarted)
+        if (!_hasStarted && !TennisStand.HasGuest)
         {
             IsLeft = _isLeft;
         }
@@ -198,6 +220,7 @@ internal static class TennisHands
         hand.Speed = TennisAxes.ToCourt(isSeen ? Palm.Step(shown, at) : Vector3.zero);
         hand.IsTracked = isSeen;
         hand.IsClosed = _trigger;
+        hand.IsGripping = isSeen && !_isTuning && HelmWheelInput.Ready() && HelmWheelInput.Closed(_isLeft ? 1 : 0);
         _press = table.Point(palm + open * new Vector3(_isLeft ? tip.x : -tip.x, tip.y, tip.z));
     }
 
@@ -208,18 +231,39 @@ internal static class TennisHands
     internal static Quaternion OpenHand(Vector3 up, Vector3 thumb, bool isLeft) =>
         BatGrip.Facing(up, isLeft ? Vector3.Cross(up, thumb) : Vector3.Cross(thumb, up));
 
+    /// <summary>
+    /// For a guest of the hall, who reads the hands himself. Only the button for the game's menu is watched here, as for
+    /// the tennis. What holding Y or B does is his business: see HallHands.IsCalled.
+    /// </summary>
+    internal static void ReadMenu(double now)
+    {
+        double seconds = Math.Max(0, now - _readAt);
+        _readAt = now;
+        _frame = Time.frameCount;
+        CountMenu(seconds);
+    }
+
+    /// <summary>Which hand has a guest's cue: it can't go to the ear for the radio, and the other one can.</summary>
+    internal static void Hold(bool isLeft) => _isLeft = isLeft;
+
     private static void ReadButtons(TennisSteam.Controller free, bool isFreeSeen, double seconds)
     {
         Free.Step(isFreeSeen, seconds);
         bool trigger = IsPulled(free) && !TennisStand.IsTurning; // Then it says where you want to stand, and nothing else.
         _triggerWent = trigger && !_trigger;
         _trigger = trigger;
+        CountMenu(seconds);
+    }
+
+    private static void CountMenu(double seconds)
+    {
         bool isHeld = (TennisSteam.Y != null && TennisSteam.Y()) || (TennisSteam.B != null && TennisSteam.B());
-        _menuWent = MenuButton.Step(isHeld, TennisSteam.Menu != null && TennisSteam.Menu(), TennisStand.IsLocked, seconds);
+        _menuWent = MenuButton.Step(isHeld, TennisSteam.Menu != null && TennisSteam.Menu(), TennisStand.IsLocked, seconds,
+            TennisStand.Guest is { IsGripTight: true });
     }
 
     /// <summary>One controller, for the moment of the picture. BatAhead looks a little further than SteamVR does by itself.</summary>
-    private static void Look(TennisSteam.Controller hand, out Vector3 place, out Quaternion way, out Vector3 speed, out Vector3 turning)
+    internal static void Look(TennisSteam.Controller hand, out Vector3 place, out Quaternion way, out Vector3 speed, out Vector3 turning)
     {
         if (TennisNumbers.BatAhead > 0 && hand.Ahead != null
             && hand.Ahead((float)TennisHub.Lead, out place, out way, out speed, out turning))

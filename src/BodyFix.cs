@@ -13,7 +13,8 @@ namespace HundoBuddy;
 ///   - the copy is made inside an inactive holder, so none of the copied scripts ever wake up,
 ///   - the arm bones get their original, pre-VR layout back (see BoneSnapshot),
 ///   - VR scripts, cameras and audio listeners are removed, since they only belong on the local player,
-///   - the PDA is put away, in case yours is open.
+///   - the PDA is put away, in case yours is open,
+///   - it doesn't vanish when you open the game's menu, as your own body does.
 /// </summary>
 internal static class BodyFix
 {
@@ -158,6 +159,12 @@ internal static class BodyFix
     private static void Finish(GameObject clone, GameObject holder, Transform parent)
     {
         RemotePda.HideOn(clone);
+        // In VR the game's menu hides your own body and all that carries this mark, for its picture of a saved game. On the
+        // copy it made every friend vanish as soon as you opened the menu.
+        foreach (HideForScreenshots mark in clone.GetComponentsInChildren<HideForScreenshots>(true))
+        {
+            UnityEngine.Object.DestroyImmediate(mark);
+        }
         clone.SetActive(false);
         clone.transform.SetParent(parent, false);
         UnityEngine.Object.Destroy(holder);

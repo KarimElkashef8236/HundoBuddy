@@ -1,3 +1,4 @@
+using HundoBuddy.Halls;
 using HundoBuddy.Tennis;
 using UnityEngine;
 
@@ -19,6 +20,9 @@ internal static partial class TableTennis
     private static bool _isPanelOnLeft, _isPanelBrought, _hasSeenCard;
     private static TalkNews _offer;
 
+    private static readonly PanelButton[] YesOrNotYet = { PanelButton.Yes, PanelButton.NotYet, PanelButton.Leave };
+    private static bool _isPoolAsked; // The panel asks whether we go over to the pool.
+
     private static void ForgetPages()
     {
         KeepTuning();
@@ -32,14 +36,23 @@ internal static partial class TableTennis
     {
         Buttons.See(new AroundPanel
         {
-            HasSeenCard = _hasSeenCard, HasKept = _hasKept, IsTurning = TennisStand.IsTurning, IsFar = _isFar, IsWindowOpen = _isWindowOpen,
-            IsReached = TennisPanel.IsReached,
+            HasSeenCard = _hasSeenCard, HasKept = _hasKept, IsTurning = TennisStand.IsTurning, IsFar = _isFar, IsWindowOpen = Watch.IsWindowOpen,
+            IsReached = TennisPanel.IsReached, IsPen = TennisHands.IsPen,
         }, now);
         PageKind page = Buttons.Page;
         PanelButton[] buttons = Buttons.Buttons;
+        // It comes before the page of the game, but never in the middle of a rally or of another question of his.
+        bool isAsked = Game.IsBallDead && page is not (PageKind.Asked or PageKind.FixAsked or PageKind.Cut or PageKind.LookAhead)
+            && HallGames.IsAsked?.Invoke() == true;
+        if (isAsked != _isPoolAsked)
+        {
+            _isPoolAsked = isAsked;
+            _titleShown = null;
+        }
+        buttons = isAsked ? YesOrNotYet : buttons;
         Tune(page is PageKind.Sits or PageKind.Times or PageKind.TimesMore);
 
-        string title = page == _pageShown && _titleShown != null && !IsTitleAlive(page) ? _titleShown : TitleFor(page);
+        string title = isAsked ? "Your friend wants to play pool with you." : page == _pageShown && _titleShown != null && !IsTitleAlive(page) ? _titleShown : TitleFor(page);
         if (page != _pageShown || buttons != _buttonsShown || title != _titleShown)
         {
             _pageShown = page;
@@ -47,6 +60,7 @@ internal static partial class TableTennis
             _titleShown = title;
             TennisPanel.Show(title, buttons);
         }
+        TennisPanel.ShowBelow(PanelButton.Surroundings, HallGames.HasPool && Buttons.MayPlayPool ? PanelButton.Pool : PanelButton.None);
         bool isDim = Buttons.IsDim;
         TennisPanel.Dim(isDim); // Only the panel remembers it. With a second flag here, a new game could leave it dark.
         if ((_isFar || page == PageKind.LookAhead) && !isDim)
@@ -65,7 +79,15 @@ internal static partial class TableTennis
         // The end of the bat's handle also comes by in the middle of a stroke, and the ball machine doesn't dim the panel.
         Vector3 point = TennisHands.PressPoint;
         bool canPress = Handle.IsSlow(Time.unscaledTime, point) || !TennisHands.DoesBatPress;
-        if (TennisPanel.TryPressed(point, canPress, Time.unscaledTime, out PanelButton button) && Buttons.CanPress(button))
+        if (!TennisPanel.TryPressed(point, canPress, Time.unscaledTime, out PanelButton button))
+        {
+            return;
+        }
+        if (isAsked && !Watch.IsWindowOpen && button is PanelButton.Yes or PanelButton.NotYet) // With a window open nobody can go over.
+        {
+            HallGames.Answer(button == PanelButton.Yes);
+        }
+        else if (Buttons.CanPress(button) || (isAsked && button == PanelButton.Leave))
         {
             Press(button, page, now);
         }
@@ -112,9 +134,10 @@ internal static partial class TableTennis
         PageKind.LookAhead => TennisHands.DoesBatPress ? "Turn the way you want to play and look straight ahead. Then pull the trigger."
             : "Turn the way you want to play and look straight ahead. Then pull the trigger of your free hand.",
         PageKind.StandHere => "You are too far from the table",
-        PageKind.OfferWaits => "Waiting for your friend's answer",
+        PageKind.OfferWaits => Talk.IsFriendsLot ? "Your friend won the lot and may choose" : "Waiting for your friend's answer",
+        PageKind.Lot => "You won the lot. If you take the other end, your friend serves first.",
         PageKind.Break => BreakTitle(),
-        PageKind.BreakWaits => Alarm.Need != ShipNeed.None ? "Goes on when the alarm is over" : "Waiting for your friend",
+        PageKind.BreakWaits => Watch.Need != ShipNeed.None ? "Goes on when the alarm is over" : "Waiting for your friend",
         PageKind.Over => "Game over",
         PageKind.Points => "Match",
         PageKind.Computer => TennisWords.Button(LevelButton()), // The same words as on the button that led here.
@@ -156,7 +179,7 @@ internal static partial class TableTennis
             return $"{FriendsName} wants to go back to the warm-up.";
         }
         string serves = rules.Serve == ServeRules.Easy ? "easy serves" : rules.Serve == ServeRules.Strict ? "strict serves" : "normal serves";
-        return $"{FriendsName} {what}. Best of {rules.BestOf}, {serves}, {help}.";
+        return $"{FriendsName} {what}. Best of {rules.BestOf}, {serves}, {help}." + (Talk.IsMyLot ? " You won the lot." : "");
     }
 
     private static int _titleHeight = int.MinValue, _titleTimes = -1;
@@ -229,6 +252,13 @@ internal static partial class TableTennis
             case PanelButton.PlayForPoints:
                 Talk.Offer(Rules, 0, Side.None, now);
                 break;
+            case PanelButton.IServe:
+            case PanelButton.IReceive:
+            case PanelButton.OtherEnd:
+                MatchRules rules = Rules;
+                Side end = Talk.Choose(TennisPages.LotFor(button), ref rules);
+                Talk.Offer(rules, 0, end, now);
+                break;
             case PanelButton.GoOn when TryKept(out KeptMatch kept):
                 Talk.Offer(kept.Rules, kept.Id, kept.EndOf(MyName), now);
                 break;
@@ -250,6 +280,15 @@ internal static partial class TableTennis
                 break;
             case PanelButton.Back:
                 GoBack(page);
+                break;
+            case PanelButton.Surroundings:
+                HallRoom.Next();
+                break;
+            case PanelButton.Pool:
+                if (HallGames.Want(HallKind.Pool) && HallGames.CanFriendCome) // Otherwise the board says already why not.
+                {
+                    Say(_hasToAgree);
+                }
                 break;
             default:
                 Adjust(button);

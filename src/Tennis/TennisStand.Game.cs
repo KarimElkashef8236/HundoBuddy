@@ -117,12 +117,15 @@ internal static partial class TennisStand
         try
         {
             int silence = Time.frameCount - Math.Max(_takenAt, TennisHub.DrawnAt);
-            if (MustLeave(_ship) || IsCut() || silence > NoMorePictures)
+            bool mustLeave = MustLeave(_ship), isCut = !mustLeave && IsCut();
+            if (mustLeave || isCut || silence > NoMorePictures)
             {
+                Plugin.Log.LogInfo($"You are back in the ship: {(mustLeave ? WhereNow() : isCut ? "the session is over" : $"no picture for {silence} frames")}.");
                 Give();
                 return;
             }
-            if (TennisHands.MenuDown && IsLocked)
+            // At a guest's table Y or B bring his panel first. SteamVR's own menu button always means the menu.
+            if (TennisHands.MenuDown && IsLocked && (!HasGuest || TennisHands.IsMenuButton))
             {
                 OpenMenu();
             }
@@ -156,6 +159,15 @@ internal static partial class TennisStand
         Player player = Player.main;
         return !player || !ship || ship.subDestroyed || player.currentSub != ship || !player.IsAlive() || player.cinematicModeActive
             || player.GetMode() != Player.Mode.Normal || player.currentMountedVehicle || Blackout.IsOut || !MainCameraControl.main;
+    }
+
+    // For the log, when somebody was thrown out and wonders why.
+    private static string WhereNow()
+    {
+        Player player = Player.main;
+        return !player ? "there is no player" : !_ship || _ship.subDestroyed ? "the ship is gone"
+            : $"aboard {player.currentSub == _ship}, alive {player.IsAlive()}, moved by the game {player.cinematicModeActive}, {player.GetMode()}, "
+                + $"in a vehicle {(bool)player.currentMountedVehicle}, passed out {Blackout.IsOut}";
     }
 
     /// <summary>

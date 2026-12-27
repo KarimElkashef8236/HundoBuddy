@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using HundoBuddy.Art;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -10,11 +11,12 @@ using UnityEngine.XR;
 namespace HundoBuddy;
 
 /// <summary>
-/// Two small panels of lit buttons on the dashboard, left and right of the controls, for your fingertip or the laser.
+/// Two small boxes of keys, left and right of the controls, for your fingertip or the laser.
 ///
 /// In a headset the modules hide in SubmersedVR's wheel, the lights share a trigger and getting out is a button you have
 /// to remember. Here everything has a picture and shows how it stands: lit while it is on or chosen, dim while it does
-/// nothing. Each button does what the game's own key does, so Nitrox shares it with your friend as usual.
+/// nothing. Each button does what the game's own key does, so Nitrox shares it with your friend as usual. CockpitBox draws
+/// the box. Until that model is loaded, or without it, the buttons are plain lit cards.
 ///
 /// They must never be pressed by accident. A hand on a handle, with its trigger pulled or swinging by quickly presses
 /// nothing. A hand in your lap or a steel arm at work often points down here, so the laser goes right through a panel
@@ -34,7 +36,8 @@ internal static class CockpitButtons
 
     private sealed class Key
     {
-        public FingerPanel Panel;
+        public Side Side;
+        public int Place;
         public FingerPlate Plate;
         public Image Card;
         public TextMeshProUGUI Label;
@@ -42,6 +45,17 @@ internal static class CockpitButtons
         public TechType Icon;
         public int Number = -1;
         public bool Shown = true;
+        public BoxRules.Sign Sign;
+        public string Name, Word;
+    }
+
+    /// <summary>One of the two panels, and the box around it as soon as there is one.</summary>
+    private sealed class Side
+    {
+        public FingerPanel Panel;
+        public GraphicRaycaster Laser;
+        public CockpitBox Box;
+        public bool IsLeft;
     }
 
     private const float LaserRests = 0.25f; // Seconds on the same button before a trigger presses it.
@@ -50,13 +64,18 @@ internal static class CockpitButtons
     private const float CalmFor = 0.15f;    // Seconds a hand has to be free and slow before it can press.
 
     private static float _swing = 1.2f; // Metres per second. A finger that presses is slower than this.
-    private static float _looks = 35f;  // Degrees between where your head points and a panel you look at. Straight ahead is 46.
+
+    // Degrees between where your head points and a panel you look at. Straight ahead is 53 in the Seamoth and 49 in the suit. The
+    // suit's are nearer to where its arms work, 28 degrees from there, so you have to look right at them.
+    private static float _looks = 35f, _looksInSuit = 16f;
+    private static float _laserPress = 0.12f; // Seconds that a key stays in when the laser pressed it.
 
     private static readonly Color Resting = new(0.01f, 0.05f, 0.08f, 0.6f), Glowing = new(0.05f, 0.42f, 0.5f, 0.8f);
+    private static readonly Color Unseen = new(0f, 0f, 0f, 0.004f); // The laser still finds it.
 
     private static readonly FingerPad Pad = new("HundoBuddyCockpitPad");
     private static readonly List<Key> Keys = new();
-    private static readonly List<GraphicRaycaster> Panels = new();
+    private static readonly List<Side> Sides = new();
     private static readonly List<ItemsContainer> Tubes = new();
     private static readonly Vector3[] Wrists = new Vector3[2];
     private static readonly float[] BusyAt = { -100f, -100f };
@@ -64,8 +83,9 @@ internal static class CockpitButtons
 
     private static ConfigEntry<bool> _on, _onlyButton;
     private static Vehicle _vehicle;
+    private static Transform _cabin;
     private static GameObject _lamps;
-    private static bool _failed;
+    private static bool _failed, _dressed;
     private static Key _under;
     private static float _underSince, _tubesAt;
 
@@ -124,9 +144,12 @@ internal static class CockpitButtons
             _tubesAt = now + TubesEvery;
             TorpedoChoice.FindTubes(vehicle, Tubes);
         }
-        Refresh(now);
-        Watch(0, vehicle.transform, HelmInput.LeftTriggerHeld(), now);
-        Watch(1, vehicle.transform, HelmInput.RightTriggerHeld(), now);
+        if (!_dressed && ModelStock.IsReady(CockpitBox.Model))
+        {
+            Dress();
+        }
+        Watch(0, HelmInput.LeftTriggerHeld(), now);
+        Watch(1, HelmInput.RightTriggerHeld(), now);
         bool able = HelmControls.HandsFree() && !Player.main.GetPDA().isInUse && !Player.main.cinematicModeActive && !CockpitSeat.Adjusting;
         Point(able && !HandDesk.Busy(1) && !Cockpits.WheelIsOpen, now);
         if (able)
@@ -137,15 +160,18 @@ internal static class CockpitButtons
         {
             Pad.Lost();
         }
+        Refresh(now); // Last, so that a key moves with the finger, not a frame behind. After getting out there are none left.
     }
 
     public static void Remove()
     {
         Pad.Remove();
         Keys.Clear();
-        Panels.Clear();
+        Sides.Clear();
         Tubes.Clear();
         _vehicle = null;
+        _cabin = null;
+        _dressed = false;
         _lamps = null;
         _under = null;
         _failed = false;
@@ -155,10 +181,10 @@ internal static class CockpitButtons
     // ---------- Hands ----------
 
     /// <summary>Notes when a hand was last doing something else.</summary>
-    private static void Watch(int hand, Transform vehicle, bool trigger, float now)
+    private static void Watch(int hand, bool trigger, float now)
     {
         bool there = HelmWheelHands.TryWrist(hand, out Vector3 wrist, out _);
-        Vector3 at = there ? vehicle.InverseTransformPoint(wrist) : Wrists[hand];
+        Vector3 at = there ? _cabin.InverseTransformPoint(wrist) : Wrists[hand];
         bool swings = (at - Wrists[hand]).magnitude > _swing * Time.unscaledDeltaTime;
         Wrists[hand] = at;
         if (!there || swings || trigger || HandDesk.Busy(hand) || (hand == 1 && Cockpits.WheelIsOpen))
@@ -174,10 +200,11 @@ internal static class CockpitButtons
     private static void Point(bool able, float now)
     {
         Camera eyes = MainCamera.camera;
-        foreach (GraphicRaycaster panel in Panels)
+        float looks = _vehicle is Exosuit ? _looksInSuit : _looks;
+        foreach (Side side in Sides)
         {
             // It is turned to the driver, so its own "ahead" is the way to it. Where your eyes are is a frame old here.
-            panel.enabled = able && eyes && CockpitLayout.LooksAt(eyes.transform.forward, panel.transform.forward, _looks);
+            side.Laser.enabled = able && eyes && CockpitLayout.LooksAt(eyes.transform.forward, side.Panel.Root.forward, looks);
         }
         Key under = able ? Under() : null;
         if (!ReferenceEquals(under, _under))
@@ -232,21 +259,57 @@ internal static class CockpitButtons
             {
                 continue;
             }
-            if (face.Icon != key.Icon)
+            if (face.Icon != key.Icon || face.Number != key.Number)
             {
                 key.Icon = face.Icon;
-                key.Plate.Copy.sprite = SpriteManager.Get(face.Icon);
-            }
-            if (face.Number != key.Number)
-            {
                 key.Number = face.Number;
-                key.Label.text = face.Number < 0 ? string.Empty : face.Number.ToString();
+                key.Sign = BoxRules.SignOf(face.Icon, out key.Word);
+                key.Plate.Copy.sprite = SpriteManager.Get(face.Icon);
+                Write(key);
             }
-            key.Card.color = face.Lit ? Glowing : Resting;
+            key.Plate.Sound = face.Icon != TechType.Flashlight ? SoundStock.Button : face.Lit ? SoundStock.SwitchOff : SoundStock.SwitchOn;
             FingerPlate.Look look = face.Works ? FingerPlate.Look.Ready : FingerPlate.Look.Off;
             float alpha = face.Waits ? 0.55f : FingerPad.Alpha(look);
+            if (key.Side.Box != null)
+            {
+                Light(key, face.Lit, look, alpha, now);
+                continue;
+            }
+            key.Card.color = face.Lit ? Glowing : Resting;
             FingerPad.Show(key.Plate, look, alpha, now);
             key.Label.alpha = alpha;
+        }
+    }
+
+    private static void Write(Key key)
+    {
+        string number = key.Number < 0 ? string.Empty : key.Number.ToString();
+        key.Label.text = key.Side.Box == null ? key.Name ?? number : key.Number < 0 ? key.Word : (key.Word + " " + number).Trim();
+    }
+
+    /// <summary>A key in its box: how it shines, and how far it is pushed in.</summary>
+    private static void Light(Key key, bool isLit, FingerPlate.Look look, float alpha, float now)
+    {
+        FingerPlate plate = key.Plate;
+        bool own = key.Sign != BoxRules.Sign.None; // Without one, the game's picture is on the key.
+        FingerPad.Show(plate, look, own ? 0f : alpha, now);
+        Color colour = BoxRules.Shine(key.Sign, isLit, alpha, now < plate.LitUntil);
+        float pushed = plate.TouchedAt == now ? BoxRules.Pushed(plate.Through) : now - plate.PressedAt < _laserPress ? BoxRules.Travel : 0f;
+        key.Side.Box.Show(key.Place, key.Sign, colour, BoxRules.Bar(isLit, alpha), pushed, Time.unscaledDeltaTime);
+        float depth = (key.Side.Box.Depth(key.Place) - BoxRules.Proud) / HelmPadLayout.UnitSize - 1f;
+        Sink(key.Label.rectTransform, depth);
+        Sink(plate.Copy.rectTransform, depth);
+        key.Label.color = colour;
+    }
+
+    /// <summary>The word lies on its key, also while that goes in.</summary>
+    private static void Sink(RectTransform thing, float depth)
+    {
+        Vector3 at = thing.localPosition;
+        if (at.z != depth)
+        {
+            at.z = depth;
+            thing.localPosition = at;
         }
     }
 
@@ -257,13 +320,14 @@ internal static class CockpitButtons
         key.Card.gameObject.SetActive(shown);
         key.Plate.Copy.gameObject.SetActive(shown);
         key.Label.gameObject.SetActive(shown);
+        key.Side.Box?.Cover(key.Place, !shown);
         if (shown)
         {
-            key.Panel.Plates.Add(key.Plate);
+            key.Side.Panel.Plates.Add(key.Plate);
         }
         else
         {
-            key.Panel.Plates.Remove(key.Plate);
+            key.Side.Panel.Plates.Remove(key.Plate);
         }
     }
 
@@ -275,17 +339,20 @@ internal static class CockpitButtons
         {
             return false;
         }
-        Pad.Open(vehicle);
+        // The suit's cabin sways as it walks, and with it the levers, the frame and you. So the panels hang from its bone.
+        Transform bone = vehicle is Exosuit ? vehicle.transform.Find(CockpitLayout.SuitCabin) : null;
+        _cabin = bone ? bone : vehicle.transform;
+        Pad.Open(_cabin);
         if (vehicle is SeaMoth seamoth && seamoth.toggleLights)
         {
-            FingerPanel left = AddPanel(CockpitLayout.SeamothLeft, CockpitLayout.SeamothEyes);
-            FingerPanel right = AddPanel(CockpitLayout.SeamothRight, CockpitLayout.SeamothEyes);
+            Side left = AddSide(CockpitLayout.SeamothLeft, CockpitLayout.SeamothEyes, true);
+            Side right = AddSide(CockpitLayout.SeamothRight, CockpitLayout.SeamothEyes, false);
             Add(left, 0, "Lights",
                 () => new Face { Shown = true, Works = true, Lit = seamoth.toggleLights.GetLightsActive(), Icon = TechType.Flashlight, Number = -1 },
                 () => seamoth.toggleLights.SetLightsActive(!seamoth.toggleLights.GetLightsActive()));
             Add(left, 1, null, Torpedo, ChangeTorpedo);
             Add(left, 2, "Get out", GetOut, vehicle.DeselectSlots);
-            for (int i = 0; i < CockpitLayout.Spots.Length && i < seamoth.GetSlotCount(); i++)
+            for (int i = 0; i < CockpitLayout.Spots(false).Length && i < seamoth.GetSlotCount(); i++)
             {
                 int slot = i;
                 Add(right, i, null, () => Module(seamoth, slot), () => UseModule(seamoth, slot));
@@ -295,15 +362,16 @@ internal static class CockpitButtons
         if (vehicle is Exosuit suit)
         {
             _lamps = PrawnLamp.Find(suit);
-            FingerPanel left = AddPanel(CockpitLayout.PrawnLeft, CockpitLayout.PrawnEyes);
-            FingerPanel right = AddPanel(CockpitLayout.PrawnRight, CockpitLayout.PrawnEyes);
+            Vector3 shift = bone ? CockpitLayout.SuitCabinAt : Vector3.zero;
+            Side left = AddSide(CockpitLayout.PrawnLeft - shift, CockpitLayout.PrawnEyes - shift, true);
+            Side right = AddSide(CockpitLayout.PrawnRight - shift, CockpitLayout.PrawnEyes - shift, false);
             Add(left, 0, "Lights",
                 () => new Face { Shown = _lamps, Works = true, Lit = _lamps && _lamps.activeSelf, Icon = TechType.Flashlight, Number = -1 },
                 () => PrawnLamp.Switch(suit, _lamps));
-            Add(left, 2, "Get out", GetOut, vehicle.DeselectSlots);
+            Add(left, 1, "Get out", GetOut, vehicle.DeselectSlots);
             Add(right, 0, "Storage", () => new Face { Shown = suit.storageContainer, Works = true, Icon = TechType.VehicleStorageModule, Number = -1 },
                 () => suit.storageContainer.Open());
-            Add(right, 2, null, Torpedo, ChangeTorpedo);
+            Add(right, 1, null, Torpedo, ChangeTorpedo);
             return true;
         }
         return false;
@@ -347,18 +415,55 @@ internal static class CockpitButtons
 
     // ---------- Building ----------
 
-    private static FingerPanel AddPanel(Vector3 centre, Vector3 eyes)
+    /// <param name="centre">In the axes of the cabin, like the eyes.</param>
+    private static Side AddSide(Vector3 centre, Vector3 eyes, bool isLeft)
     {
-        Transform vehicle = _vehicle.transform;
-        FingerPanel panel = Pad.AddPanel(vehicle.TransformPoint(centre), vehicle.rotation * Quaternion.LookRotation(centre - eyes, Vector3.up));
-        Panels.Add(panel.Root.gameObject.AddComponent<uGUI_GraphicRaycaster>());
-        return panel;
+        FingerPanel panel = Pad.AddPanel(_cabin.TransformPoint(centre), _cabin.rotation * Quaternion.LookRotation(centre - eyes, Vector3.up));
+        var side = new Side { Panel = panel, IsLeft = isLeft, Laser = panel.Root.gameObject.AddComponent<uGUI_GraphicRaycaster>() };
+        Sides.Add(side);
+        return side;
     }
 
-    private static void Add(FingerPanel panel, int place, string name, Func<Face> read, Action press)
+    /// <summary>Puts the boxes around the panels. From then on the cards only catch the laser.</summary>
+    private static void Dress()
     {
-        HelmPadLayout.Spot spot = CockpitLayout.Spots[place];
-        var key = new Key { Panel = panel, Read = read, Plate = FingerPad.AddOwn(panel, spot, CockpitLayout.Icon(spot), press.Invoke, out Image card) };
+        _dressed = true;
+        bool isSuit = _vehicle is Exosuit;
+        HelmPadLayout.Spot[] spots = CockpitLayout.Spots(isSuit);
+        foreach (Side side in Sides)
+        {
+            side.Box = new CockpitBox(side.Panel, spots, isSuit ? "PrawnArm" : "MothArm", side.IsLeft);
+            for (int place = 0; place < spots.Length; place++)
+            {
+                side.Box.Cover(place, true);
+            }
+        }
+        foreach (Key key in Keys)
+        {
+            key.Card.color = Unseen;
+            HelmPadLayout.Spot spot = key.Plate.Spot, line = CockpitLayout.Word(spot), icon = CockpitLayout.KeyIcon(spot);
+            key.Label.rectTransform.anchoredPosition = new Vector2(line.X, line.Y);
+            key.Label.rectTransform.sizeDelta = new Vector2(line.Width, line.Height);
+            key.Label.enableAutoSizing = true;
+            key.Label.fontSizeMin = CockpitLayout.LetterSize * 0.6f;
+            key.Label.fontSizeMax = CockpitLayout.LetterSize;
+            key.Label.alpha = 1f;
+            key.Plate.Copy.rectTransform.anchoredPosition = new Vector2(icon.X, icon.Y);
+            key.Plate.Copy.rectTransform.sizeDelta = new Vector2(icon.Width, icon.Height);
+            key.Side.Box.Cover(key.Place, !key.Shown);
+            Write(key);
+        }
+    }
+
+    private static void Add(Side side, int place, string name, Func<Face> read, Action press)
+    {
+        FingerPanel panel = side.Panel;
+        HelmPadLayout.Spot spot = CockpitLayout.Spots(_vehicle is Exosuit)[place];
+        var key = new Key
+        {
+            Side = side, Place = place, Name = name, Read = read,
+            Plate = FingerPad.AddOwn(panel, spot, CockpitLayout.Icon(spot), press.Invoke, out Image card),
+        };
         key.Card = card;
         card.raycastTarget = true;
         panel.Plates.Add(key.Plate);
@@ -384,13 +489,21 @@ internal static class CockpitButtons
 /// <summary>Where the buttons in the two cockpits are. Plain numbers, so they can be tested.</summary>
 internal static class CockpitLayout
 {
-    // In the vehicle's axes, in metres: right, up, ahead. Measured on the game's own models.
-    internal static readonly Vector3 SeamothEyes = new(0f, 0.08f, 0.17f);
-    internal static readonly Vector3 SeamothLeft = new(-0.33f, -0.23f, 0.6f), SeamothRight = new(0.33f, -0.23f, 0.6f);
+    // In the vehicle's axes, in metres: right, up, ahead. Measured on the game's own models. The arms of the boxes are made for
+    // exactly these places (art/models/cockpitbox.py). Move one, and make the model again.
 
-    // The Prawn Suit's cabin is glass nearly all round. Down here, outside its levers, there is the least to see behind them.
-    internal static readonly Vector3 PrawnEyes = new(0f, 1.34f, 0.55f);
-    internal static readonly Vector3 PrawnLeft = new(-0.36f, 0.85f, 0.72f), PrawnRight = new(0.36f, 0.85f, 0.72f);
+    // Within easy reach, and 9 cm from a hand on the yoke, also while that turns as far as it can.
+    internal static readonly Vector3 SeamothEyes = new(0f, 0.09f, 0f);
+    internal static readonly Vector3 SeamothLeft = new(-0.47f, -0.24f, 0.43f), SeamothRight = new(0.47f, -0.24f, 0.43f);
+
+    // The Prawn Suit's cabin is glass nearly all round. Here the box is right in front of the frame, so it hides nothing, and it
+    // is 6 cm from the glass and from anywhere its levers go.
+    internal static readonly Vector3 PrawnEyes = new(0f, 1.34f, 0.40f);
+    internal static readonly Vector3 PrawnLeft = new(-0.35f, 0.90f, 0.88f), PrawnRight = new(0.35f, 0.90f, 0.88f);
+
+    /// <summary>The bone that the suit's cabin, its levers and the driver hang from, and where it is while the suit stands.</summary>
+    internal const string SuitCabin = "exosuit_01/root";
+    internal static readonly Vector3 SuitCabinAt = new(-0.0097f, 0.3232f, 0.0512f);
 
     internal const float LetterSize = 24f;
 
@@ -398,15 +511,28 @@ internal static class CockpitLayout
     internal static bool LooksAt(Vector3 facing, Vector3 there, float degrees) =>
         Vector3.Dot(facing, there) > Mathf.Cos(degrees * Mathf.Deg2Rad);
 
-    /// <summary>Two rows of two, from the top left. In a panel's own units, see HelmPadLayout.UnitSize.</summary>
-    internal static readonly HelmPadLayout.Spot[] Spots =
+    private static readonly HelmPadLayout.Spot[] Four =
     {
         new(-75f, 75f, 130f, 130f), new(75f, 75f, 130f, 130f), new(-75f, -75f, 130f, 130f), new(75f, -75f, 130f, 130f),
     };
+
+    private static readonly HelmPadLayout.Spot[] Two = { new(0f, 75f, 130f, 130f), new(0f, -75f, 130f, 130f) };
+
+    /// <summary>
+    /// The Seamoth has two rows of two, from the top left, and the suit has one above the other. In a panel's own units, see
+    /// HelmPadLayout.UnitSize.
+    /// </summary>
+    internal static HelmPadLayout.Spot[] Spots(bool isSuit) => isSuit ? Two : Four;
 
     internal static HelmPadLayout.Spot Icon(HelmPadLayout.Spot button) =>
         new(button.X, button.Y + button.Height * 0.1f, button.Width * 0.7f, button.Height * 0.7f);
 
     internal static HelmPadLayout.Spot Label(HelmPadLayout.Spot button) =>
         new(button.X, button.Y - button.Height * 0.37f, button.Width, button.Height * 0.22f);
+
+    /// <summary>The word on a real key, below its sign.</summary>
+    internal static HelmPadLayout.Spot Word(HelmPadLayout.Spot button) => new(button.X, button.Y - 35f, 106f, 26f);
+
+    /// <summary>The game's own picture on a real key, for a module without a sign.</summary>
+    internal static HelmPadLayout.Spot KeyIcon(HelmPadLayout.Spot button) => new(button.X, button.Y + 9f, 58f, 58f);
 }

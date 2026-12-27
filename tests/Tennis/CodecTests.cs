@@ -16,6 +16,7 @@ internal static partial class CodecTests
         BitsAcrossWords();
         AsDesigned();
         ThereAndBack();
+        TwoRubbers();
         Refused();
         OtherVersions();
         Ways();
@@ -186,7 +187,8 @@ internal static partial class CodecTests
     private static BatMessage SomeBat() => new()
     {
         Pose = new BatPose { Place = Place(), Way = SomeWay(), Speed = Vector(25, 25, 25), Turning = Vector(60, 60, 60) },
-        IsTracked = Rnd.Next(2) == 0, IsReady = Rnd.Next(2) == 0, IsLeft = Rnd.Next(2) == 0, Bat = (BatKind)Rnd.Next(0, 3), Sequence = (byte)Rnd.Next(0, 256),
+        IsTracked = Rnd.Next(2) == 0, IsReady = Rnd.Next(2) == 0, IsLeft = Rnd.Next(2) == 0, IsPen = Rnd.Next(2) == 0, Sequence = (byte)Rnd.Next(0, 256),
+        Bat = Rnd.Next(2) == 0 ? (BatKind)Rnd.Next(0, 5) : new Rubbers((BatKind)Rnd.Next(0, 5), (BatKind)Rnd.Next(0, 5)),
     };
 
     private static HandMessage SomeHand() => new() { Palm = Place(), Ball = Place(), BallSpeed = Vector(40, 40, 40), State = (BallHand)Rnd.Next(0, 3) };
@@ -236,7 +238,7 @@ internal static partial class CodecTests
             BatMessage p = SomeBat();
             bat &= Codec.TryRead(Codec.Pack(p, round), round, out BatMessage p2) && Near(p2.Pose.Place, p.Pose.Place, 0.000251)
                 && Near(p2.Pose.Speed, p.Pose.Speed, 0.0063) && Near(p2.Pose.Turning, p.Pose.Turning, 0.0301) && p2.IsTracked == p.IsTracked
-                && p2.IsReady == p.IsReady && p2.IsLeft == p.IsLeft && p2.Bat == p.Bat && p2.Sequence == p.Sequence;
+                && p2.IsReady == p.IsReady && p2.IsLeft == p.IsLeft && p2.Bat.Equals(p.Bat) && p2.IsPen == p.IsPen && p2.Sequence == p.Sequence;
 
             HandMessage q = SomeHand();
             hand &= Codec.TryRead(Codec.Pack(q, round), round, out HandMessage q2) && Near(q2.Palm, q.Palm, 0.000251) && Near(q2.Ball, q.Ball, 0.000251)
@@ -266,6 +268,58 @@ internal static partial class CodecTests
         limits &= Codec.TryRead(255, Codec.Pack(most, 3), 3, most.Launch.By, out back) && Near(back.Launch.P, new V3(4.096, -4.096, 0), 0.0002)
             && Near(back.Launch.V, new V3(40.96, -40.96, 40.96), 1e-9) && back.BeforeTime > 4.09 && back.Age == 0 && back.Impact == 31;
         Check("tennis codec: a hit at its limits, and what lies outside is cut off there", limits);
+    }
+
+    // As 0.7.0 reads the end of it: two bits for the kind, and nothing after the round.
+    private static bool OldReads(in Seven f, byte round, out uint kind)
+    {
+        kind = 9;
+        if (!Bits.TryFrom(f, out Bits bits))
+        {
+            return false;
+        }
+        bits.At = 152;
+        kind = bits.Take(2);
+        bits.Take(8);
+        return bits.Take(2) == round && bits.Take(4) == 0 && kind <= 2;
+    }
+
+    // Two rubbers go to a friend with the same version. One with an older version is told something that it can draw.
+    private static void TwoRubbers()
+    {
+        int wrong = 0, refused = 0, told = 0;
+        for (int red = 0; red < 5; red++)
+        {
+            for (int black = 0; black < 5; black++)
+            {
+                BatMessage bat = SomeBat();
+                bat.IsPen = true;
+                bat.Bat = new Rubbers((BatKind)red, (BatKind)black);
+                refused += OldReads(Codec.Pack(bat, 2), 2, out _) ? 1 : 0;
+                wrong += Codec.TryRead(Codec.Pack(bat, 2), 2, out BatMessage pen) && pen.Bat.Equals(bat.Bat) && pen.IsPen ? 0 : 1;
+                bat.IsPen = false;
+                wrong += Codec.TryRead(Codec.Pack(bat, 2), 2, out BatMessage back) && back.Bat.Red == (BatKind)red && back.Bat.Black == (BatKind)black && !back.IsPen ? 0 : 1;
+                bool isOldKind = red == black && red < 3;
+                refused += OldReads(Codec.Pack(bat, 2), 2, out uint kind) == isOldKind && (!isOldKind || kind == red) ? 0 : 1;
+                bat.Bat = bat.Bat.ForOldFriend;
+                told += OldReads(Codec.Pack(bat, 2), 2, out kind) && kind == (red < 3 ? red : black < 3 ? black : 2) ? 1 : 0;
+            }
+        }
+        Check("tennis codec: any two rubbers there and back, also held like a pen", wrong == 0, $"{wrong} of 50 wrong");
+        Check("tennis codec: 0.7.0 reads its own three bats as ever, and refuses the others", refused == 0, $"{refused}");
+        Check("tennis codec: so it is only told of bats that it can draw", told == 25, $"{told} of 25");
+
+        int invented = 0;
+        for (uint number = 0; number < 64; number++)
+        {
+            Bits.TryFrom(Codec.Pack(new BatMessage { Pose = new BatPose { Way = Rot.None } }, 1), out Bits bits);
+            bits.At = 152;
+            bits.Put(number & 3, 2);
+            bits.At = 164;
+            bits.Put(number >> 2, 4);
+            invented += Codec.TryRead(bits.ToFloats(), 1, out BatMessage read) ? 1 : 0;
+        }
+        Check("tennis codec: no other number is a bat", invented == 50, $"{invented}");
     }
 
     private static void Ways()

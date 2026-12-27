@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using HundoBuddy;
+using HundoBuddy.Art;
 using UnityEngine;
 using static HundoBuddyTests.Program;
 
@@ -16,6 +17,7 @@ internal static class HullDockTests
         WayIn();
         Held();
         WayOut();
+        Order();
         Joining();
         News();
         Memory();
@@ -220,6 +222,76 @@ internal static class HullDockTests
         early.Leave(still, now);
         now = early.Step(still, now, 0.011f);
         Check("park: getting in while it is still being pulled in goes on from there", (now.position - before.position).magnitude < 0.01f && early.Phase == HullPhase.Leaving);
+        Check("park: and the clamps, which weren't out yet, stay inside the hull", early.Closed == 0f, early.Closed.ToString("F2"));
+    }
+
+    /// <summary>
+    /// The jaws only close around a vehicle that hangs still, wherever you got out of it, and never jump when you change your
+    /// mind. A pad goes deeper into the vehicle than its rubber gives when the vehicle is further off than the jaw is open.
+    /// </summary>
+    private static void Order()
+    {
+        Pose ship = Ship(0);
+        float deepIn = 0f, deepOut = 0f, jump = 0f;
+        string whereIn = "";
+        for (int place = 0; place < HullPlaces.Count; place++)
+        {
+            foreach (bool suit in new[] { false, true })
+            {
+                HullClampFit.Arm arm = HullClampFit.ArmOf(place, suit, 0);
+                Vector3 slot = HullPlaces.At(place, suit);
+                float Open(float closed) => HullClampFit.PadBall(arm, HullClampFit.At(arm, closed).Right).x - HullClampFit.PadBall(arm, HullClampFit.At(arm, 1f).Right).x;
+                float Deep(HullRide ride, Pose at)
+                {
+                    HullClampFit.Steps(ride.Closed, out _, out float grip);
+                    return grip > 0f ? (HullRide.Inside(ship, at.position) - slot).magnitude - Open(ride.Closed) : 0f;
+                }
+                foreach (float off in new[] { -0.5f, 0f, 0.5f, 1f, 1.6f, 4.2f, 6.2f })
+                {
+                    foreach (float down in new[] { 0f, -2f })
+                    {
+                        Vector3 from = slot + new Vector3(HullPlaces.Side(place) * off, down, -0.5f * down);
+                        // Until it is held, and at every tenth of a second on the way there you change your mind.
+                        for (float until = 0.1f; until < 4f; until += 0.1f)
+                        {
+                            Pose at = new(HullRide.Outside(ship, from), ship.rotation);
+                            HullRide ride = HullRide.Arrive(place, suit, ship, at);
+                            for (float time = 0f; time < until; time += 0.01f)
+                            {
+                                at = ride.Step(ship, at, 0.01f);
+                                if (Deep(ride, at) > deepIn)
+                                {
+                                    deepIn = Deep(ride, at);
+                                    whereIn = $"place {place}, from {off} m out";
+                                }
+                            }
+                            ride.Leave(ship, at);
+                            for (float last = ride.Closed; ride.Phase == HullPhase.Leaving && last > 0f; last = ride.Closed)
+                            {
+                                at = ride.Step(ship, at, 0.01f);
+                                jump = Mathf.Max(jump, Mathf.Abs(ride.Closed - last));
+                                deepOut = Mathf.Max(deepOut, Deep(ride, at));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Check("park: the jaws close around a vehicle that hangs still already", deepIn < 0.003f, $"{deepIn * 1000f:F0} mm, {whereIn}");
+        Check("park: and let go of it before it moves away", deepOut < 0.003f, $"{deepOut * 1000f:F0} mm");
+        Check("park: the clamps open from where they are, also when you get in again on the way", jump < 0.05f, jump.ToString("F2"));
+
+        // The lid of a Seamoth's hatch, in every moment of the game's own animations of getting in and out: it turns forwards,
+        // and never comes further back than this. The arm ahead stands behind it.
+        const float LidEnds = 0.178f;
+        ModelFile file = ModelFile.Read(ModelStock.Load(HullClamps.Model));
+        float ahead = 0f;
+        foreach (string part in new[] { "BeamMoth", "JawMoth", "Pad", "Tube1", "Tube2", "Tube3", "RamBody", "RamRod", "LampMoves" })
+        {
+            ModelFile.Shape shape = file.Shapes[file.Nodes.Single(node => node.Name == part).Shape];
+            ahead = Mathf.Max(ahead, HullClampFit.ArmOf(0, false, 0).Bar.z + shape.Low.z + shape.Size.z);
+        }
+        Check("park: a Seamoth's hatch opens freely in front of the clamps", ahead < LidEnds - 0.05f, $"{(LidEnds - ahead) * 1000f:F0} mm");
     }
 
     private static void Joining()
@@ -397,7 +469,7 @@ internal static class HullDockTests
             {
                 for (int i = 0; i < 2; i++)
                 {
-                    HullClamps.Arm arm = HullClamps.ArmOf(place, suit, i);
+                    HullClampFit.Arm arm = HullClampFit.ArmOf(place, suit, i);
                     above &= arm.Root.y > arm.Bar.y + 0.4f && arm.Bar.y > (suit ? 2.55f : 0.8f);
                     straight &= HullPlaces.IsBack(place) ? Mathf.Sign(arm.Root.x) == HullPlaces.Side(place) && Mathf.Abs(arm.Root.x) < 1.6f : Mathf.Abs(arm.Root.x) < 0.01f;
                 }
@@ -405,9 +477,11 @@ internal static class HullDockTests
         }
         Check("park: the clamps come down from the hull to above the roof", above);
         Check("park: at the back they come from the ship's side of the vehicle", straight);
-        HullClamps.Steps(0f, out float reach, out float grip);
-        HullClamps.Steps(1f, out float out1, out float grip1);
+        HullClampFit.Steps(0f, out float reach, out float grip);
+        HullClampFit.Steps(1f, out float out1, out float grip1);
         Check("park: the arms reach out before the jaws close", reach == 0f && grip == 0f && out1 == 1f && grip1 == 1f);
+
+        Clamps();
 
         float longest = 0f, widest = 0f;
         for (int i = 0; i < 48; i++)
@@ -417,5 +491,143 @@ internal static class HullDockTests
             widest = Mathf.Max(widest, Mathf.Abs(standing.y));
         }
         Check("park: the outlines are as large as the vehicles", longest is > 2.3f and < 2.6f && widest is > 2.4f and < 2.7f, $"{longest:F2} {widest:F2}");
+    }
+
+    // How far each vehicle's side is from its middle, at these heights and at the two places where an arm holds it: measured
+    // on the game's own shapes. The Prawn Suit isn't quite the same on both sides.
+    private static readonly float[] MothHeights = { -0.15f, 0f, 0.15f, 0.30f, 0.45f }, SuitHeights = { 1.35f, 1.5f, 1.65f };
+    private const float PadRound = 0.121f;
+    private static readonly float[][] MothSides = { new[] { 0.946f, 0.925f, 0.877f, 0.798f, 0.677f }, new[] { 0.859f, 0.835f, 0.783f, 0.695f, 0.553f } };
+    private static readonly float[][] SuitRight = { new[] { 1.15f, 1.14f, 0.96f }, new[] { 1.24f, 1.25f, 1.06f } };
+    private static readonly float[][] SuitLeft = { new[] { 1.17f, 1.16f, 0.98f }, new[] { 1.26f, 1.27f, 1.09f } };
+
+    private static float SideAt(float[] heights, float[] sides, float y)
+    {
+        int i = 0;
+        while (i < heights.Length - 2 && y > heights[i + 1])
+        {
+            i++;
+        }
+        return sides[i] + (sides[i + 1] - sides[i]) * (y - heights[i]) / (heights[i + 1] - heights[i]);
+    }
+
+    /// <summary>What is drawn of the clamps from far away: every part has one, as large as the fine one, and far cheaper.</summary>
+    private static void SimpleOnes(ModelFile file)
+    {
+        ModelFile.Shape Find(string name) => file.Nodes.Where(node => node.Name == name && node.Shape >= 0).Select(node => file.Shapes[node.Shape]).SingleOrDefault();
+        int Triangles(string name) => Find(name) is { } shape ? shape.Parts.Sum(part => part.Length) / 3 : 0;
+        // Of a whole arm. Jaw, pad and ram are there twice.
+        (string Name, int Times)[] Arm(string kind) => new[] { ("Mount", 1), ("Tube1", 1), ("Tube2", 1), ("Tube3", 1), ("Beam" + kind, 1), ("Jaw" + kind, 2), ("Pad", 2), ("RamBody", 2), ("RamRod", 2) };
+        foreach (string kind in new[] { "Moth", "Suit" })
+        {
+            float off = 0f;
+            string worst = "";
+            foreach ((string name, _) in Arm(kind))
+            {
+                ModelFile.Shape fine = Find(name), simple = Find(HullClamps.Simple + name);
+                float by = simple == null ? 9f : Mathf.Max((fine.Low - simple.Low).magnitude, (fine.Low + fine.Size - simple.Low - simple.Size).magnitude);
+                if (by > off)
+                {
+                    off = by;
+                    worst = name;
+                }
+            }
+            Check("park: from far away every part of the clamps is as large as close by", off < 0.03f, $"{worst}: {off * 1000f:F0} mm");
+            int near = Arm(kind).Sum(part => part.Times * Triangles(part.Name)), far = Arm(kind).Sum(part => part.Times * Triangles(HullClamps.Simple + part.Name)), lamp = Triangles("LampHolds");
+            Check("park: and an arm costs a sixth of it at most", far > 0 && far + lamp <= 1500 && far * 6 <= near, $"{far + lamp} triangles instead of {near + lamp}");
+        }
+        bool isFar = false;
+        int swaps = 0;
+        for (int i = 0; i < 400; i++)
+        {
+            bool now = HullClampFit.IsFar(14.9f + 0.5f * Mathf.Sin(i), isFar); // Swaying about at the border.
+            swaps += now != isFar ? 1 : 0;
+            isFar = now;
+        }
+        Check("park: they swap at 15 m, and don't flicker there", swaps == 1 && HullClampFit.IsFar(15.1f, false) && !HullClampFit.IsFar(13.9f, true)
+            && !HullClampFit.IsFar(5f, false) && HullClampFit.IsFar(40f, true), $"{swaps} swaps");
+    }
+
+    /// <summary>The model's arms: whether they really hold, and whether their parts stay together on the way there.</summary>
+    private static void Clamps()
+    {
+        float gap = -1f, deep = 1f, lean = 0f, furthest = 0f, shortest = 9f, longRam = 0f, shortRam = 9f, jump = 0f, crooked = 0f;
+        bool startsInside = true, isMirrored = true;
+        for (int place = 0; place < HullPlaces.Count; place++)
+        {
+            foreach (bool suit in new[] { false, true })
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    HullClampFit.Arm arm = HullClampFit.ArmOf(place, suit, i), opposite = HullClampFit.ArmOf(place ^ 1, suit, i);
+                    isMirrored &= (arm.Root - new Vector3(-opposite.Root.x, opposite.Root.y, opposite.Root.z)).magnitude < 1e-5f;
+                    HullClampFit.Moment held = HullClampFit.At(arm, 1f), hidden = HullClampFit.At(arm, 0f);
+                    foreach (bool right in new[] { true, false })
+                    {
+                        float jaw = right ? held.Right : held.Left, pad = right ? held.PadRight : held.PadLeft;
+                        // The middle of the rubber, before it gives: from the ball straight towards the vehicle.
+                        Vector2 rubber = new Vector2(0f, arm.Bar.y) + HullClampFit.PadBall(arm, jaw) - HullClampFit.Way(jaw + pad) * HullClampFit.PadDeep;
+                        float[] sides = !suit ? MothSides[i] : right ? SuitRight[i] : SuitLeft[i], heights = suit ? SuitHeights : MothHeights;
+                        float over = rubber.x - SideAt(heights, sides, rubber.y);
+                        gap = Mathf.Max(gap, over);
+                        deep = Mathf.Min(deep, over);
+                        float slope = (SideAt(heights, sides, rubber.y + 0.02f) - SideAt(heights, sides, rubber.y - 0.02f)) / 0.04f;
+                        crooked = Mathf.Max(crooked, Mathf.Abs(Mathf.Atan(-slope) * Mathf.Rad2Deg - (jaw + pad)));
+                    }
+                    Vector3 mast = arm.Ball - arm.Root;
+                    lean = Mathf.Max(lean, Mathf.Acos(Vector3.Dot(mast / mast.magnitude, arm.Off)) * Mathf.Rad2Deg);
+                    furthest = Mathf.Max(furthest, mast.magnitude);
+                    shortest = Mathf.Min(shortest, mast.magnitude);
+                    startsInside &= hidden.Mount == 0f && hidden.Mast < -0.2f && Mathf.Abs(held.Mast - mast.magnitude) < 1e-4f && held.Mount == 1f;
+                    HullClampFit.Moment before = hidden;
+                    for (int step = 0; step <= 200; step++)
+                    {
+                        HullClampFit.Moment now = HullClampFit.At(arm, step / 200f);
+                        jump = Mathf.Max(jump, Mathf.Abs(now.Right - before.Right) + Mathf.Abs(now.PadRight - before.PadRight) + 100f * Mathf.Abs(now.Mast - before.Mast));
+                        before = now;
+                        HullClampFit.Ram(arm, now.Left, out Vector2 onBeam, out Vector2 onJaw, out _);
+                        longRam = Mathf.Max(longRam, (onJaw - onBeam).magnitude);
+                        shortRam = Mathf.Min(shortRam, (onJaw - onBeam).magnitude);
+                    }
+                }
+            }
+        }
+        // The Seamoth's glass ends 10 cm ahead of its middle, and its fin rises above the beam 92 cm behind it.
+        foreach (int place in new[] { 0, 2 })
+        {
+            HullClampFit.Arm ahead = HullClampFit.ArmOf(place, false, 0), behind = HullClampFit.ArmOf(place, false, 1);
+            Check("park: the pads hold a Seamoth's paint, not its glass", ahead.Bar.z + PadRound < 0.10f && behind.Bar.z < ahead.Bar.z - 0.4f, ahead.Bar.z.ToString("F2"));
+            Check("park: its fin stays free", behind.Bar.z - 0.15f > -0.92f, behind.Bar.z.ToString("F2"));
+            Check("park: every arm comes out of the hull above its beam", ahead.Root.z == ahead.Bar.z && behind.Root.z == behind.Bar.z);
+        }
+        Check("park: the pads turn with a Seamoth's hull, once they close", HullClampFit.At(HullClampFit.ArmOf(0, false, 1), 1f).Taper is > 10f and < 16f
+            && HullClampFit.At(HullClampFit.ArmOf(0, false, 1), 0.3f).Taper == 0f && HullClampFit.At(HullClampFit.ArmOf(0, true, 1), 1f).Taper == 0f);
+        Check("park: the pads touch the vehicle, all sixteen", gap < 0f, $"{gap * 1000f:F1} mm");
+        Check("park: but not so far that they would go into it", deep > -0.015f, $"{deep * 1000f:F1} mm");
+        Check("park: they lie flat on it", crooked < 6f, $"{crooked:F1} degrees");
+        Check("park: the arms start inside the hull and come out all the way", startsInside);
+        Check("park: left and right are the same", isMirrored);
+        Check("park: nothing jumps on the way", jump < 6f, jump.ToString("F1"));
+
+        ModelFile file = ModelFile.Read(ModelStock.Load(HullClamps.Model));
+        ModelFile.Shape Shape(string name) => file.Shapes[file.Nodes.Single(node => node.Name == name).Shape];
+        Check("park: every part of the model turns around its own origin", file.Nodes.All(node => node.Place.magnitude < 1e-5f && node.Parent < 0));
+        SimpleOnes(file);
+        Check("park: the foot lets the mast lean as far as it does", lean < 40f, $"{lean:F0} degrees");
+        float tube = Shape("Tube1").Low.y + Shape("Tube1").Size.y;
+        Check("park: the tubes of the mast never come apart", furthest / 3f < tube - 0.05f, $"{furthest:F2}, tubes of {tube:F2}");
+        Check("park: the mast is there at all", shortest > 0.6f, shortest.ToString("F2"));
+        ModelFile.Shape body = Shape("RamBody"), rod = Shape("RamRod");
+        float bodyEnd = body.Low.x + body.Size.x, rodEnd = -rod.Low.x;
+        Check("park: the ram's rod stays in its barrel", bodyEnd + rodEnd > longRam + 0.02f, $"{bodyEnd + rodEnd:F3} for {longRam:F3}");
+        Check("park: and doesn't come out of its other end", shortRam > rodEnd + 0.02f && shortRam > bodyEnd + 0.02f, $"{shortRam:F3}");
+        Check("park: the pads are as deep as the sums say", Mathf.Abs(Shape("Pad").Low.x + HullClampFit.PadDeep) < 0.001f, Shape("Pad").Low.x.ToString("F4"));
+        foreach (bool suit in new[] { false, true })
+        {
+            HullClampFit.Arm arm = HullClampFit.ArmOf(0, suit, 0);
+            ModelFile.Shape jaw = Shape(suit ? "JawSuit" : "JawMoth"), beam = Shape(suit ? "BeamSuit" : "BeamMoth");
+            Check("park: jaw and beam of the model are as long as the sums say", Mathf.Abs(jaw.Low.y + arm.Jaw) is > 0.02f and < 0.06f
+                && beam.Size.x * 0.5f - arm.Half is > 0.02f and < 0.08f, $"{jaw.Low.y:F3} {beam.Size.x * 0.5f:F3}");
+        }
     }
 }

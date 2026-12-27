@@ -74,9 +74,9 @@ internal sealed partial class TennisMatch
     /// <summary>What I have to do as the one with the word, whatever the ball does.</summary>
     private void DoBusiness()
     {
-        // Nobody's wish takes a ball away that was just thrown up. But when no pictures are drawn any more it never comes
+        // Nobody's wish takes a ball away that was just thrown up for a serve. But when no pictures are drawn any more it never comes
         // down, and then the break that a headset asks for when it is taken off would never begin.
-        bool isInAir = _serve.State == BallHand.Tossed && _now - _input.Now < FramesStopped && _shown - _serve.TossZero < LongestToss;
+        bool isInAir = _serve.State == BallHand.Tossed && !_serve.IsPlay && _now - _input.Now < FramesStopped && _shown - _serve.TossZero < LongestToss;
         if (_waitsForSheet || (isInAir && HasWord && _phase == Phase.Hold))
         {
             return;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using BepInEx.Configuration;
+using HundoBuddy.Art;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -36,6 +37,9 @@ internal static class LockerList
     private const float CountEvery = 0.25f, LookEvery = 2f; // Seconds.
     private const string Hint = "Touch a thing to see where it is.";
 
+    /// <summary>The housing around it (art/models/terminal.py).</summary>
+    internal const string Model = "terminal";
+
     // Metres. From how far away it is kept up to date, and from how near you can touch it.
     private static float _reads = 5f, _touches = 1.6f;
 
@@ -50,7 +54,10 @@ internal static class LockerList
         new(1.1f, -4.65f, -12.95f), new(-1.24f, -4.65f, -12.95f), new(-1.24f, -4.65f, -14.2f),
         new(-1.24f, -4.65f, -15.5f), new(-1.24f, -4.65f, -16.8f),
     };
-    internal static readonly Vector3 Half = new(0.42f, 0.33f, 0.12f);
+
+    /// <summary>The room that the panel takes, and with the housing around it, which hangs a little lower.</summary>
+    internal static readonly Vector3 Half = new(0.42f, 0.33f, 0.12f), HousingHalf = new(0.46f, 0.41f, 0.12f),
+        HousingMiddle = new(0f, -0.027f, 0f);
     internal const float Lean = 0.15f; // The walls lean back a little.
 
     // In the panel's units of 0.4 mm.
@@ -85,7 +92,8 @@ internal static class LockerList
     private static StoreGroup _group;
     private static TechType _wanted;
     private static int _page, _place = -1;
-    private static bool _dirty, _moved, _failed;
+    private static bool _dirty, _moved, _failed, _hasRoom; // For the housing.
+    private static ModelThing _housing;
     private static float _countAt, _lookAt, _findAt;
 
     public static void Bind(ConfigFile config) =>
@@ -112,6 +120,7 @@ internal static class LockerList
             FindAgain();
         }
         LockerGlow.Tick(now);
+        ModelStock.Want(Model);
         float far = _place < 0 ? NearestPlace(eyes) : (eyes - Places[_place]).magnitude;
         if (far > _reads)
         {
@@ -125,10 +134,11 @@ internal static class LockerList
         {
             _lookAt = now + LookEvery;
             LookAround(ship);
-            int free = FreePlace(ship);
-            if (free != _place || (free >= 0 && !Panel.Exists))
+            int free = FreePlace(IsFree, out bool hasRoom);
+            if (free != _place || hasRoom != _hasRoom || (free >= 0 && !Panel.Exists))
             {
                 _place = free;
+                _hasRoom = hasRoom;
                 _failed = true; // Until you come back aboard. Only when building it throws.
                 Build(ship);
                 _failed = false;
@@ -137,6 +147,10 @@ internal static class LockerList
         if (!Panel.Exists)
         {
             return;
+        }
+        if (_housing == null && _hasRoom && ModelStock.IsReady(Model))
+        {
+            House(ship);
         }
         if (_dirty && now >= _countAt)
         {
@@ -158,6 +172,8 @@ internal static class LockerList
     {
         LockerGlow.Remove();
         Panel.Remove();
+        _housing?.Remove();
+        _housing = null;
         foreach (Store store in Stores)
         {
             Forget(store);
@@ -191,25 +207,38 @@ internal static class LockerList
         return best;
     }
 
-    /// <summary>The first of the places with nothing built in front of it, or -1.</summary>
-    private static int FreePlace(SubRoot ship)
+    /// <summary>
+    /// The first of the places with nothing built in front of it, or -1. Where there is only room for the panel, it hangs
+    /// there without its housing, as it did before there was one.
+    /// </summary>
+    /// <param name="isFree">Whether nothing is built at a place, for the panel alone or with its housing.</param>
+    internal static int FreePlace(Func<int, bool, bool> isFree, out bool hasRoom)
     {
         for (int i = 0; i < Places.Length; i++)
         {
-            int hits = Physics.OverlapBoxNonAlloc(ship.transform.TransformPoint(Places[i]), Half, InTheWay,
-                ship.transform.rotation * Turn(Places[i]), ~0, QueryTriggerInteraction.Ignore);
-            bool free = true;
-            for (int hit = 0; hit < hits && free; hit++)
-            {
-                free = !InTheWay[hit].GetComponentInParent<Constructable>();
-            }
-            Array.Clear(InTheWay, 0, hits);
-            if (free)
+            hasRoom = isFree(i, true);
+            if (hasRoom || isFree(i, false))
             {
                 return i;
             }
         }
+        hasRoom = false;
         return -1;
+    }
+
+    private static bool IsFree(int place, bool withHousing)
+    {
+        Transform ship = _ship.transform;
+        Quaternion turn = Turn(Places[place]);
+        int hits = Physics.OverlapBoxNonAlloc(ship.TransformPoint(Places[place] + turn * (withHousing ? HousingMiddle : Vector3.zero)),
+            withHousing ? HousingHalf : Half, InTheWay, ship.rotation * turn, ~0, QueryTriggerInteraction.Ignore);
+        bool free = true;
+        for (int hit = 0; hit < hits && free; hit++)
+        {
+            free = !InTheWay[hit].GetComponentInParent<Constructable>();
+        }
+        Array.Clear(InTheWay, 0, hits);
+        return free;
     }
 
     /// <summary>Looks from the middle of the corridor at the wall. Both walls lean back.</summary>
@@ -406,6 +435,8 @@ internal static class LockerList
     private static void Build(SubRoot ship)
     {
         Panel.Remove();
+        _housing?.Remove();
+        _housing = null;
         LinesShown.Clear();
         Tabs.Clear();
         if (_place < 0)
@@ -435,6 +466,19 @@ internal static class LockerList
         _pageText.color = WallPanel.Faint;
         _dirty = true;
     }
+
+    /// <summary>
+    /// The frame and what is behind it. The near wall is right behind the panel. On the far one two arms bridge the gap.
+    /// </summary>
+    private static void House(SubRoot ship)
+    {
+        _housing = ModelStock.Make(Model, ship.transform).LitByPlace();
+        _housing.Root.localPosition = Places[_place];
+        _housing.Root.localRotation = Turn(Places[_place]);
+        _housing.Find("Arms").gameObject.SetActive(HasArms(Places[_place]));
+    }
+
+    internal static bool HasArms(Vector3 place) => place.x < 0f;
 
     private static void AddLine(float x, float y)
     {

@@ -350,6 +350,18 @@ internal static class StandHereTests
         bool isBroken = Throws(() => Of(typeof(TennisRoom), "Add").Invoke(room, new object[] { New<GameObject>(), new List<Transform>() }));
         Check("given back: a thing that was hidden only halfway, too", isBroken && room.Count == 1);
 
+        // A fabricator gets a new model for whatever a friend makes there, and that floated in the middle of the hall.
+        GameObject built = New<GameObject>(), other = New<GameObject>();
+        room = new TennisRoom();
+        MethodInfo add = Of(typeof(TennisRoom), "Add");
+        bool isNew = !room.Has(built), isLookedAt = true;
+        for (int i = 0; i < 3; i++)
+        {
+            isLookedAt &= Throws(() => add.Invoke(room, new object[] { built, new List<Transform>() }));
+        }
+        Check("hidden: a known thing is looked through each time, for what is new on it", isLookedAt && room.Count == 1);
+        Check("hidden: others can ask whether a thing is, as the name plate of a bed does", isNew && room.Has(built) && !room.Has(other));
+
         FieldInfo on = typeof(TennisQuiet).GetField("_on", Any);
         on.SetValue(null, QuietStep.HideShip | QuietStep.CullFar);
         TennisQuiet.Use(QuietStep.None, null, null); // The ship can't be shown here, but there is no camera to be missed.

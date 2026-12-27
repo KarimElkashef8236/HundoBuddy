@@ -195,7 +195,7 @@ internal sealed class JpegReader
                     _at = end;
                     ReadScan();
                     Colour();
-                    Shrink();
+                    Shrink(Pixels, Width, Height);
                     return;
                 default:
                     // Notes about the picture are skipped. Other ways of packing it aren't known here.
@@ -513,10 +513,10 @@ internal sealed class JpegReader
         return length;
     }
 
-    // Each pixel of the next smaller size is the middle of four.
-    private void Shrink()
+    /// <summary>Fills in all the smaller sizes behind the first one. Each pixel of the next one is the middle of four.</summary>
+    internal static void Shrink(byte[] pixels, int width, int height)
     {
-        int width = Width, height = Height, from = 0;
+        int from = 0;
         while (width > 1 || height > 1)
         {
             int w = Math.Max(1, width / 2), h = Math.Max(1, height / 2), to = from + width * height * 4;
@@ -528,8 +528,8 @@ internal sealed class JpegReader
                 {
                     for (int c = 0; c < 4; c++, at++)
                     {
-                        int sum = Pixels[row + c] + Pixels[row + right + c] + Pixels[row + up + c] + Pixels[row + up + right + c];
-                        Pixels[at] = (byte)((sum + 2) >> 2);
+                        int sum = pixels[row + c] + pixels[row + right + c] + pixels[row + up + c] + pixels[row + up + right + c];
+                        pixels[at] = (byte)((sum + 2) >> 2);
                     }
                 }
             }

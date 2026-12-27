@@ -201,7 +201,7 @@ internal static class ShipMachines
     }
 
     /// <summary>Whether the label says it is a machine and the parts are there too.</summary>
-    private static bool IsMachine(ShipKeeper.Box box, out MachineKind kind, out float level)
+    internal static bool IsMachine(ShipKeeper.Box box, out MachineKind kind, out float level)
     {
         kind = MachineRules.ReadLabel(box.Sign.text, out level);
         return kind != MachineKind.None && IsOn(PlanOf(kind))

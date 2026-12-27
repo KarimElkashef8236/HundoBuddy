@@ -80,6 +80,10 @@ internal static partial class TableTennis
             case PanelButton.Reset:
                 TennisHands.TuneReset();
                 break;
+            case PanelButton.PenGrip:
+            case PanelButton.FistGrip:
+                TennisHands.IsPen = button == PanelButton.PenGrip;
+                break;
             case PanelButton.BuzzEarlier:
                 TennisNumbers.BuzzDelay = Step(TennisNumbers.BuzzDelay, -TimeStep, 0, 0.080);
                 break;

@@ -67,6 +67,7 @@ internal static class TennisBoard
             Texture2D dot = Made.Texture("HundoBuddyTennisDot", 64, 64, TennisPaint.Disc(64, 0f), TextureWrapMode.Clamp);
             Boards[0] = Make(Side.A, like, dot);
             Boards[1] = Make(Side.B, like, dot);
+            TennisFrame.Build(_root, _up, _along, _lean);
         }
         catch (Exception e)
         {
@@ -278,6 +279,7 @@ internal static class TennisBoard
 
     public static void Clear()
     {
+        TennisFrame.Clear();
         Made.Drop();
         _root = null;
         _shown = default;

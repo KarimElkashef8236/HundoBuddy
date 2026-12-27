@@ -28,6 +28,7 @@ internal sealed class FoamBody
     private static readonly MaterialPropertyBlock Tint = new();
 
     private readonly MeshRenderer[] _lumps = new MeshRenderer[Places.Length];
+    private readonly MeshFilter[] _shapes = new MeshFilter[Places.Length];
     private readonly float[] _bornAt = new float[Places.Length], _endsAt = new float[Places.Length], _shrinks = new float[Places.Length];
     private readonly float[] _scale = new float[Places.Length]; // Of the bone it hangs on.
     private GameObject _model;
@@ -52,6 +53,7 @@ internal sealed class FoamBody
         if (now >= _endsAt[i])
         {
             _bornAt[i] = now;
+            _shapes[i].sharedMesh = FoamMesh.Lump(i); // The soft ones may have been read by now.
         }
         _endsAt[i] = now + _lasts + 0.3f * i;
         _shrinks[i] = Shrinks;
@@ -111,6 +113,7 @@ internal sealed class FoamBody
     private bool Dress(GameObject model)
     {
         Remove();
+        Figures.Want();
         _model = model;
         Transform root = model.transform, head = root.Find(Head), chest = root.Find(Chest);
         Transform left = root.Find(LeftShoulder), right = root.Find(RightShoulder);
@@ -127,13 +130,14 @@ internal sealed class FoamBody
         {
             Transform bone = i < OnTheHead ? head : chest;
             Vector3 place = Places[i];
-            MeshRenderer lump = FoamMesh.Piece("HundoBuddy foam", FoamMesh.Lump, FoamMesh.Solid, bone);
+            MeshRenderer lump = FoamMesh.Piece("HundoBuddy foam", FoamMesh.Lump(i), FoamMesh.Solid, bone);
             lump.gameObject.layer = model.layer;
             lump.enabled = false;
             lump.transform.position = (i < OnTheHead ? head.position : middle) + aside * place.x + up * place.y + ahead * place.z;
             lump.transform.rotation = Quaternion.AngleAxis(67f * i, up) * Quaternion.LookRotation(ahead, up);
             _scale[i] = 1f / Mathf.Max(0.01f, bone.lossyScale.x);
             _lumps[i] = lump;
+            _shapes[i] = lump.GetComponent<MeshFilter>();
             _endsAt[i] = 0f;
         }
         return true;

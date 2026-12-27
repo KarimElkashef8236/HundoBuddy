@@ -34,11 +34,11 @@ internal static class Playtime
         ScanNews = config.Bind("Together", "ScanNews", true,
             "One line when a friend has scanned something new, such as \"scanned Seamoth Fragment: 2 of 3\".");
         PlayMusic = config.Bind("Cyclops", "ShipRadio", true,
-            "A radio panel to the left of the Cyclops's pilot seat plays the game's music for everyone aboard, or your own ogg, "
+            "A radio set to the left of the Cyclops's pilot seat plays the game's music for everyone aboard, or your own ogg, "
             + "mp3 and wav files from BepInEx/config/HundoBuddy-Music. If you stream or record, your own songs can get you into "
             + "trouble over copyright.");
         RadioVolume = config.Bind("Cyclops", "RadioVolume", 0.6f, new ConfigDescription(
-            "How loud the ship's radio is, only for you. The - and + on its panel change it too.",
+            "How loud the ship's radio is, only for you. The left knob of the set changes it too.",
             new AcceptableValueRange<float>(0f, 1f)));
         RadioFillsIn = config.Bind("Cyclops", "RadioFillsIn", true,
             "When a friend plays a file on the ship's radio that you don't have, you hear the game's music instead. Off: you hear "

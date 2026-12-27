@@ -107,6 +107,7 @@ internal sealed partial class TennisMatch
             _hisHand = free;
             _hisHandStamp = read.Stamp;
             _hisHandAt = shown;
+            LookOnHisBat(!_hasHisHand);
             _hasHisHand = true;
         }
     }
@@ -313,8 +314,8 @@ internal sealed partial class TennisMatch
         }
         var bat = new BatMessage
         {
-            Pose = _myBat, Bat = _bat, IsLeft = _input.IsLeft, IsTracked = _input.Bat.IsValid || _track.IsGuessed,
-            IsReady = _isReady, Sequence = _sequence++,
+            Pose = _myBat, Bat = IsFriendNew ? _bat : _bat.ForOldFriend, IsPen = _input.IsPen && IsFriendNew, IsLeft = _input.IsLeft,
+            IsTracked = _input.Bat.IsValid || _track.IsGuessed, IsReady = _isReady, Sequence = _sequence++,
         };
         bool hasHand = HasWord && Truth.Phase == Phase.Hold;
         _link.Stream(head.Pack(), Codec.Pack(bat, Round), hasCopy, copy, hasHand, hasHand ? Codec.Pack(MyHand(), Round) : default);

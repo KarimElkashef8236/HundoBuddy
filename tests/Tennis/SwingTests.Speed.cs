@@ -51,7 +51,7 @@ internal static partial class SwingTests
             now = ahead > 0.0 ? arm.Told(t, ahead, isSpeedCarried) : arm.Pose(t);
             BatPose shown = now;
             swing.Push(t, ref shown, false);
-            if (swing.Find(Coming, -Lead * Flight.Step, Rim, out Contact contact))
+            if (swing.Find(Coming, -Lead * Flight.Step, Rim, 0.0, out Contact contact))
             {
                 if (isReported)
                 {
@@ -111,17 +111,25 @@ internal static partial class SwingTests
     // One swing, seen at different picture rates, has to put the ball to the same place.
     private static void PictureRates()
     {
-        double usual = Apart(new[] { 72, 90, 120 }, out int struck), slow = Apart(new[] { 36, 120 }, out int struckToo);
-        Check("tennis swing: from 72 to 120 pictures a second the ball lands at the same place", struck == 120 && usual < 0.08, $"{struck} of 120, up to {usual * 100:F1} cm apart");
+        // The push is slow, so half of its speed comes from a stretch of 57 ms, and that has more pictures in it at a higher rate.
+        double usual = Apart(new[] { 72, 90, 120 }, "push", false, out int struck), push = Apart(new[] { 72, 90, 120 }, "push", true, out int pushed);
+        double slow = Apart(new[] { 36, 120 }, "", false, out int struckToo);
+        Check("tennis swing: from 72 to 120 pictures a second the ball lands at the same place", struck == 96 && usual < 0.08, $"{struck} of 96, up to {usual * 100:F1} cm apart");
+        Check("tennis swing: also that of a slow push", pushed == 24 && push < 0.10, $"{pushed} of 24, up to {push * 100:F1} cm apart");
         Check("tennis swing: at 36 nearly there", struckToo == 80 && slow < 0.25, $"{struckToo} of 80, up to {slow * 100:F1} cm apart");
     }
 
-    private static double Apart(int[] rates, out int struck)
+    /// <param name="isOnly">Only the stroke of this name, or all but that.</param>
+    private static double Apart(int[] rates, string name, bool isOnly, out int struck)
     {
         double worst = 0.0;
         struck = 0;
-        foreach ((_, Arm arm, V3 ball, _) in Strokes())
+        foreach ((string stroke, Arm arm, V3 ball, _) in Strokes())
         {
+            if (stroke == name != isOnly)
+            {
+                continue;
+            }
             Arm.Bring(Coming, ball, BallSpeed, BallSpin, Lead);
             double least = double.MaxValue, most = double.MinValue;
             foreach (int fps in rates)
@@ -162,7 +170,7 @@ internal static partial class SwingTests
                     BatPose pose = arm.Pose((k - place) / 90.0);
                     swing.Push((k - place) / 90.0, ref pose, false);
                 }
-                bool isSeen = swing.Foresee(Coming, -Lead * Flight.Step, 0.03, 0.015, out double shown);
+                bool isSeen = swing.Foresee(Coming, -Lead * Flight.Step, 0.03, 0.015, out Contact soon);
                 if (isBeside)
                 {
                     others++;
@@ -171,7 +179,7 @@ internal static partial class SwingTests
                 }
                 real++;
                 seen += isSeen ? 1 : 0;
-                worst = Math.Max(worst, isSeen ? Math.Abs(shown) : 0.0);
+                worst = Math.Max(worst, isSeen ? Math.Abs(soon.Shown) : 0.0);
                 early += swing.Foresee(Coming, -Lead * Flight.Step, -0.0005, 0.015, out _) ? 1 : 0;
             }
         }

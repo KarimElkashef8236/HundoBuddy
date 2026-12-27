@@ -24,6 +24,7 @@ internal static class ToolBelt
         new("BladeSwing", BladeSwing.Tick, BladeSwing.Reset),
         new("GlideTwoHands", GlideTwoHands.Tick, GlideTwoHands.Reset),
         new("OwnHands", () => { }, OwnHands.Reset),
+        new("BarHands", () => { }, BarHands.Reset),
     };
 
     public static void Bind(ConfigFile config)
@@ -48,6 +49,7 @@ internal static class ToolBelt
             BladeSwing.Register();
             GlideTwoHands.Register();
             OwnHands.Register();
+            BarHands.Register();
             ArmsAfterDeath.Register();
         }
     }

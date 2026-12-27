@@ -204,6 +204,13 @@ internal sealed class StuckSeat
             case PanelButton.PlayForPoints:
                 Talk.Offer(Rules, 0, Side.None, Now);
                 break;
+            case PanelButton.IServe:
+            case PanelButton.IReceive:
+            case PanelButton.OtherEnd:
+                MatchRules rules = Rules;
+                Side end = Talk.Choose(TennisPages.LotFor(button), ref rules);
+                Talk.Offer(rules, 0, end, Now);
+                break;
             case PanelButton.GoOn when TryKept(out KeptMatch kept):
                 Talk.Offer(kept.Rules, kept.Id, kept.EndOf(Name), Now);
                 break;

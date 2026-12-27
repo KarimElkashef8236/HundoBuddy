@@ -20,10 +20,18 @@ internal static class FriendGrip
 
     /// <param name="wrist">In the table's axes, as everything here.</param>
     /// <param name="way">Forward is where the fingers point, up is where the palm looks.</param>
-    public static void Wrist(in BatPose bat, bool isLeft, out Vector3 wrist, out Quaternion way)
+    /// <param name="isPen">Held like a pen. Then the hand is where it would be with the bat in a fist, and the bat is turned in it.</param>
+    public static void Wrist(in BatPose bat, bool isLeft, bool isPen, out Vector3 wrist, out Quaternion way)
     {
         Quaternion turned = TennisAxes.ToTable(bat.Way);
-        wrist = TennisAxes.ToTable(bat.Place) + turned * new Vector3(isLeft ? _toKnuckles : -_toKnuckles, -_handle, -_behindHandle);
+        Vector3 middle = TennisAxes.ToTable(bat.Place);
+        if (isPen)
+        {
+            Vector3 blade = BatGrip.PenBlade(isLeft, out Quaternion pen);
+            turned *= BatGrip.Back(pen);
+            middle -= turned * blade;
+        }
+        wrist = middle + turned * new Vector3(isLeft ? _toKnuckles : -_toKnuckles, -_handle, -_behindHandle);
         way = turned * (isLeft ? Left : Right);
     }
 }

@@ -30,6 +30,8 @@ internal static partial class SwingTests
         SpeedOfTheBall();
         Ahead();
         Limits();
+        Calm();
+        Edges();
     }
 
     private static int Many(int usual) => TableTennisTests.IsLong ? usual * 12 : usual;
@@ -101,7 +103,7 @@ internal static partial class SwingTests
                     Arm.Tremble(random, ref shown);
                 }
                 swing.Push(first + k * picture, ref shown, false);
-                isMet = k > 2 && swing.Find(Coming, -Lead * Flight.Step, Rim, out contact);
+                isMet = k > 2 && swing.Find(Coming, -Lead * Flight.Step, Rim, 0.0, out contact);
             }
             if (isReal)
             {
@@ -139,7 +141,7 @@ internal static partial class SwingTests
         {
             var pose = new BatPose { Place = V3.Add(at, speed, t), Way = way };
             swing.Push(t, ref pose, false);
-            if (swing.Find(Coming, -Lead * Flight.Step, Rim, out contact))
+            if (swing.Find(Coming, -Lead * Flight.Step, Rim, 0.0, out contact))
             {
                 return true;
             }
@@ -183,7 +185,7 @@ internal static partial class SwingTests
         {
             var pose = new BatPose { Place = new V3(-1.627 - 0.2 * t, 0, 0.3), Way = Rot.FromVector(new V3(0, 20.0 * t, 0)) };
             swing.Push(t, ref pose, false);
-            isMet = swing.Find(Coming, -Lead * Flight.Step, Rim, out tip);
+            isMet = swing.Find(Coming, -Lead * Flight.Step, Rim, 0.0, out tip);
         }
         Check("tennis swing: the tip strikes, although the middle draws back", isMet && Math.Abs(tip.Impact - 0.9) < 0.05 && Math.Abs(tip.Turning.y - 20.0) < 0.1 && tip.BladeSpeed.x < 0.0, $"impact {tip.Impact:F2} m/s");
     }
@@ -198,7 +200,7 @@ internal static partial class SwingTests
         {
             var pose = new BatPose { Place = new V3(-1.6 + 9.0 * t, 0, 0.3), Way = Rot.None };
             swing.Push(t, ref pose, false);
-            isMet |= swing.Find(Coming, 0.04, Rim, out _);
+            isMet |= swing.Find(Coming, 0.04, Rim, 0.0, out _);
         }
         return isMet;
     }
@@ -230,7 +232,7 @@ internal static partial class SwingTests
                 }
                 double t = -0.04 + k * 0.011;
                 swing.Push(t, ref pose, false);
-                isMet |= swing.Find(Coming, -Lead * Flight.Step, Rim, out _);
+                isMet |= swing.Find(Coming, -Lead * Flight.Step, Rim, 0.0, out _);
                 if (k == 4 && isTold && (swing.HasPath || pose.Speed.Len > 0.0))
                 {
                     return true;
@@ -282,7 +284,7 @@ internal static partial class SwingTests
                 double t = start + k / 90.0;
                 var pose = new BatPose { Place = V3.Add(middle, speed, t), Way = way };
                 swing.Push(t, ref pose, false);
-                isMet = swing.Find(Coming, -Lead * Flight.Step, Rim, out Contact contact);
+                isMet = swing.Find(Coming, -Lead * Flight.Step, Rim, 0.0, out Contact contact);
                 rims += isMet && contact.IsRim ? 1 : 0;
             }
             touched += isMet ? 1 : 0;
@@ -336,7 +338,7 @@ internal static partial class SwingTests
             at += 0.011;
             var here = new BatPose { Place = new V3(-1.6, 0, 0.3), Way = Rot.None };
             swing.Push(at, ref here, false);
-            swing.Find(Coming, at - 0.2, Rim, out _);
+            swing.Find(Coming, at - 0.2, Rim, 0.0, out _);
             swing.Foresee(Coming, at - 0.2, at + 0.03, 0.01, out _);
         }) == 0);
     }

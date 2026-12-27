@@ -44,6 +44,7 @@ internal static class BoardPointing
     private static readonly HookGuard Guard = new("pointing at a game on a table");
     private static readonly Hand[] Hands = { new(), new() };
     private static readonly Collider[] Around = new Collider[16];
+    private static readonly FistPress Presses = new();
 
     private static BoardTable _table;
     private static bool _may, _hasRig;
@@ -57,6 +58,9 @@ internal static class BoardPointing
         Hooks.Add(Hooks.Game, "LeftHandButton", "ManagedUpdate", typeof(BoardPointing), postfix: nameof(ButtonUpdate_Postfix));
         Hooks.Add(Hooks.Game, "GUIHand", "UpdateActiveTarget", typeof(BoardPointing), postfix: nameof(UpdateActiveTarget_Postfix));
     }
+
+    /// <summary>Whether you have real hands, and not only a crosshair.</summary>
+    public static bool HasHands => _hasRig;
 
     // Postfix on LeftHandButton.ManagedUpdate, which the game calls every frame for the button under the pointer.
     public static void ButtonUpdate_Postfix() => _buttonAt = Time.frameCount;
@@ -151,6 +155,7 @@ internal static class BoardPointing
         {
             hand.Lost();
         }
+        Presses.Lost();
     }
 
     public static void Reset()
@@ -222,7 +227,8 @@ internal static class BoardPointing
         return BoardTables.Press(table, button);
     }
 
-    private static bool Put(BoardTable table, int place, float now)
+    /// <summary>Puts a piece down, however it was done. False when it can't go there, or when the last press was only just now.</summary>
+    internal static bool Put(BoardTable table, int place, float now)
     {
         if (now < _nextPress || !BoardTables.Move(table, place))
         {
@@ -352,7 +358,7 @@ internal static class BoardPointing
             return false;
         }
         Tell("Table games", "Play");
-        if (IsPressed())
+        if (GameInput.GetButtonDown(GameInput.Button.LeftHand)) // On a monitor there is no fist.
         {
             if (BoardTables.Open(table, aim.position))
             {
@@ -388,7 +394,7 @@ internal static class BoardPointing
             }
             table.View.Hover(-1, target.Button, now);
             Tell(BoardWords.Label(target.Button, BoardTables.ComputerPlays(table)), "Press");
-            if (IsPressed() && Press(table, target.Button, now))
+            if (IsPressed(-(int)target.Button, now) && Press(table, target.Button, now))
             {
                 BoardFeel.Pressed(_hasRig ? 1 : -1);
             }
@@ -400,7 +406,7 @@ internal static class BoardPointing
         }
         table.View.Hover(target.Place, BoardButton.None, now);
         Tell("Your turn", table.State.Game == BoardGame.Four ? "Drop it here" : "Put it here");
-        if (IsPressed() && Put(table, target.Place, now))
+        if (IsPressed(target.Place, now) && Put(table, target.Place, now))
         {
             BoardFeel.Pressed(_hasRig ? 1 : -1);
         }
@@ -418,10 +424,25 @@ internal static class BoardPointing
         }
     }
 
-    // The left trigger, A or the mouse. In VR also the right trigger, on the hand the laser comes from.
-    private static bool IsPressed() =>
-        GameInput.GetButtonDown(GameInput.Button.LeftHand)
-        || (_hasRig && Inventory.main.GetHeld() == null && !HandDesk.Busy(1) && HelmInput.RightTriggerDown());
+    /// <summary>
+    /// The left trigger, A or the mouse. In VR also the right trigger, on the hand the laser comes from. Not a hand that closes.
+    /// </summary>
+    /// <param name="on">The place, or a button as a number below 0.</param>
+    private static bool IsPressed(int on, float now)
+    {
+        bool button = GameInput.GetButtonDown(GameInput.Button.LeftHand);
+        if (!_hasRig)
+        {
+            return button;
+        }
+        bool left = button && HelmInput.LeftTriggerDown();
+        bool right = Inventory.main.GetHeld() == null && !HandDesk.Busy(1) && HelmInput.RightTriggerDown();
+        return Presses.Comes(button && !left, Pulled(0, left), Pulled(1, right), on, now);
+    }
+
+    // What a hand took counts, and not what only sits in it: the left one can still press with a torch clipped to it.
+    private static FistPress.Hand Pulled(int hand, bool pulls) =>
+        new(pulls, HandDesk.Has(hand) || ShipHands.IsHolding(hand == 0), BoardHand.Reaches(hand));
 
     /// <summary>What a line meets first: a button on the panel, or a place on the board.</summary>
     private static bool Find(BoardView view, Vector3 from, Vector3 way, out Target found)

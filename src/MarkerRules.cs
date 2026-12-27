@@ -61,4 +61,7 @@ internal static class MarkerRules
 
     /// <summary>The dot's width at some distance: about one degree of what you see, but never tiny.</summary>
     public static float DotSize(float distance) => Math.Max(0.05f, distance * 0.0175f);
+
+    /// <summary>How high the pin is that takes the place of the dot. Its head is a little wider than the dot was.</summary>
+    public static float PinHeight(float distance) => 2f * DotSize(distance);
 }

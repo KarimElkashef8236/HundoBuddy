@@ -386,6 +386,7 @@ internal static class HandSync
         Vector3 lp = left.transform.position, rp = right.transform.position;
         Quaternion lq = left.transform.rotation, rq = right.transform.rotation;
         OwnHands.AsDrawn(ref lp, ref lq, ref rp, ref rq);
+        BarHands.AsDrawn(ref lp, ref lq, ref rp, ref rq);
         lp = AvatarEyes + frameInv * (lp - eyes.position);
         rp = AvatarEyes + frameInv * (rp - eyes.position);
         lq = frameInv * lq;

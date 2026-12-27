@@ -1,108 +1,194 @@
+using System;
+using HundoBuddy.Art;
 using TMPro;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace HundoBuddy.Tennis;
 
 /// <summary>
-/// The folded table that stands in the ship: two halves on a frame with wheels, two bats on hooks, and a small sign.
-/// Built from plain shapes in the ship's own kind of material, so the ship's light falls on it, also in an alarm. It has
-/// no colliders, so nobody bumps into it and nothing can be built against it by mistake.
+/// The wall in the ship where both games begin: the folded table on its wheels, and over it a rack with two bats, two cues,
+/// a sign and the key for the surroundings. In a ship without a free wall all but the table hang around the doorway instead.
+///
+/// The model is art/models/gameswall.py. Should it fail to load, plain shapes do the same (FoldedTable.Plain.cs). It has no
+/// colliders, so nobody bumps into it and nothing can be built against it by mistake.
 /// </summary>
-internal sealed class FoldedTable
+internal sealed partial class FoldedTable
 {
+    /// <summary>The model. Nothing stands there before it is ready.</summary>
+    internal const string Model = "gameswall";
+
     // Metres, from the middle of its back edge on the floor: x along the wall, y up, z into the room.
     internal const float Width = 1.53f, Height = 1.50f, Depth = 0.40f;
 
-    private const float HalfWide = 1.525f, HalfHigh = 1.28f, HalfMiddle = 0.86f, HalfThick = 0.025f, FrontZ = 0.29f, BackZ = 0.11f;
-    private const float FoldTime = 0.5f, SignUnit = 0.001f;
+    /// <summary>The rack over the table: its lower and its upper edge. It goes back to the wall, which is so far behind.</summary>
+    internal const float RackLow = 1.55f, RackTop = 2.06f, RackBack = 0.13f;
 
-    /// <summary>The middle of each bat's handle, which is where a hand reaches for it.</summary>
-    private static readonly Vector3[] OnTable = { new(-0.34f, 0.93f, 0.345f), new(0.34f, 0.93f, 0.345f) };
+    /// <summary>From the middle of a bat's blade to the middle of its handle, which is where a hand reaches for it.</summary>
+    internal static readonly Vector3 Handle = new(0f, -0.11f, 0f);
 
-    // Beside the sign over the doorway, for a ship in which there is no wall left for the table.
-    private static readonly Vector3[] BesideSign = { new(-0.62f, 1.78f, 0.05f), new(0.62f, 1.78f, 0.05f) };
+    /// <summary>How wide the words are on the two signs, in millimetres. Beside them is the key.</summary>
+    internal const float RackWords = 456f, DoorWords = 480f;
+
+    /// <summary>The part of a cue that a hand can take, from its tip.</summary>
+    internal const float CueFrom = 0.08f, CueTo = 1.45f;
+
+    private const float SignUnit = 0.001f;
 
     private readonly GameObject _root;
-    private readonly Transform _halves;
-    private readonly Transform[] _bats = new Transform[2];
-    private readonly Material _steel, _top, _line, _red, _black, _wood;
-    private readonly TextMeshProUGUI _title, _words;
-    private float _folded = 1f;
-    private bool _isOpen;
+    private readonly Transform[] _bats = new Transform[2]; // Each in the middle of its handle.
+    private readonly Transform[] _cues = new Transform[2]; // Each at its tip, with z to the thick end. Null without the model.
+    private Transform _table, _pool;
+    private Transform[] _halves = { }; // The one in front first.
+    private Quaternion[] _hung = { };
+    private TextMeshProUGUI _words;
+    private RoomKey _key;
+    private readonly RollAway _roll;
+    private bool _isOut;
 
     /// <param name="place">In the ship.</param>
     /// <param name="isSignOnly">No room for the table itself.</param>
-    /// <param name="letters">Whose font the sign gets. Null: no sign.</param>
-    public FoldedTable(Transform ship, Vector3 place, Quaternion turn, bool isSignOnly, TextMeshProUGUI letters)
+    /// <param name="isOut">Somebody plays at the table already.</param>
+    /// <param name="letters">Whose font the sign gets. Null: no words on it.</param>
+    /// <param name="keyPressed">What the key for the surroundings does.</param>
+    public FoldedTable(SubRoot ship, Vector3 place, Quaternion turn, bool isSignOnly, bool isOut, TextMeshProUGUI letters, Action keyPressed)
     {
+        _isOut = isOut;
+        _roll = new RollAway(isOut);
         _root = new GameObject("HundoBuddy folded table");
-        _root.transform.SetParent(ship, false);
+        _root.transform.SetParent(ship.transform, false);
         _root.transform.localPosition = place;
         _root.transform.localRotation = turn;
-        _steel = Lit(new Color(0.30f, 0.33f, 0.36f));
-        _top = Lit(new Color(0.05f, 0.20f, 0.27f));
-        _line = Lit(new Color(0.85f, 0.88f, 0.88f));
-        _red = Lit(new Color(0.60f, 0.06f, 0.05f));
-        _black = Lit(new Color(0.03f, 0.03f, 0.035f));
-        _wood = Lit(new Color(0.55f, 0.36f, 0.18f));
-        if (!isSignOnly)
+        if (ModelStock.Make(Model, _root.transform) is { } wall)
         {
-            AddFrame();
-            _halves = AddHalves();
+            Hang(wall.LitByPlace(), isSignOnly, letters);
+            string which = isSignOnly ? "Door" : "";
+            _key = new RoomKey(ship, wall.Find(which + "KeyRoom"), wall.Find(which + "RoomCap"), wall.Find(which + "RoomRing"), keyPressed);
         }
-        Vector3[] bats = isSignOnly ? BesideSign : OnTable;
-        for (int i = 0; i < 2; i++)
+        else
         {
-            _bats[i] = AddBat(bats[i]);
+            BuildPlain(isSignOnly, letters);
+            Transform plane = new GameObject("KeyRoom").transform;
+            plane.SetParent(_root.transform, false);
+            plane.localPosition = new Vector3(0f, (isSignOnly ? PlainSignOverDoor : PlainSign) + 0.17f, 0.06f); // Over the words.
+            plane.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            _key = new RoomKey(ship, plane, null, null, keyPressed);
         }
-        if (letters)
+        if (_table)
         {
-            _title = AddSign(new Vector3(0f, isSignOnly ? 2.02f : 1.72f, 0.06f), letters, out _words);
+            _table.gameObject.SetActive(!isOut);
         }
-        _root.AddComponent<SkyApplier>().renderers = _root.GetComponentsInChildren<Renderer>(true);
     }
+
+    /// <summary>Whether it can be built by now, one way or the other.</summary>
+    public static bool IsReady => ModelStock.IsReady(Model) || ModelStock.HasFailed(Model);
 
     /// <summary>It goes with the ship.</summary>
     public bool Exists => _root;
 
-    /// <summary>How far this place in the world is from the nearest bat that hangs there, in metres.</summary>
-    public float DistanceToBat(Vector3 place)
+    /// <summary>The nearest bat that hangs there, or -1, and how far this place in the world is from it, in metres.</summary>
+    public int NearestBat(Vector3 place, out float distance)
     {
-        float nearest = float.MaxValue;
-        foreach (Transform bat in _bats)
+        int nearest = -1;
+        distance = float.MaxValue;
+        for (int i = 0; i < 2; i++)
         {
-            if (bat && bat.gameObject.activeSelf)
+            if (_bats[i] && _bats[i].gameObject.activeSelf)
             {
-                nearest = Mathf.Min(nearest, (bat.position - place).magnitude);
+                Closer(i, (_bats[i].position - place).magnitude, ref nearest, ref distance);
             }
         }
         return nearest;
     }
 
-    /// <param name="taken">How many are in somebody's hand.</param>
-    public void ShowBats(int taken)
+    /// <summary>The same for the cues, which you can take anywhere along their length.</summary>
+    public int NearestCue(Vector3 place, out float distance)
     {
-        _bats[0].gameObject.SetActive(taken < 1);
-        _bats[1].gameObject.SetActive(taken < 2);
+        int nearest = -1;
+        distance = float.MaxValue;
+        for (int i = 0; i < 2; i++)
+        {
+            if (_cues[i] && _cues[i].gameObject.activeSelf)
+            {
+                Closer(i, DistanceToRod(place, _cues[i].position, _cues[i].forward, CueFrom, CueTo), ref nearest, ref distance);
+            }
+        }
+        return nearest;
     }
 
-    /// <summary>The halves go where the table is, or come back.</summary>
-    public void Unfold(bool isOpen) => _isOpen = isOpen;
+    /// <summary>This hand is about to press the key for the surroundings, or has just done it.</summary>
+    public bool IsAtKey(HandPlace hand, float now) => _key.IsMeantBy(hand, now);
 
-    public void Tick(float seconds)
+    private static void Closer(int which, float away, ref int nearest, ref float distance)
     {
-        float goal = _isOpen ? 0f : 1f;
-        if (!_halves || _folded == goal)
+        if (away < distance)
+        {
+            nearest = which;
+            distance = away;
+        }
+    }
+
+    /// <summary>How far a place is from a rod that begins at tip and goes along way. Only what lies between from and to counts.</summary>
+    internal static float DistanceToRod(Vector3 place, Vector3 tip, Vector3 way, float from, float to)
+    {
+        float at = Mathf.Clamp(Vector3.Dot(place - tip, way), from, to);
+        return (tip + way * at - place).magnitude;
+    }
+
+    /// <summary>What hangs there now. Every frame.</summary>
+    /// <param name="hasTennis">Somebody may only want to play pool. Then there are no bats.</param>
+    /// <param name="hasPool">Without it there are no cues, no triangle, and no word of it on the sign.</param>
+    public void Show(WallHooks bats, WallHooks cues, bool hasTennis, bool hasPool)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            Show(_bats[i], hasTennis && bats.Hangs(i));
+            Show(_cues[i], hasPool && cues.Hangs(i));
+        }
+        Show(_pool, hasPool);
+    }
+
+    private static void Show(Transform thing, bool isThere)
+    {
+        if (thing && thing.gameObject.activeSelf != isThere) // A ship can sink while somebody plays.
+        {
+            thing.gameObject.SetActive(isThere);
+        }
+    }
+
+    /// <summary>Whether it can be told where to roll.</summary>
+    public bool IsAtRest => _roll.IsAtRest;
+
+    /// <summary>The folded table makes room for the one in the middle of the ship, or comes back.</summary>
+    /// <param name="way">Where it rolls to, in its own axes. Counts only while it is at rest.</param>
+    public void Unfold(bool isOut, Vector3 way)
+    {
+        _isOut = isOut;
+        _roll.Choose(way);
+    }
+
+    /// <summary>Every frame.</summary>
+    /// <param name="eyes">Yours, in the world.</param>
+    public void Tick(float now, float seconds, Vector3 eyes)
+    {
+        if (!_root)
         {
             return;
         }
-        _folded = Mathf.MoveTowards(_folded, goal, seconds / FoldTime);
-        float share = _folded * _folded * (3f - 2f * _folded);
-        _halves.localScale = new Vector3(1f, share, 1f);
-        _halves.gameObject.SetActive(_folded > 0f);
+        _key.Tick(now);
+        if (!_table || !_roll.Step(_isOut, seconds, RollAway.IsInWay(_root.transform.InverseTransformPoint(eyes), _roll.Way)))
+        {
+            return;
+        }
+        _table.localPosition = _roll.Place;
+        for (int i = 0; i < _halves.Length; i++)
+        {
+            _halves[i].localRotation = _hung[i] * Quaternion.Euler(-_roll.Lean(isBehind: i == 1), 0f, 0f);
+        }
+        _table.gameObject.SetActive(_roll.Gone < 1f);
     }
 
-    /// <summary>The second line of the sign. The names in it are the players' own.</summary>
+    /// <summary>The words on the sign. The names in it are the players' own.</summary>
     public void Say(string words)
     {
         if (_words && _words.text != words)
@@ -113,11 +199,12 @@ internal sealed class FoldedTable
 
     public void Remove()
     {
+        _key.Remove();
         if (_root)
         {
             Object.Destroy(_root);
         }
-        foreach (Material look in new[] { _steel, _top, _line, _red, _black, _wood })
+        foreach (Material look in _plainLooks)
         {
             Object.Destroy(look);
         }
@@ -125,93 +212,69 @@ internal sealed class FoldedTable
 
     // ---------- Building ----------
 
-    private void AddFrame()
+    /// <summary>Hangs up what this wall needs of the model, and puts the rest away.</summary>
+    private void Hang(ModelThing wall, bool isSignOnly, TextMeshProUGUI letters)
     {
-        Transform root = _root.transform;
-        for (int side = -1; side <= 1; side += 2)
+        Transform table = wall.Find("Table");
+        table.gameObject.SetActive(!isSignOnly);
+        wall.Find("Rack").gameObject.SetActive(!isSignOnly);
+        wall.Find("Door").gameObject.SetActive(isSignOnly);
+        if (!isSignOnly)
         {
-            Shape(PrimitiveType.Cube, root, new Vector3(side * 0.55f, 0.13f, Depth / 2f), new Vector3(0.05f, 0.04f, 0.36f), _steel);
-            Shape(PrimitiveType.Cube, root, new Vector3(side * 0.55f, 0.65f, Depth / 2f), new Vector3(0.04f, 1.04f, 0.05f), _steel);
-            for (int end = -1; end <= 1; end += 2)
+            _table = table;
+            _halves = new[] { wall.Find("HalfA"), wall.Find("HalfB") };
+            _hung = new[] { _halves[0].localRotation, _halves[1].localRotation };
+        }
+        _pool = wall.Find(isSignOnly ? "DoorPool" : "RackPool");
+        for (int i = 0; i < 2; i++)
+        {
+            Transform bat = wall.Find("Bat" + (i + 1)), cue = wall.Find("Cue" + (i + 1));
+            if (isSignOnly)
             {
-                Transform wheel = Shape(PrimitiveType.Cylinder, root, new Vector3(side * 0.55f, 0.055f, Depth / 2f + end * 0.14f),
-                    new Vector3(0.11f, 0.015f, 0.11f), _black);
-                wheel.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                HangAt(bat, wall.Find("DoorBat" + (i + 1)));
+                HangAt(cue, wall.Find("DoorCue" + (i + 1)));
             }
+            _cues[i] = cue;
+            // A joint in the middle of the handle, which is the place that counts for a hand.
+            Transform handle = new GameObject("Handle").transform;
+            handle.SetParent(bat.parent, false);
+            handle.localRotation = bat.localRotation;
+            handle.localPosition = bat.localPosition + bat.localRotation * Handle;
+            bat.SetParent(handle, false);
+            bat.localPosition = -Handle;
+            bat.localRotation = Quaternion.identity;
+            _bats[i] = handle;
         }
-        Shape(PrimitiveType.Cube, root, new Vector3(0f, 0.13f, Depth / 2f), new Vector3(1.10f, 0.04f, 0.04f), _steel);
-        Shape(PrimitiveType.Cube, root, new Vector3(0f, 1.15f, Depth / 2f), new Vector3(1.10f, 0.04f, 0.04f), _steel);
-    }
-
-    /// <summary>Hung from the top edge of the lower rim, so that they sink into the frame when the table is taken out.</summary>
-    private Transform AddHalves()
-    {
-        const float rim = 0.02f, thin = 0.002f, bottom = HalfMiddle - HalfHigh / 2f;
-        Transform halves = new GameObject("Halves").transform;
-        halves.SetParent(_root.transform, false);
-        halves.localPosition = new Vector3(0f, bottom, 0f);
-        const float middle = HalfHigh / 2f, face = FrontZ + HalfThick / 2f;
-        Shape(PrimitiveType.Cube, halves, new Vector3(0f, middle, BackZ), new Vector3(HalfWide, HalfHigh, HalfThick), _top);
-        Shape(PrimitiveType.Cube, halves, new Vector3(0f, middle, FrontZ), new Vector3(HalfWide, HalfHigh, HalfThick), _top);
-        Shape(PrimitiveType.Cube, halves, new Vector3(0f, HalfHigh - rim / 2f, face), new Vector3(HalfWide, rim, thin), _line);
-        Shape(PrimitiveType.Cube, halves, new Vector3(0f, middle, face), new Vector3(0.006f, HalfHigh, thin), _line);
-        for (int side = -1; side <= 1; side += 2)
+        if (letters)
         {
-            Shape(PrimitiveType.Cube, halves, new Vector3(side * (HalfWide - rim) / 2f, middle, face), new Vector3(rim, HalfHigh, thin), _line);
+            Transform glass = wall.Find(isSignOnly ? "DoorDisplay" : "Display");
+            _words = Line("Words", AddCanvas(glass, new Vector3(0f, 0f, 0.002f)), letters, 0f, 0f);
+            _words.rectTransform.sizeDelta = isSignOnly ? new Vector2(DoorWords, 88f) : new Vector2(RackWords, 126f);
+            _words.enableWordWrapping = true; // Some of what it says is long.
+            _words.enableAutoSizing = true;
+            _words.fontSizeMin = 20f;
+            _words.fontSizeMax = 58f;
+            _words.overflowMode = TextOverflowModes.Ellipsis;
         }
-        return halves;
     }
 
-    /// <summary>Its own middle is the middle of the handle, with the tip up and the red side into the room.</summary>
-    private Transform AddBat(Vector3 place)
+    private static void HangAt(Transform thing, Transform hook)
     {
-        Transform bat = new GameObject("Bat").transform;
-        bat.SetParent(_root.transform, false);
-        bat.localPosition = place;
-        bat.localRotation = Quaternion.Euler(0f, 0f, place.x > 0f ? -8f : 8f);
-        Shape(PrimitiveType.Cube, bat, Vector3.zero, new Vector3(0.030f, 0.10f, 0.024f), _wood);
-        Blade(bat, 0f, new Vector3(0.152f, 0.0035f, 0.160f), _wood);
-        Blade(bat, 0.005f, new Vector3(0.147f, 0.002f, 0.155f), _red);
-        Blade(bat, -0.005f, new Vector3(0.147f, 0.002f, 0.155f), _black);
-        return bat;
+        thing.localPosition = hook.localPosition;
+        thing.localRotation = hook.localRotation;
     }
 
-    private static void Blade(Transform bat, float z, Vector3 size, Material look) =>
-        Shape(PrimitiveType.Cylinder, bat, new Vector3(0f, 0.11f, z), size, look).localRotation = Quaternion.Euler(90f, 0f, 0f);
-
-    private static Transform Shape(PrimitiveType type, Transform parent, Vector3 place, Vector3 size, Material look)
-    {
-        GameObject shape = GameObject.CreatePrimitive(type);
-        Object.DestroyImmediate(shape.GetComponent<Collider>()); // At once, or you would bump into it for a moment.
-        shape.transform.SetParent(parent, false);
-        shape.transform.localPosition = place;
-        shape.transform.localScale = size;
-        shape.GetComponent<Renderer>().sharedMaterial = look;
-        return shape.transform;
-    }
-
-    /// <summary>The look of nearly everything in the game. Plain colour when this version doesn't have it.</summary>
-    private static Material Lit(Color color)
-    {
-        Shader shader = Shader.Find("MarmosetUBER");
-        return shader ? new Material(shader) { color = color, hideFlags = HideFlags.HideAndDontSave } : Markers.SolidMaterial(color);
-    }
-
-    private TextMeshProUGUI AddSign(Vector3 place, TextMeshProUGUI letters, out TextMeshProUGUI words)
+    private static Transform AddCanvas(Transform on, Vector3 place)
     {
         var made = new GameObject("Sign", typeof(RectTransform), typeof(Canvas));
         made.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace; // Without a raycaster the laser goes through it.
         Transform sign = made.transform;
-        sign.SetParent(_root.transform, false);
+        sign.SetParent(on, false);
         sign.localPosition = place;
         sign.localRotation = Quaternion.Euler(0f, 180f, 0f); // A canvas is read from behind.
         sign.localScale = Vector3.one * SignUnit;
         ((RectTransform)sign).sizeDelta = new Vector2(1000f, 260f);
-        TextMeshProUGUI title = Line("Title", sign, letters, 45f, 110f);
-        title.text = "Table tennis";
-        words = Line("Words", sign, letters, -65f, 62f);
-        words.text = "";
-        return title;
+        return sign;
     }
 
     private static TextMeshProUGUI Line(string name, Transform sign, TextMeshProUGUI letters, float y, float size)
@@ -223,6 +286,7 @@ internal sealed class FoldedTable
         line.alignment = TextAlignmentOptions.Center;
         line.richText = false; // There are names on it.
         line.color = new Color(0.72f, 0.92f, 0.96f);
+        line.text = "";
         return line;
     }
 }

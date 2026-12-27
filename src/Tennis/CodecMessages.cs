@@ -86,7 +86,9 @@ internal struct BatMessage
 {
     public BatPose Pose;
     public bool IsTracked, IsReady, IsLeft;
-    public BatKind Bat;
+    public Rubbers Bat;
+    /// <summary>Held like a pen. Like two different rubbers, this is only for a friend with 0.8.0.</summary>
+    public bool IsPen;
     public byte Sequence;
 }
 

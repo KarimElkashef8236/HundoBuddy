@@ -217,6 +217,16 @@ internal sealed partial class Watcher
                     break;
                 case NewsKind.MyStroke:
                     eye.Ahead.RemoveAll(told => told.Kind == NewsKind.MyStrokeSoon && Math.Abs(told.At - news.At) < 0.040);
+                    if (_said.TryGetValue(pc.Match.Count, out Said mine) && mine.By == pc.Me && mine.Type == Codec.HitEvent)
+                    {
+                        mine.IsBlack = news.IsBlack;
+                        _said[pc.Match.Count] = mine;
+                    }
+                    break;
+                case NewsKind.FriendStroke when _said.TryGetValue(pc.Match.Count, out Said his) && his.By != pc.Me && his.IsBlack is bool isBlack:
+                    RedHeard += isBlack ? 0 : 1;
+                    BlackHeard += isBlack ? 1 : 0;
+                    OtherSideHeard += isBlack != news.IsBlack ? 1 : 0;
                     break;
                 case NewsKind.Silence:
                     int nearest = -1;

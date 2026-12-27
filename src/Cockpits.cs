@@ -11,11 +11,13 @@ internal static class Cockpits
     // On their own, so that trouble with one of them doesn't take the others along.
     private static readonly Feature[] Parts =
     {
+        new("SeamothGrips", () => SeamothGrips.Tick(_driven), SeamothGrips.Reset), // First, the hands lie on them.
         new("SeamothSticks", SeamothSticks.Tick, SeamothSticks.Reset),
         new("CockpitButtons", () => CockpitButtons.Tick(_driven), CockpitButtons.Remove),
         new("CockpitTriggers", () => CockpitTriggers.Tick(_driven), CockpitTriggers.Reset),
         new("PrawnLamp", PrawnLamp.Tick, PrawnLamp.Reset),
         new("SteelFist", () => SteelFist.Tick(_driven), SteelFist.Reset),
+        new("GrabHandles", GrabHandles.Tick, GrabHandles.Reset),
     };
 
     private static Vehicle _driven;
@@ -23,12 +25,15 @@ internal static class Cockpits
     public static void Bind(ConfigFile config)
     {
         SeamothSticks.Bind(config);
+        SeamothGrips.Bind(config);
         CockpitButtons.Bind(config);
         SteelFist.Bind(config);
+        GrabHandles.Bind(config);
     }
 
     public static void Register()
     {
+        VehicleList.Register();
         PrawnLamp.Register();
         SteelFist.Register();
         if (Hooks.SubmersedVr)

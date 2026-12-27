@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using HarmonyLib;
+using HundoBuddy.Art;
 using UnityEngine;
 
 namespace HundoBuddy;
@@ -88,6 +89,7 @@ internal static class HelmPad
                 bool works = plate.Button.enabled && (_motor.engineOn || !Speeds.Contains(plate)) && !starting
                              && !(engine && _justPressed(_engine));
                 FingerPlate.Look look = plate.IsMissing ? FingerPlate.Look.Missing : works ? FingerPlate.Look.Ready : FingerPlate.Look.Off;
+                plate.Sound = !engine ? SoundStock.Button : _motor.engineOn ? SoundStock.SwitchOff : SoundStock.SwitchOn;
                 FingerPad.Show(plate, look, starting ? 0.35f + 0.65f * Mathf.PingPong(now * 2f, 1f) : FingerPad.Alpha(look), now);
             }
         }

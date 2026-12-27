@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using HundoBuddy;
 using HundoBuddy.Tennis;
 using static HundoBuddyTests.Program;
 
@@ -63,9 +64,6 @@ internal static partial class RobotTests
             $"club {even:F0} % at B ({strokes:F1} strokes a rally), strong {best:F0} % ({strongStrokes:F1})");
     }
 
-    /// <summary>As the conductor does it: more mistakes after a point that it won, fewer after one that it lost.</summary>
-    private static double Follow(double errors, bool hasLost) => Math.Max(1.0, Math.Min(2.5, errors * (hasLost ? 0.9 : 1.15)));
-
     private static void Friendly()
     {
         int count = IsLong ? 150 : 10;
@@ -78,7 +76,7 @@ internal static partial class RobotTests
             int points = 0;
             table.OnPoint = who =>
             {
-                robot.Errors = Follow(robot.Errors, who == Side.A);
+                robot.Errors = TableTennis.FriendlyErrors(robot.Errors, who == Side.A);
                 if (++points > 20)
                 {
                     won[k] += who == Side.A ? 1 : 0;

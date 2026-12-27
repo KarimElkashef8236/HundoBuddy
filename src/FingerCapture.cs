@@ -72,6 +72,7 @@ internal static class FingerCapture
                 into.Flags |= HandCodec.FlagRight;
             }
             InHand.CloseFingers(into);
+            BarHands.CloseFingers(into);
         }
         catch (Exception e)
         {

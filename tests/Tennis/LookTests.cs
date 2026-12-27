@@ -22,6 +22,7 @@ internal static class LookTests
         Quiet();
         SoundTests.Run();
         PanelTests.Run();
+        CourtTests.Run();
         LookPictures.Write();
     }
 
@@ -50,7 +51,7 @@ internal static class LookTests
         string broken = string.Join(", ", all.Where(one => !IsSound(one.Value)).Select(one => one.Key));
         Check("every shape is whole", broken.Length == 0, broken);
 
-        string[] solid = { "ball", "marks", "bat glove", "bat AllRound", "bat Spinny", "bat Slow", "glove Open", "glove Closed", "glove Points" };
+        string[] solid = { "ball", "marks", "bat glove", "bat AllRound", "bat Spinny", "bat Slow", "bat LongPimples", "bat Anti", "glove Open", "glove Closed", "glove Points" };
         // The hollow end of a sleeve faces in, that is 1 % of a glove. A single finger the wrong way round would be 5 %.
         string inside = string.Join(", ", solid.Where(name => Outward(all[name]) < (name.Contains("glove") ? 0.98 : 1.0)).Select(name => $"{name} {Outward(all[name]):0.00}"));
         Check("every side faces out", inside.Length == 0, inside);

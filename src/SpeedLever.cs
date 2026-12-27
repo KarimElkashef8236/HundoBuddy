@@ -1,6 +1,6 @@
 using System;
 using BepInEx.Configuration;
-using TMPro;
+using HundoBuddy.Art;
 using UnityEngine;
 
 namespace HundoBuddy;
@@ -33,10 +33,8 @@ internal static class SpeedLever
     private static float _swing = 200f;      // Degrees a second when it moves by itself.
     private static float _settles = 0.12f, _settlesAtStop = 0.6f; // Seconds before it follows. Longer while pilots change.
     private static float _loud = 1f, _twice = 0.2f;
-    private static string _clickSound = "event:/sub/cyclops/interface_select", _bellSound = "event:/sub/rocket/lift_beep";
 
     private static ConfigEntry<bool> _enabled;
-    private static FMODAsset _click, _bell;
 
     private static SubRoot _ship;
     private static CyclopsMotorMode _motor;
@@ -74,7 +72,7 @@ internal static class SpeedLever
     /// Whether there is a lever, so cruise control keeps the speed while a hand steers. Tick stops for good after repeated
     /// errors. Then the lever is gone, and cruise control has to be what it is without one.
     /// </summary>
-    public static bool On => _enabled.Value && Time.frameCount - _tickedIn <= 2;
+    public static bool On => _enabled.Value && Time.frameCount - _tickedIn <= 2 && !ModelStock.HasFailed(LeverLook.Model);
 
     /// <summary>Whether you asked the pilot's game for a speed a moment ago. You needn't be told what comes of it.</summary>
     public static bool Asked => Time.unscaledTime - _askedAt < AnswerWithin + 1f;
@@ -88,6 +86,7 @@ internal static class SpeedLever
             _hand = -1; // The desk takes a hand away without a word when something went wrong in it.
         }
         SubRoot ship = On ? ShipLife.Aboard() : null;
+        ship = ship && ModelStock.IsReady(LeverLook.Model) ? ship : null;
         if (!ReferenceEquals(ship, _ship) || (_look != null && !_look.Exists))
         {
             Leave();
@@ -102,7 +101,11 @@ internal static class SpeedLever
         }
         float now = Time.unscaledTime;
         Follow(now);
-        if (_hand < 0)
+        if (_hand >= 0)
+        {
+            BarHands.Hold(_hand, _look.Arm, LeverLook.Grip);
+        }
+        else
         {
             float rest = LeverRules.AngleOf(_waits ? _asked : _order);
             _angle = Mathf.MoveTowards(_angle, rest, _swing * Time.deltaTime);
@@ -115,7 +118,7 @@ internal static class SpeedLever
         if (now >= _bellAt)
         {
             _bellAt = float.PositiveInfinity;
-            FMODUWE.PlayOneShot(_bell, _look.Place, _loud);
+            SoundStock.Play(SoundStock.Bell, _look.Place, _loud);
         }
     }
 
@@ -135,11 +138,8 @@ internal static class SpeedLever
         {
             return;
         }
-        _click ??= GameSounds.Asset(_clickSound);
-        _bell ??= GameSounds.Asset(_bellSound);
-        var display = ship.GetComponentInChildren<CyclopsHelmHUDManager>(true);
         _id = NitroxBridge.SharedId(ship);
-        _look = new LeverLook(ship, display ? display.depthText : null);
+        _look = new LeverLook(ship);
         _order = _next = ShipCruise.Order(ship, _motor);
         _angle = LeverRules.AngleOf(_order);
         _drawn = float.NaN;
@@ -188,7 +188,7 @@ internal static class SpeedLever
     {
         _order = _next = order;
         _look.Light(order);
-        FMODUWE.PlayOneShot(_bell, _look.Place, _loud);
+        SoundStock.Play(SoundStock.Bell, _look.Place, _loud);
         _bellAt = now + _twice;
     }
 
@@ -313,7 +313,7 @@ internal static class SpeedLever
                 _place = place;
                 _placedAt = now;
                 Haptics.Buzz((Haptics.Hand)hand, 0.04f, 130f, 0.8f);
-                FMODUWE.PlayOneShot(_click, _look.Place, _loud);
+                SoundStock.Play(place is SpeedOrder.Astern or SpeedOrder.Flank ? SoundStock.Stop : SoundStock.Detent, _look.Place, _loud);
             }
             _angle = LeverRules.Drawn(angle, _place);
             if (_place != _given && now - _placedAt >= _rests)

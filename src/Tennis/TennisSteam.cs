@@ -65,6 +65,9 @@ internal static class TennisSteam
     /// <summary>Y, B and SteamVR's own menu button, on whichever controller. Null when there is no such button.</summary>
     internal static Func<bool> Y, B, Menu;
 
+    /// <summary>The lower button of the left and of the right controller, for a guest of the hall. Null when there is none.</summary>
+    internal static Func<bool> X, A;
+
     private static bool _resolved, _found, _isBound;
     private static MethodInfo _pose, _button, _stick;
     private static Type _hands, _openVr, _steamVr;
@@ -111,6 +114,8 @@ internal static class TennisSteam
             Y = Read<bool>(Source(_button, "PDA", "Any"), "state");
             B = Read<bool>(Source(_button, "Exit", "Any"), "state");
             Menu = Read<bool>(Source(_button, "UIMenu", "Any"), "state");
+            X = Read<bool>(Source(_button, "Reload", "Any"), "state");
+            A = Read<bool>(Source(_button, "AltTool", "Any"), "state");
             _isBound = Hands[0].Place != null && Hands[1].Place != null && (Y ?? B ?? Menu) != null;
         }
         return _isBound;

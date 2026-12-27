@@ -16,6 +16,9 @@ internal enum TalkKind : byte
     FriendOffers,  // Rules, Help and KeptMatch say what.
 }
 
+/// <summary>What the winner of the lot wants before a match. With the other end, the friend serves first.</summary>
+internal enum Lot : byte { None, Serve, Receive, OtherEnd }
+
 /// <summary>Something the talk at the table has decided, for the game to carry out.</summary>
 internal struct TalkNews
 {
@@ -73,6 +76,8 @@ internal sealed partial class TennisTalk
     private uint _matchId, _matchBefore;
     private bool _haveSwapped; // This match began with both of us changing places.
     private bool _asksLater;   // Somebody was to be asked while nobody could be told where I stand.
+    private bool? _hasWonLot;  // For my next offer. Drawn once, or somebody would ask again until they win.
+    private TableMessage _yes; // What I said yes with, in case it got lost.
 
     public TennisTalk(int seed)
     {
@@ -93,6 +98,9 @@ internal sealed partial class TennisTalk
 
     /// <summary>Who served first in the match that is over, so that the other one does in the next. None: by chance.</summary>
     public Side LastFirst { get; set; }
+
+    /// <summary>The friend's HundoBuddy also lets the winner of the lot choose. An older one can only follow my choice.</summary>
+    public bool IsFriendNew { get; set; }
 
     /// <summary>A match with the opponent has begun and hasn't been left.</summary>
     public bool HasMatch { get; private set; }
@@ -156,22 +164,21 @@ internal sealed partial class TennisTalk
     /// <summary>Whether this player's HundoBuddy speaks another language at the table.</summary>
     public bool IsOther(ushort id) => Find(id)?.IsOther == true;
 
-    /// <summary>How many bats are taken from the folded table.</summary>
-    public int BatsOut
-    {
-        get
-        {
-            int taken = End != Side.None ? 1 : 0;
-            foreach (Friend friend in _friends)
-            {
-                taken += IsHere(friend) && friend.End != Side.None ? 1 : 0;
-            }
-            return Math.Min(taken, 2);
-        }
-    }
-
     /// <summary>Somebody else in this ship stands at the table.</summary>
     public bool IsFriendAtTable => At(Side.A) != null || At(Side.B) != null;
+
+    /// <summary>The same, by their numbers in Nitrox.</summary>
+    public void FriendsAtTable(List<ushort> ids)
+    {
+        if (At(Side.A) is Friend a)
+        {
+            ids.Add(a.Id);
+        }
+        if (At(Side.B) is Friend b)
+        {
+            ids.Add(b.Id);
+        }
+    }
 
     /// <summary>Where the folded table stands. Whoever was in the session first decides.</summary>
     public byte Spot
@@ -307,6 +314,7 @@ internal sealed partial class TennisTalk
         HasMatch = false;
         _haveSwapped = false;
         LastFirst = Side.None;
+        _hasWonLot = null;
         _mine = _theirs = _start = default;
         _answered = 0;
     }

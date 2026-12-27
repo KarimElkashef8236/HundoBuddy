@@ -25,6 +25,55 @@ internal static class Program
 
     private static string Setting(string name, string fallback) => Environment.GetEnvironmentVariable(name) is string s && s.Length > 0 ? s : fallback;
 
+    // Made when it is asked for: before Main has said where to look, the types in it can't be loaded.
+    private static Action[] All => new Action[]
+    {
+        CodecTests.Run, CompatTests.Run, RideTests.Run, ShipTests.Run, ShipHullTests.Run,
+        ShipFiresTests.Run, ShipSystemsTests.Run, HelmWheelTests.Run, HelmControlsTests.Run, ShipInteriorTests.Run,
+        ShipCrewTests.Run, ShipLifeTests.Run, ShipHomeTests.Run, ShipWorkshopTests.Run, SeaMapTests.Run,
+        LookoutTests.Run, ShipHandsTests.Run, OutsideScreenTests.Run, ShipMachinesTests.Run, ShipGardenTests.Run,
+        PeerMailTests.Run, PhotoWallTests.Run, ShipsLogTests.Run, GlideMapTests.Run, GlideTogetherTests.Run,
+        ToolsTogetherTests.Run, ToolsInHandTests.Run, VehiclesTogetherTests.Run, VehiclesInHandTests.Run, WorldTogetherTests.Run,
+        HandDeskTests.Run, HandBarTests.Run, RadioSetTests.Run, HoldTightTests.Run, HelmCrewTests.Run, HomeComfortsTests.Run,
+        CockpitsTests.Run, GiveAndTakeTests.Run, ToolBeltTests.Run, RescueTests.Run, SensesTests.Run,
+        PlaytimeTests.Run, HullDockTests.Run, ShipPetTests.Run, BoardGamesTests.Run, ShipOutfitTests.Run,
+        NightSkyTests.Run, BodyTests.Run, QueueTests.Run, KillTests.Run, NoticeTests.Run,
+        ChatTests.Run, WireTests.Run, SmallFixTests.Run, SocialTests.Run, OwnSoundTests.Run,
+    };
+
+    // Shared out first and in this order, so that the four parts take equally long: the shortest of the second row goes with
+    // the longest of the first one.
+    private static readonly string[] Longest =
+    {
+        "PoolRobotTests", "PoolTwoPlayers", "PoolEveningTests", "PoolStrokeTests",
+        "SwingTests", "PoolAidsTests", "PoolTouchTests", "RobotTests",
+    };
+
+    private static int PlaceOf(Action run)
+    {
+        int place = Array.IndexOf(Longest, run.Method.DeclaringType.Name);
+        return place >= 0 ? place : Longest.Length;
+    }
+
+    private static void RunAll(int part, int parts)
+    {
+        bool isTimed = Environment.GetEnvironmentVariable("HUNDO_TIMES") != null;
+        Action[] order = All.Concat(TableTennisTests.Parts).Concat(PoolTests.Parts).OrderBy(PlaceOf).ToArray();
+        for (int i = 0; i < order.Length; i++)
+        {
+            if (i % parts != part)
+            {
+                continue;
+            }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            order[i]();
+            if (isTimed)
+            {
+                Console.WriteLine($"TIME {clock.Elapsed.TotalSeconds:0.0} {order[i].Method.DeclaringType.Name}");
+            }
+        }
+    }
+
     private static int Main(string[] args)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -56,65 +105,28 @@ internal static class Program
             switch (which)
             {
                 case "all":
-                    CodecTests.Run();
-                    CompatTests.Run();
-                    RideTests.Run();
-                    ShipTests.Run();
-                    ShipHullTests.Run();
-                    ShipFiresTests.Run();
-                    ShipSystemsTests.Run();
-                    HelmWheelTests.Run();
-                    HelmControlsTests.Run();
-                    ShipInteriorTests.Run();
-                    ShipCrewTests.Run();
-                    ShipLifeTests.Run();
-                    ShipHomeTests.Run();
-                    ShipWorkshopTests.Run();
-                    SeaMapTests.Run();
-                    LookoutTests.Run();
-                    ShipHandsTests.Run();
-                    OutsideScreenTests.Run();
-                    ShipMachinesTests.Run();
-                    ShipGardenTests.Run();
-                    PeerMailTests.Run();
-                    PhotoWallTests.Run();
-                    ShipsLogTests.Run();
-                    GlideMapTests.Run();
-                    GlideTogetherTests.Run();
-                    ToolsTogetherTests.Run();
-                    ToolsInHandTests.Run();
-                    VehiclesTogetherTests.Run();
-                    VehiclesInHandTests.Run();
-                    WorldTogetherTests.Run();
-                    HandDeskTests.Run();
-                    HoldTightTests.Run();
-                    HelmCrewTests.Run();
-                    HomeComfortsTests.Run();
-                    CockpitsTests.Run();
-                    GiveAndTakeTests.Run();
-                    ToolBeltTests.Run();
-                    RescueTests.Run();
-                    SensesTests.Run();
-                    PlaytimeTests.Run();
-                    HullDockTests.Run();
-                    ShipPetTests.Run();
-                    BoardGamesTests.Run();
-                    TableTennisTests.Run();
-                    NightSkyTests.Run();
-                    BodyTests.Run();
-                    QueueTests.Run();
-                    KillTests.Run();
-                    NoticeTests.Run();
-                    ChatTests.Run();
-                    WireTests.Run();
-                    SmallFixTests.Run();
-                    SocialTests.Run();
+                    RunAll(0, 1);
+                    break;
+                // The same in four parts, to run side by side.
+                case "all-1":
+                case "all-2":
+                case "all-3":
+                case "all-4":
+                    RunAll(which[4] - '1', 4);
                     break;
                 case "tennis":
                     TableTennisTests.Run();
                     break;
                 case "tennis-long":
                     TableTennisTests.RunLong();
+                    break;
+                case "pool":
+                    PoolTests.Run(args.Length > 1 ? args[1] : ""); // Or only one of its files: pool PoolEveningTests
+                    break;
+                case "art":
+                    ArtTests.Run();
+                    HallLightTests.Run();
+                    GamesWallTests.Run();
                     break;
                 // Hooks can only be installed once per process, so each setup is its own run.
                 case "hooks-vr":
@@ -124,7 +136,7 @@ internal static class Program
                     HookTests.Run(submersedVr: false);
                     break;
                 default:
-                    Console.WriteLine($"Unknown test group '{which}'. Use all, tennis, tennis-long, hooks-vr or hooks-flat.");
+                    Console.WriteLine($"Unknown test group '{which}'. Use all, art, tennis, tennis-long, pool, hooks-vr or hooks-flat.");
                     return 2;
             }
         }

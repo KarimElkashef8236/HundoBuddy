@@ -6,7 +6,8 @@ namespace HundoBuddy;
 
 /// <summary>
 /// What is on the Seaglide's map in VR besides the ground: you as an arrow that points where you look, your friends as
-/// arrows in the colour they have in Nitrox, and the Cyclops, vehicles, beacons, signals and "look here" markers.
+/// divers in the colour they have in Nitrox, figures of the Cyclops and the vehicles, and beacons, signals and "look here"
+/// markers. Until the figures have been read, arrows and balls take their place.
 ///
 /// The game's own map only has a flat dot in its middle. It doesn't say which way you face, and nothing else is on it.
 ///
@@ -24,8 +25,9 @@ internal static class GlideMapMarks
         public Transform Thing;
         public Color Color;
         public string FullName, Name;
-        public bool Seen;
+        public bool Seen, IsSuit, IsFigure;
         public float Order;
+        public Vector3 Faces;     // Which way a pin looks.
         public Vector3 Sea;       // Where it is, in metres from where the ground's own measure starts.
         public Vector3 At;        // Where it is on the disc.
         public GlideMapRules.Spot Spot;
@@ -43,6 +45,8 @@ internal static class GlideMapMarks
     // Can be changed while the game runs, to try things out. Metres on the disc.
     private static float _ownSize = 0.013f, _friendSize = 0.011f, _pointerSize = 0.009f; // Half as long as the arrow.
     private static float _dot = 0.01f, _markerDot = 0.013f, _smallDot = 0.007f;
+    private static float _diver = 0.028f, _seamoth = 0.018f, _prawn = 0.02f, _pin = 0.022f; // Figures: how long or high.
+    private static float _mostLean = 0.7f; // How far a pin may lean, as an angle.
     private static Vector3 _cyclops = new(12f, 12f, 54f); // Metres of sea: it is to scale.
     private static float _stem = 0.0012f;
     private static float _labelUp = 0.016f, _depthLabelAside = 0.008f;
@@ -132,7 +136,7 @@ internal static class GlideMapMarks
             if (inside)
             {
                 mark.Dot.localPosition = mark.At;
-                Shape(mark, scale);
+                Shape(mark, scale, eyes.transform.position);
                 Stand(mark.Stem, at, mark.OverGround, mark.Ground);
             }
             else
@@ -146,8 +150,32 @@ internal static class GlideMapMarks
         PlaceLabels(eyes.transform);
     }
 
-    private static void Shape(Mark mark, float scale)
+    private static void Shape(Mark mark, float scale, Vector3 eyes)
     {
+        if (mark.IsFigure)
+        {
+            switch (mark.Kind)
+            {
+                case Kind.Friend:
+                    mark.Dot.localScale = Vector3.one * _diver;
+                    Turn(mark.Dot, mark.Thing.forward);
+                    break;
+                case Kind.Cyclops:
+                    mark.Dot.localScale = Vector3.one * (Figures.CyclopsLength * scale); // It is to scale.
+                    Turn(mark.Dot, -mark.Thing.forward); // Its bow is at the back of its own axes.
+                    break;
+                case Kind.Vehicle:
+                    mark.Dot.localScale = Vector3.one * (mark.IsSuit ? _prawn : _seamoth);
+                    Turn(mark.Dot, mark.Thing.forward);
+                    break;
+                default:
+                    mark.Dot.localScale = Vector3.one * _pin;
+                    mark.Faces = MapRules.PinFaces(_board.InverseTransformPoint(eyes) - mark.At, mark.Faces, _mostLean);
+                    mark.Dot.localRotation = Quaternion.LookRotation(mark.Faces, Vector3.up);
+                    break;
+            }
+            return;
+        }
         switch (mark.Kind)
         {
             case Kind.Friend:
@@ -263,6 +291,7 @@ internal static class GlideMapMarks
         {
             mark.Seen = false;
         }
+        Figures.Want();
         LookForFriends();
         LookForPings();
         foreach (KeyValuePair<int, Mark> known in Known)
@@ -354,21 +383,22 @@ internal static class GlideMapMarks
             {
                 name = Language.main.Get(PingManager.sCachedPingTypeTranslationStrings.Get(ping.pingType));
             }
-            See(ping.GetInstanceID(), kind, thing, name, color);
+            See(ping.GetInstanceID(), kind, thing, name, color, ping.pingType == PingType.Exosuit);
         }
     }
 
-    private static void See(int key, Kind kind, Transform thing, string name, Color color)
+    private static void See(int key, Kind kind, Transform thing, string name, Color color, bool isSuit = false)
     {
         if (!Known.TryGetValue(key, out Mark mark))
         {
             Known[key] = mark = new Mark { Kind = kind };
         }
-        else if (mark.Color != color || mark.Kind != kind)
+        else if (mark.Color != color || mark.Kind != kind || (Figures.AreReady && !mark.IsFigure && FigureOf(mark) != null))
         {
-            Remove(mark); // It is made again in its new colour.
+            Remove(mark); // It is made again in its new colour, or as a figure.
             mark.Kind = kind;
         }
+        mark.IsSuit = isSuit;
         mark.Seen = true;
         mark.Thing = thing; // Nitrox makes a new body when someone rejoins.
         mark.Color = color;
@@ -403,7 +433,13 @@ internal static class GlideMapMarks
             if (!mark.Dot)
             {
                 Material look = Look(mark.Color);
-                mark.Dot = mark.Kind == Kind.Friend ? MakeArrow(mark.Color) : Markers.MakeDot(_board, look);
+                string figure = FigureOf(mark);
+                mark.Dot = figure != null ? Figures.Make(figure, _board, look) : null;
+                mark.IsFigure = mark.Dot;
+                if (!mark.Dot)
+                {
+                    mark.Dot = mark.Kind == Kind.Friend ? MakeArrow(mark.Color) : Markers.MakeDot(_board, look);
+                }
                 mark.Pointer = MakeArrow(mark.Color);
                 mark.Stem = MakeStem();
                 Hide(mark);
@@ -413,11 +449,21 @@ internal static class GlideMapMarks
 
     // ---------- Making them ----------
 
+    /// <summary>Beacons and signals stay balls.</summary>
+    private static string FigureOf(Mark mark) => mark.Kind switch
+    {
+        Kind.Friend => Figures.Swimming,
+        Kind.Cyclops => Figures.Cyclops,
+        Kind.Vehicle => Figures.Of(mark.IsSuit),
+        Kind.Marker => Figures.Pin,
+        _ => null,
+    };
+
     private static Material Look(Color color)
     {
         if (!Looks.TryGetValue(color, out Material look) || !look)
         {
-            Looks[color] = look = Markers.SolidMaterial(color);
+            Looks[color] = look = color.a < 1f ? Markers.SolidMaterial(color) : Figures.Look(color); // Lines are see-through.
         }
         return look;
     }
@@ -475,6 +521,7 @@ internal static class GlideMapMarks
         if (mark.Stem) UnityEngine.Object.Destroy(mark.Stem.gameObject);
         if (mark.Pointer) UnityEngine.Object.Destroy(mark.Pointer.gameObject);
         mark.Dot = mark.Stem = mark.Pointer = null;
+        mark.IsFigure = false;
         GlideMapLabels.GiveBack(ref mark.Label);
     }
 

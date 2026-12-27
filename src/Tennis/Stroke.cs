@@ -7,6 +7,8 @@ internal struct StrokeFacts
 {
     /// <summary>Metres per second across the face.</summary>
     public double Impact;
+    /// <summary>How fast the ball gets away from the blade by itself, m/s along the normal.</summary>
+    public double Away;
     /// <summary>Of the ball afterwards.</summary>
     public double Kmh, TurnsPerSecond;
     /// <summary>How far the help turned the ball. 0 also when it only made a serve faster or slower.</summary>
@@ -27,40 +29,49 @@ internal static class Stroke
     // Nobody strikes harder. More than this is the tracking that jumped.
     private const double MostSpeed = 45.0, MostSpin = 1000.0;
 
-    // m/s, how fast the ball gets away from the blade at least, and in free play from one that is held flat below it.
-    private const double Away = 0.1, Hop = 0.8;
-    private const double Flat = 0.7;           // Upward part of the normal: up to 45 degrees.
+    private const double Away = 0.1;           // m/s, how fast the ball gets away from the blade at least.
 
     private const double Radians = Math.PI / 180.0;
     private const int Steps = 6;               // Of the help for a return, up and down.
     private const double InsideLine = 0.04;    // Metres. A ball that goes out sideways is turned to here.
     private const byte Lands = 0, NetAndLands = 1, OwnSide = 2, NetAndOwnSide = 3, NetAndOut = 5, WallFirst = 9;
 
-    public static Bat BatOf(BatKind kind) => kind == BatKind.Spinny ? Bat.Spinny : kind == BatKind.Slow ? Bat.Slow : Bat.AllRound;
+    public static Bat BatOf(BatKind kind) => kind switch
+    {
+        BatKind.Spinny => Bat.Spinny,
+        BatKind.Slow => Bat.Slow,
+        BatKind.LongPimples => Bat.LongPimples,
+        BatKind.Anti => Bat.Anti,
+        _ => Bat.AllRound,
+    };
 
-    /// <summary>How much of the swing counts.</summary>
-    public static double Share(BatKind kind) => kind == BatKind.Slow ? TennisNumbers.SlowShare : 1.0;
+    /// <summary>How much of the swing counts. That it isn't all with the slow bat is a help, no rubber, so "Real" has it all.</summary>
+    public static double Share(BatKind kind, HelpLevel help) => kind == BatKind.Slow && help != HelpLevel.Off ? TennisNumbers.SlowShare : 1.0;
 
     /// <summary>The ball after the hit, with the help. False when bat and ball move apart. The result isn't packed yet.</summary>
     /// <remarks>
     /// The slow bat only counts a part of the swing, but it is drawn with all of it. So a ball that flees from it never leaves
-    /// slower than the blade that one sees, or it would go through. And when somebody bounces the ball on the bat for fun, it
-    /// never comes to rest but goes on hopping 3 cm high, because nothing here can lie on a bat.
+    /// slower than the blade that one sees, or it would go through. Whether it only hops so little that it comes to lie on the
+    /// bat is for the caller to say, see <see cref="OnBat"/>.
     /// </remarks>
-    public static bool Strike(in Contact contact, BatKind bat, Side by, HitKind kind, HelpLevel help, out Launch launch, out StrokeFacts facts)
+    public static bool Strike(in Contact contact, Rubbers bat, Side by, HitKind kind, HelpLevel help, out Launch launch, out StrokeFacts facts)
     {
-        double share = Share(bat);
-        launch = new Launch { P = contact.Ball, V = contact.BallSpeed, W = contact.BallSpin, By = by, Kind = kind };
+        BatKind rubber = bat.Of(contact.IsRed);
+        double share = Share(rubber, help);
+        // A ball that came in over the rim starts on the face, or it would be in the blade and fall through.
+        V3 from = contact.Deep > 0.0 ? V3.Add(contact.Ball, contact.Normal, contact.Deep) : contact.Ball;
+        launch = new Launch { P = from, V = contact.BallSpeed, W = contact.BallSpin, By = by, Kind = kind };
         facts = default;
         if (!(V3.Dot(contact.PointSpeed - contact.BallSpeed, contact.Normal) > 0.0))
         {
             return false;
         }
-        Ball.RacketHit(BatOf(bat), ref launch.V, ref launch.W, contact.Normal, contact.BladeSpeed * share, contact.Turning * share, contact.Arm);
-        double least = kind == HitKind.Free && contact.Normal.z > Flat ? Hop : Away, away = V3.Dot(launch.V - contact.PointSpeed, contact.Normal);
-        if (away < least)
+        Ball.RacketHit(BatOf(rubber), ref launch.V, ref launch.W, contact.Normal, contact.BladeSpeed * share, contact.Turning * share, contact.Arm);
+        GiveWay(ref launch.V, contact, share);
+        facts.Away = V3.Dot(launch.V - contact.PointSpeed, contact.Normal);
+        if (facts.Away < Away)
         {
-            launch.V = V3.Add(launch.V, contact.Normal, least - away);
+            launch.V = V3.Add(launch.V, contact.Normal, Away - facts.Away);
         }
         launch.V = Shortened(launch.V, MostSpeed);
         launch.W = Shortened(launch.W, MostSpin);
@@ -77,6 +88,27 @@ internal static class Stroke
         facts.TurnsPerSecond = launch.W.Len / (2.0 * Math.PI);
         facts.Card = Flight.CardOf(launch, false, out _);
         return true;
+    }
+
+    /// <summary>The same touch for a ball that comes to lie: how it begins to roll is less than what three pictures tremble.</summary>
+    public static void Softly(ref Contact contact, Rubbers bat, Side by, HelpLevel help, out Launch launch)
+    {
+        contact = contact.Calmed();
+        Strike(contact, bat, by, HitKind.Toss, help, out launch, out _); // Nobody aims with it.
+    }
+
+    // Beside its middle the bat gives way, and the ball gets less back. A few per cent, but it is there. Not in RacketHit, which
+    // the computer turns round to find its stroke.
+    private static void GiveWay(ref V3 speed, in Contact contact, double share)
+    {
+        double up = Math.Max(0.0, contact.Along) / 0.056, aside = contact.Across / 0.060;
+        double gives = TennisNumbers.GivesAtTip * up * up + TennisNumbers.GivesAside * aside * aside;
+        if (gives > 0.0)
+        {
+            V3 blade = contact.PointSpeed * share;
+            double came = V3.Dot(blade - contact.BallSpeed, contact.Normal), goes = V3.Dot(speed - blade, contact.Normal);
+            speed = V3.Add(speed, contact.Normal, (goes - gives * came) / (1.0 + gives) - goes);
+        }
     }
 
     private static V3 Shortened(V3 v, double most)

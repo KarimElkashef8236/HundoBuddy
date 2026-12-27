@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using HundoBuddy.Halls;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.XR;
@@ -30,10 +31,12 @@ internal static class TennisHub
     private const int LongestSilence = 10;    // Frames.
     private const double LongestFrame = 0.1;  // Seconds. After that nobody knows which way the bat took.
 
-    private static readonly HookGuard Guard = new("table tennis");
+    private static readonly HookGuard Guard = new("table tennis"), Visits = new("a guest of the tennis hall");
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static readonly UnityAction Handler = BeforeRender; // The same one every time, or it couldn't be taken off again.
     private static readonly BuzzLine Buzzes = new();
+    private static readonly TableKnock Knock = new();
+    private static readonly RollingBall Rolling = new();
 
     // If a bat ever lags one picture behind the hand, Unity draws without what this handler moves. Then this has to be
     // true: everything happens right behind SteamVR's own handler instead.
@@ -44,6 +47,7 @@ internal static class TennisHub
     private static bool _isOn, _isFresh, _wasLocked;
     private static int _frame, _calledAt, _jumps;
     private static double _last, _rate;
+    private static double _toldTremble, _toldAt; // How much a held bat trembles, as it was written to the log.
 
     /// <summary>The conductor puts the match or the ball machine here. Null: nobody plays.</summary>
     internal static PlayFrame Play;
@@ -55,12 +59,15 @@ internal static class TennisHub
     internal static Action OnBroken;
 
     /// <summary>The settings that are needed here: your bat, how strong it vibrates, and steps with the stick.</summary>
-    internal static BatKind Bat;
+    internal static Rubbers Bat;
     internal static float Vibration = 1f;
     internal static bool MayStep = true;
 
     /// <summary>False once it failed too often. Then nobody may take a bat.</summary>
     internal static bool IsFine => Guard.On;
+
+    /// <summary>The same for a guest. He has a count of his own: a mistake of the pool mustn't cost anybody the table tennis.</summary>
+    internal static bool MayVisit => Guard.On && Visits.On;
 
     /// <summary>The last frame in which the hands and their buttons were read.</summary>
     internal static int DrawnAt { get; private set; } = -1;
@@ -166,8 +173,10 @@ internal static class TennisHub
     private static void Break()
     {
         Plugin.Log.LogError("Table tennis failed too often and is off until the game starts again.");
+        IHallGuest guest = TennisStand.Guest;
         TennisStand.Give();
         Stop();
+        SendAway(guest);
         try
         {
             OnBroken?.Invoke();
@@ -187,6 +196,11 @@ internal static class TennisHub
         {
             return;
         }
+        if (TennisStand.HasGuest)
+        {
+            Visit(now, shown, seconds);
+            return;
+        }
         TennisStand.TakePlace();
         TennisStand.Walk(MayStep ? TennisHands.Stick : Vector2.zero, (float)seconds);
         TennisStand.Nail();
@@ -199,7 +213,8 @@ internal static class TennisHub
         input.IsReady = isLocked && !TennisHands.IsTuning && !TennisStand.IsTurning;
         input.WorldSeconds = DayNightCycle.main ? DayNightCycle.main.timePassed : 0;
         input.Rate = Rate(seconds);
-        input.IsLeft = TennisHands.IsLeft; // For the friend, who sees which hand has the bat.
+        input.IsLeft = TennisHands.IsLeft; // For the friend, who sees which hand has the bat, and how.
+        input.IsPen = TennisHands.IsPen;
         _jumps = TennisStand.Jumps;
         _wasLocked = isLocked;
         TennisHands.Read(now, shown, ref input);
@@ -213,10 +228,59 @@ internal static class TennisHub
             picture.MyBatSolid = input.Bat.IsValid ? 1.0 : 0.5;
         }
         _isFresh = false; // Only now: a path that nobody has heard of yet is still new.
-        TennisLook.DrawOwn(in picture, in input.Hand, Bat, TennisHands.IsLeft, IsAtPanel());
+        TennisLook.DrawOwn(in picture, in input.Hand, Bat, TennisHands.IsLeft, TennisHands.IsPen, IsAtPanel());
         TennisLook.DrawMatch(in picture, shown);
         Tell(in input, in picture, lead);
+        Touch(in input, in picture, lead);
         Vibrate(now, seconds);
+    }
+
+    // ---------- A guest ----------
+
+    /// <summary>One picture for a game that isn't the tennis. The rig stands, and from there on it does everything itself.</summary>
+    private static void Visit(double now, double shown, double seconds)
+    {
+        IHallGuest guest = TennisStand.Guest;
+        try
+        {
+            TennisStand.TakePlace();
+            TennisStand.Nail();
+            bool isLocked = TennisStand.IsLocked;
+            var frame = new HallFrame
+            {
+                Now = now, Shown = shown, Seconds = (float)seconds, Rate = Rate(seconds), IsLocked = isLocked,
+                IsNewPath = _isFresh || seconds > LongestFrame || _jumps != TennisStand.Jumps || (isLocked && !_wasLocked),
+            };
+            _jumps = TennisStand.Jumps;
+            _wasLocked = isLocked;
+            TennisHands.ReadMenu(now);
+            DrawnAt = Time.frameCount; // Before he does anything: the way back to the game's menu mustn't depend on him.
+            guest.Frame(in frame);
+            _isFresh = false;
+        }
+        catch (Exception e)
+        {
+            Visits.Failed(e);
+            _isFresh = true;
+            if (!Visits.On)
+            {
+                Plugin.Log.LogError("The game in the hall failed too often and is off until the game starts again.");
+                TennisStand.Give();
+                SendAway(guest);
+            }
+        }
+    }
+
+    private static void SendAway(IHallGuest guest)
+    {
+        try
+        {
+            guest?.Broken();
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.LogError($"The game in the hall couldn't be put away. {e}");
+        }
     }
 
     /// <summary>Pictures a second, evened out over about twenty of them. The first one doesn't know how long it took.</summary>
@@ -230,18 +294,39 @@ internal static class TennisHub
     private static bool IsAtPanel() => !TennisHands.DoesBatPress && TennisPanel.TryAt(out Vector3 panel)
         && (TennisHands.PressPoint - panel).sqrMagnitude < _fingerOut * _fingerOut;
 
+    /// <summary>What the bat touches besides the ball in play, whoever plays: the table, and a ball that rolls on it.</summary>
+    private static void Touch(in FrameInput input, in Picture picture, double lead)
+    {
+        bool isSure = input.IsReady && !input.IsNewPath && picture.MyBatSolid >= 1.0;
+        if (Knock.See(input.Shown, in picture.MyBat, isSure, out News knock))
+        {
+            Hear(in knock, input.Shown, lead);
+        }
+        TennisSound.Roll(Rolling.See(input.Shown, in picture), picture.Ball);
+        if (HeldJitter.IsNews(picture.MyTremble, input.Now, ref _toldTremble, ref _toldAt))
+        {
+            Plugin.Log.LogInfo($"Table tennis: a bat that is only held trembles by {picture.MyTremble * 1000:0.00} mm here, at {input.Rate} pictures a second.");
+        }
+    }
+
+    private static void Hear(in News news, double shown, double lead)
+    {
+        TennisSound.Play(in news, shown);
+        if (BuzzLine.TryFeel(in news, Bat.Of(!news.IsBlack), lead, out Buzz buzz))
+        {
+            Buzzes.Add(in buzz);
+        }
+    }
+
     private static void Tell(in FrameInput input, in Picture picture, double lead)
     {
+        TennisSound.FriendBat = picture.FriendBatKind;
         for (int i = 0; i < MostNews && TakeNews != null && TakeNews(out News news); i++)
         {
-            TennisSound.Play(in news, input.Shown);
+            Hear(in news, input.Shown, lead);
             if (news.Kind == NewsKind.NetTouch)
             {
                 TennisLook.NetHit((float)news.Strength);
-            }
-            if (BuzzLine.TryFeel(in news, lead, out Buzz buzz))
-            {
-                Buzzes.Add(in buzz);
             }
             if (TennisNumbers.ShowNumbers && news.Kind == NewsKind.MyStroke)
             {
@@ -262,7 +347,7 @@ internal static class TennisHub
             float strength = Math.Min(1f, buzz.Strength * Vibration);
             if (strength > 0f)
             {
-                Haptics.Now(isLeft ? Haptics.Hand.Left : Haptics.Hand.Right, buzz.Seconds, BuzzLine.Hertz, strength);
+                Haptics.Now(isLeft ? Haptics.Hand.Left : Haptics.Hand.Right, buzz.Seconds, buzz.Hertz, strength);
             }
         }
     }

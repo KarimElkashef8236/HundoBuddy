@@ -21,8 +21,15 @@ internal static partial class TennisShapes
     private static readonly Color Red = new(0.74f, 0.10f, 0.11f), Black = new(0.155f, 0.170f, 0.190f),
         Ply = new(0.80f, 0.63f, 0.42f), Grain = new(0.62f, 0.44f, 0.27f);
 
-    // A stripe on the handle tells the three bats apart: all-round, spinny, slow.
-    private static readonly Color[] Stripes = { new(0.16f, 0.45f, 0.66f), new(0.86f, 0.46f, 0.13f), new(0.28f, 0.58f, 0.36f) };
+    // A label at the foot of each rubber and the stripe on that side of the handle tell what it is: all-round, spinny, slow,
+    // long pimples, anti.
+    private static readonly Color[] Stripes =
+    {
+        new(0.16f, 0.45f, 0.66f), new(0.86f, 0.46f, 0.13f), new(0.28f, 0.58f, 0.36f), new(0.62f, 0.40f, 0.78f), new(0.80f, 0.80f, 0.76f),
+    };
+
+    /// <summary>The colour on the handle that tells one kind of rubber from another.</summary>
+    internal static Color StripeOf(BatKind kind) => Stripes[(int)kind];
 
     private static readonly Color Cloth = new(0.40f, 0.51f, 0.57f), Cuff = new(0.17f, 0.25f, 0.30f),
         Seam = new(0.62f, 0.76f, 0.80f), Inside = new(0.05f, 0.07f, 0.09f);
@@ -31,16 +38,86 @@ internal static partial class TennisShapes
 
     // ---------- The bat ----------
 
-    public static TennisShape Bat(BatKind kind)
+    public static TennisShape Bat(Rubbers bat)
     {
         var shape = new TennisShape();
         Vector2[] edge = BladeEdge();
-        Color stripe = Stripes[(int)kind < Stripes.Length ? (int)kind : 0];
-        FaceOf(shape, edge, Face, Red);
-        FaceOf(shape, edge, -Face, Black);
+        foreach (bool isRed in new[] { true, false })
+        {
+            BatKind kind = bat.Of(isRed);
+            Color rubber = isRed ? Red : Black, label = Stripes[(int)kind];
+            float z = isRed ? Face : -Face;
+            // Anti is as dull as an old rubber.
+            FaceOf(shape, edge, z, kind == BatKind.Anti ? Color.Lerp(rubber, new Color(0.36f, 0.33f, 0.32f), 0.35f) : rubber);
+            if (kind == BatKind.LongPimples)
+            {
+                Pimples(shape, z, TennisShape.Lit(rubber, 1.45f));
+            }
+            Patch(shape, new Vector2(0f, RubberFrom + 0.009f), 0.019f, 0.0035f, z, label);
+        }
         Rim(shape, edge);
-        Handle(shape, stripe);
+        Handle(shape, Stripes[(int)bat.Red], Stripes[(int)bat.Black]);
         return shape;
+    }
+
+    // Rows of little dots, a bit farther apart than on a real one, or nobody would see them.
+    private static void Pimples(TennisShape shape, float z, Color color)
+    {
+        const float Between = 0.0085f, Inside = 0.93f;
+        for (int row = -8; row <= 8; row++)
+        {
+            for (int i = -8; i <= 8; i++)
+            {
+                var at = new Vector2((i + (row & 1) * 0.5f) * Between, 0.006f + row * Between * 0.87f);
+                float across = at.x / (BladeWide / 2f), up = (at.y - 0.006f) / (BladeHigh / 2f - 0.006f);
+                if (across * across + up * up < Inside * Inside && at.y > RubberFrom + 0.016f)
+                {
+                    Pimple(shape, at, z, color);
+                }
+            }
+        }
+    }
+
+    private static void Pimple(TennisShape shape, Vector2 middle, float z, Color color)
+    {
+        const float Wide = 0.0021f, High = 0.0008f;
+        float side = z > 0f ? 1f : -1f;
+        int tip = shape.Corner(new Vector3(middle.x, middle.y, z + side * High), color), foot = shape.Corners.Count;
+        for (int i = 0; i < 4; i++)
+        {
+            shape.Corner(new Vector3(middle.x + (i == 0 ? Wide : i == 2 ? -Wide : 0f) * side, middle.y + (i == 1 ? Wide : i == 3 ? -Wide : 0f), z), color);
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            shape.Triangle(tip, foot + i, foot + (i + 1) % 4);
+        }
+    }
+
+    // Something that stands out from a rubber by a hair, with sloping sides.
+    private static void Patch(TennisShape shape, Vector2 middle, float wide, float high, float z, Color color)
+    {
+        const float Above = 0.0004f;
+        float side = z > 0f ? 1f : -1f;
+        int Corner(int i, float size, float up)
+        {
+            float x = i is 0 or 3 ? -wide : wide, y = i < 2 ? -high : high;
+            return shape.Corner(new Vector3(middle.x + x * size * side, middle.y + y * size, z + up * side), TennisShape.Lit(color, size > 1f ? 0.7f : 1f));
+        }
+        int top = shape.Corners.Count;
+        for (int i = 0; i < 4; i++)
+        {
+            Corner(i, 1f, Above);
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            Corner(i, 1.25f, 0f);
+        }
+        shape.Square(top, top + 1, top + 2, top + 3);
+        for (int i = 0; i < 4; i++)
+        {
+            int next = (i + 1) % 4;
+            shape.Square(top + next, top + i, top + 4 + i, top + 4 + next);
+        }
     }
 
     /// <summary>The outline of the blade, round like a clock when you look at the red side.</summary>
@@ -149,7 +226,7 @@ internal static partial class TennisShapes
         }
     }
 
-    private static void Handle(TennisShape shape, Color stripe)
+    private static void Handle(TennisShape shape, Color redStripe, Color blackStripe)
     {
         const int Around = 28;
         const float From = -0.066f;
@@ -167,7 +244,7 @@ internal static partial class TennisShapes
                 double size = Math.Pow(Math.Pow(Math.Abs(x), 3.0) + Math.Pow(Math.Abs(z), 3.0), -1.0 / 3.0);
                 float across = (float)(x * size);
                 // Light and dark layers of wood, and the stripe in the middle of each broad side.
-                Color seen = Math.Abs(across) < 0.30f ? stripe : Math.Abs(across) < 0.72f ? Ply : Grain;
+                Color seen = Math.Abs(across) < 0.30f ? z > 0.0 ? redStripe : blackStripe : Math.Abs(across) < 0.72f ? Ply : Grain;
                 shape.Corner(new Vector3(across * wide[ring], y, (float)(z * size) * deep[ring]),
                     TennisShape.Lit(seen, 0.60f + 0.40f * (float)Math.Abs(z)));
             }
@@ -189,6 +266,23 @@ internal static partial class TennisShapes
     }
 
     // ---------- The gloves ----------
+
+    /// <summary>The hand that holds the bat, in the axes of that bat.</summary>
+    public static TennisShape BatGlove(bool isLeft, bool isPen)
+    {
+        var shape = new TennisShape();
+        shape.Add(BatGlove(), isLeft);
+        if (isPen)
+        {
+            Vector3 blade = BatGrip.PenBlade(isLeft, out Quaternion turn);
+            Quaternion back = BatGrip.Back(turn);
+            for (int i = 0; i < shape.Corners.Count; i++)
+            {
+                shape.Corners[i] = back * (shape.Corners[i] - blade);
+            }
+        }
+        return shape;
+    }
 
     /// <summary>The hand around the handle, in the bat's axes: the thumb on the red side, the first finger on the black one.</summary>
     public static TennisShape BatGlove()

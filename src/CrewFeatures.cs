@@ -1,4 +1,5 @@
 using BepInEx.Configuration;
+using HundoBuddy.Halls;
 
 namespace HundoBuddy;
 
@@ -21,7 +22,9 @@ internal static class CrewFeatures
         new("HullDock", HullDock.Tick, HullDock.Reset),
         new("ShipPet", ShipPet.Tick, ShipPet.Reset),
         new("BoardGames", BoardGames.Tick, BoardGames.Reset),
+        new("Hall", HallGames.Tick, HallGames.Reset),
         new("TableTennis", TableTennis.Tick, TableTennis.Reset, TableTennis.TurnedOff),
+        new("PoolTable", PoolTable.Tick, PoolTable.Reset, PoolTable.TurnedOff), // After the tennis, which looks after the wall for both.
         new("NightSky", NightSky.Tick, NightSky.Reset),
     };
 
@@ -41,7 +44,10 @@ internal static class CrewFeatures
         HullDock.Bind(config);
         ShipPet.Bind(config);
         BoardGames.Bind(config);
+        HallRoom.Bind(config);
+        HallHunger.Bind(config);
         TableTennis.Bind(config);
+        PoolTable.Bind(config);
         NightSky.Bind(config);
     }
 
@@ -60,7 +66,10 @@ internal static class CrewFeatures
         HullDock.Register();
         ShipPet.Register();
         BoardGames.Register();
+        HallGames.Register();
+        HallHunger.Register();
         TableTennis.Register();
+        PoolTable.Register();
         NightSky.Register();
         // Only noted here: Nitrox raises this in the middle of its own cleaning up.
         NitroxBridge.SessionEnded += () => _sessionEnded = true;

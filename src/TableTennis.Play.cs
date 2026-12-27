@@ -1,3 +1,4 @@
+using HundoBuddy.Halls;
 using HundoBuddy.Tennis;
 using UnityEngine;
 using UnityEngine.XR;
@@ -11,18 +12,19 @@ using PlayMode = HundoBuddy.Tennis.PlayMode;
 // What is played, what stops it for a moment, and what the board says about it.
 internal static partial class TableTennis
 {
-    private const float AlarmEvery = 0.5f, OpenFor = 0.3f, FadeIn = 0.5f, FadeOut = 0.3f, SaidFor = 4f, StrokeFor = 1.5f, FactFor = 3f;
+    private const float FadeIn = 0.5f, FadeOut = 0.3f, SaidFor = 4f, StrokeFor = 1.5f, FactFor = 3f;
 
-    private static readonly AlarmWatch Alarm = new();
-    private static readonly HeadRest Head = new();
+    private static readonly HallWatch Watch = new();
     private static readonly RateWatch Rate = new();
     private static readonly SlowHandle Handle = new();
     private static readonly HintWatch Hints = new();
+    private static readonly ServeWatch Serves = new();
 
-    private static double _nextAlarm, _openSince = -1, _overSince = -1, _saidUntil, _callAt;
+    private static double _overSince = -1, _saidUntil, _callAt;
     private static bool _isHallShown, _isAlarmShown, _areEndsChanged, _isTooSlowSaid;
-    private static int _headsetLevel = HeadsetWatch.InUse;
     private static string _said;                 // A line of ours on the board, for a few seconds.
+    private static double _beganAt;              // The match with the friend, for the lines that come after that.
+    private static string _helpsLine, _batLine;
     private static double _friendlyErrors;       // 0: not known yet.
     private static string[] _overLines = { };
 
@@ -45,13 +47,13 @@ internal static partial class TableTennis
         rules.First = kind == GameKind.KnockUp ? Talk.End : isRematch ? Sides.Other(Game.Match.Truth.Rules.First)
             : Chance.Next(2) == 0 ? Side.A : Side.B;
         double errors = level == RobotLevel.Friendly ? _friendlyErrors : 0;
-        Game.PlayRobot(kind, level, Talk.End, Talk.NextRound(), rules, _help.Value, _bat.Value, Chance.Next(), errors);
+        Game.PlayRobot(kind, level, Talk.End, Talk.NextRound(), rules, _help.Value, Bat, Chance.Next(), errors);
         NewGame();
     }
 
     private static void PlayMachine(MachineProgram program)
     {
-        Game.PlayMachine(program, Talk.End, _help.Value, _bat.Value, Chance.Next());
+        Game.PlayMachine(program, Talk.End, _help.Value, Bat, Chance.Next());
         NewGame();
     }
 
@@ -64,23 +66,27 @@ internal static partial class TableTennis
         {
             ArriveAt(start.End);
         }
-        var match = new TennisMatch(start.MatchId, start.Round, start.End, start.Rules, _help.Value, _bat.Value, new TennisWire());
+        var match = new TennisMatch(start.MatchId, start.Round, start.End, start.Rules, _help.Value, Bat, new TennisWire());
         if (start.KeptMatch != 0)
         {
             KeptMatch.GoOn(match, Book.Kept(MyName, FriendsName));
         }
-        Game.PlayFriend(match, isMatch ? GameKind.Points : GameKind.WarmUp, _help.Value, _bat.Value);
+        Game.PlayFriend(match, isMatch ? GameKind.Points : GameKind.WarmUp, _help.Value, Bat);
         NewGame();
         _rulesThen = Rules;
         if (isMatch)
         {
             string first = start.KeptMatch != 0 ? "The match goes on" : start.Rules.First == start.End ? "You serve first" : $"{FriendsName} serves first";
-            Say($"{first}. {FriendsName} plays with {TennisWords.Help(Talk.FriendsHelp)}");
+            Say(first);
+            _beganAt = TennisHub.Now;
+            _helpsLine = $"You: {TennisWords.Help(_help.Value)}. {FriendsName}: {TennisWords.Help(Talk.FriendsHelp)}";
         }
     }
 
     private static void NewGame()
     {
+        _beganAt = double.NegativeInfinity;
+        _batLine = null;
         _overSince = -1;
         _overLines = new string[0];
         _shownCount = _lineFed = -1;
@@ -114,10 +120,11 @@ internal static partial class TableTennis
     {
         Settle();
         TennisStand.IsPaused = Game.Picture.IsCut; // The game's own window about it needs the buttons.
-        WatchShip(now);
-        WatchHead();
-        WatchWindows(now);
-        Game.StopFor(Alarm.Need != ShipNeed.None, Head.IsOff, _isWindowOpen || _isFar);
+        Watch.Look(TennisPlace.Ship, now);
+        TellAlarm();
+        WatchPlace();
+        ShowHall(Watch.MayShowHall);
+        Game.StopFor(Watch.Need != ShipNeed.None, Watch.IsHeadsetOff, Watch.IsWindowOpen || _isFar);
         Game.Poll(now);
         Hear(now);
         WatchEnds();
@@ -132,7 +139,7 @@ internal static partial class TableTennis
         }
         Board(now);
         TennisSound.Tick();
-        TennisHall.Tick();
+        HallRoom.Tick();
     }
 
     /// <summary>Calls of the referee, and the friend's no.</summary>
@@ -151,6 +158,11 @@ internal static partial class TableTennis
                 continue;
             }
             _callAt = now;
+            IReferee truth = Game.Match.Truth;
+            if (Serves.See(news.Call, Game.Me, truth.Strokes, truth.LastHitter, truth.Score.Server) && _help.Value != HelpLevel.ALot)
+            {
+                Say("Options: more help");
+            }
             if (Game.Kind == GameKind.Computer && Game.Level == RobotLevel.Friendly && news.Call.Verdict == Verdict.Point)
             {
                 _friendlyErrors = FriendlyErrors(_friendlyErrors, news.Call.For == Game.Me);
@@ -164,9 +176,9 @@ internal static partial class TableTennis
     }
 
     // How many more mistakes than its level says: after a point it lost or won, and the limits.
-    private static double _errorsAfterLost = 0.9, _errorsAfterWon = 1.15, _leastErrors = 1, _mostErrors = 2.5;
+    private static double _errorsAfterLost = 0.9, _errorsAfterWon = 1.25, _leastErrors = 1, _mostErrors = 3;
 
-    /// <summary>It should lose to a beginner about half of the time, so it gets better and worse with you.</summary>
+    /// <summary>It should lose three of five points to a beginner, so it gets better and worse with you.</summary>
     internal static double FriendlyErrors(double errors, bool hasLostPoint)
     {
         double now = (errors > 0 ? errors : TennisNumbers.RobotErrors) * (hasLostPoint ? _errorsAfterLost : _errorsAfterWon);
@@ -202,105 +214,42 @@ internal static partial class TableTennis
 
     // ---------- What stops it ----------
 
-    private static bool _isWindowOpen, _isFar;
+    private static bool _isFar;
 
-    /// <summary>
-    /// Twice a second. The hull's own warnings: the game sets them for a friend's report, too, so both of you stop.
-    /// </summary>
-    private static void WatchShip(double now)
+    /// <summary>What is wrong with the ship, on the board. Each time that somebody has looked, because the words may change.</summary>
+    private static void TellAlarm()
     {
-        if (now < _nextAlarm)
+        if (!Watch.HasSeenShip)
         {
             return;
         }
-        _nextAlarm = now + AlarmEvery;
-        Alarm.See(now, NeedOf(TennisPlace.Ship));
-        string text = Alarm.Need switch
-        {
-            ShipNeed.Sinking => "The ship is sinking!",
-            ShipNeed.Attack => "Something attacks the ship!",
-            ShipNeed.Fire => "Fire on board!",
-            ShipNeed.Leak => "Water comes in!",
-            _ => null,
-        };
-        bool isAlarm = text != null;
+        bool isAlarm = Watch.Alarm != null;
         if (isAlarm || _isAlarmShown)
         {
-            TennisBoard.Alarm(text);
+            TennisBoard.Alarm(Watch.Alarm);
         }
         _isAlarmShown = isAlarm;
-        if (isAlarm)
-        {
-            ShowHall(false); // At once, so that you see what is wrong with your ship.
-        }
     }
 
-    private static CyclopsHelmHUDManager _helm;
-    private static SubRoot _helmOf;
-
-    private static ShipNeed NeedOf(SubRoot ship)
-    {
-        if (_helmOf != ship)
-        {
-            _helmOf = ship;
-            _helm = ship.GetComponentInChildren<CyclopsHelmHUDManager>(true);
-        }
-        if (ship.subDestroyed)
-        {
-            return ShipNeed.Sinking;
-        }
-        if (_helm && _helm.creatureAttackWarning)
-        {
-            return ShipNeed.Attack;
-        }
-        if (ship.fireSuppressionState || (_helm && _helm.fireWarning))
-        {
-            return ShipNeed.Fire;
-        }
-        return ship.IsLeaking() ? ShipNeed.Leak : ShipNeed.None;
-    }
-
-    private static void WatchHead()
+    private static void WatchPlace()
     {
         if (!XRSettings.enabled || !MainCamera.camera)
         {
             _isFar = false;
             return;
         }
-        Transform head = MainCamera.camera.transform; // Its place within its parent is where the headset is in the room.
-        if (Time.frameCount % 32 == 0)
-        {
-            _headsetLevel = HeadsetSense.Look(out int level, out bool isConnected) && isConnected ? level : HeadsetWatch.InUse;
-        }
-        Head.See(Time.unscaledTime, _headsetLevel, head.localPosition, head.localRotation);
-        V3 place = TennisAxes.ToCourt(TennisPlace.TableRoot.InverseTransformPoint(head.position));
+        V3 place = TennisAxes.ToCourt(TennisPlace.TableRoot.InverseTransformPoint(MainCamera.camera.transform.position));
         _isFar = StandArea.IsFar(place, Game.Me, _isFar);
-    }
-
-    /// <summary>
-    /// The game has its buttons back: its menu is open, or another window of it. A moment of that is nothing, as when the
-    /// picture stutters.
-    /// </summary>
-    private static void WatchWindows(double now)
-    {
-        if (TennisStand.IsLocked)
-        {
-            _openSince = -1;
-        }
-        else if (_openSince < 0)
-        {
-            _openSince = now;
-        }
-        _isWindowOpen = _openSince >= 0 && now - _openSince > OpenFor;
-        ShowHall(_calmHall.Value && !_isWindowOpen && Alarm.Need == ShipNeed.None);
     }
 
     private static void ShowHall(bool isShown)
     {
-        if (isShown != _isHallShown)
+        // In an alarm a room is gone in this very picture, so that you see what is wrong with your ship. The dark hall fades.
+        bool isInTheWay = !isShown && Watch.Need != ShipNeed.None && HallRoom.IsShown;
+        if (isShown != _isHallShown || isInTheWay)
         {
             _isHallShown = isShown;
-            TennisHall.Fade(isShown, isShown ? FadeIn : FadeOut);
+            HallRoom.Fade(isShown, isShown ? FadeIn : isInTheWay ? 0f : FadeOut, TennisPlace.TableRoot);
         }
     }
 
@@ -322,14 +271,10 @@ internal static partial class TableTennis
 
     private static void ForgetWatches()
     {
-        Alarm.Clear();
-        Head.Clear();
+        Watch.Clear();
         Rate.Clear();
-        _isHallShown = _isAlarmShown = _isWindowOpen = _isFar = false;
-        _openSince = _overSince = -1;
+        _isHallShown = _isAlarmShown = _isFar = false;
+        _overSince = -1;
         _saidUntil = 0;
-        _headsetLevel = HeadsetWatch.InUse;
-        _helm = null;
-        _helmOf = null;
     }
 }

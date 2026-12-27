@@ -1,5 +1,10 @@
 using System;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using HarmonyLib;
 using HundoBuddy;
+using HundoBuddy.Art;
 using UnityEngine;
 using static HundoBuddyTests.Program;
 
@@ -23,6 +28,8 @@ internal static class HoldTightTests
         LettingGo();
         SteppingAside();
         Seats();
+        Handles();
+        HandleGone();
         Messages();
         Rope();
         Reeling();
@@ -171,7 +178,7 @@ internal static class HoldTightTests
             Check($"hang: something passes at {speed} m/s and you catch it", world.Gap < 2f * HangRules.Furthest && world.Off < 0.02f
                 && world.Hardest <= HangRules.Hardest + 0.01f, $"{world.Gap:F2} m apart, {world.Hardest:F0} m/s2");
         }
-        Check("hang: when you are somewhere else, it is over at once", !HangRules.MayPass(HangRules.Why(300f, 0f, 0f, 0f, 99f, false), 300f, 0f));
+        Check("hang: when you are somewhere else, it is over at once", !HangRules.MayPass(HangRules.Why(300f, 0f, 0f, 0f, 99f, HangKind.Seamoth), 300f, 0f));
     }
 
     private static void Jumping()
@@ -188,6 +195,36 @@ internal static class HoldTightTests
         Check("prawn: a jump is softened, and you don't fall off", knees.Hardest < 0.7f * hard.Hardest && knees.Gap < HangRules.Furthest,
             $"{knees.Hardest:F0} instead of {hard.Hardest:F0} m/s2, {knees.Gap:F2} m apart");
         Check("prawn: you are back in your place", knees.Off < 0.02f, Cm(knees.Off));
+        // It steps off a cliff. In the game it is at 20 m/s after 50 metres and doesn't get much faster.
+        float Depth(float t) => t < 1f ? 0f : -21f * (t - 1f - 3f * (1f - Mathf.Exp(-(t - 1f) / 3f)));
+        var fall = new World { Where = t => new Vector3(0f, Depth(t), 0f), Soft = true };
+        fall.Run(16f);
+        Check("prawn: you stay on it all the way down a cliff", fall.Gap < 0.5f
+            && HangRules.Why(fall.Gap, 21.5f, 0f, 0f, 60f, HangKind.Prawn) == HangEnd.None
+            && HangRules.Why(0f, 21.5f, 0f, 0f, 60f, HangKind.Seamoth) == HangEnd.Torn
+            && HangRules.Why(0f, 45f, 0f, 0f, 60f, HangKind.Prawn) == HangEnd.Torn, $"{fall.Gap:F2} m apart");
+        // And the ground stops it at once, from any speed. Your knees give way, but you don't go through the suit.
+        // Being a little too far away for a moment doesn't end it.
+        foreach (float speed in new[] { 5f, 10f, 15f, 21f, 32f })
+        {
+            foreach (float frame in new[] { 1f / 120f, 1f / 72f, 1f / 40f })
+            {
+                float sink = 0f, up = 0f;
+                // Three seconds to get that fast, one at that speed, and then the ground.
+                var land = new World { Where = t => new Vector3(0f, t < 3f ? -speed * t * t / 6f : -speed * (Mathf.Min(t, 4f) - 1.5f), 0f), Soft = true, FrameTime = () => frame };
+                land.Run(3.9f);
+                land.Hardest = 0f;
+                for (int i = 0; i < 150; i++)
+                {
+                    land.Run(0.02f);
+                    float off = land.Me.y - land.Where(land.Fixed + 1f / 120f).y;
+                    sink = Mathf.Max(sink, -off);
+                    up = Mathf.Max(up, off);
+                }
+                Check($"prawn: it lands at {speed} m/s, {1f / frame:F0} pictures a second", sink < HangRules.Furthest + 0.1f && land.Off < 0.03f && up < 0.3f,
+                    $"{sink:F2} m down, {up:F2} m up, {land.Hardest:F0} m/s2, in the end {Cm(land.Off)} off");
+            }
+        }
     }
 
     private static void Arms()
@@ -203,15 +240,15 @@ internal static class HoldTightTests
     private static void LettingGo()
     {
         HangEnd Why(float gap, float speed, float swing, float over, float air) =>
-            HangRules.Why(gap, speed, swing, over, air, ship: false);
+            HangRules.Why(gap, speed, swing, over, air, HangKind.Seamoth);
         Check("hang: all is well", Why(0.3f, 11f, 3f, 0f, 60f) == HangEnd.None && Why(0f, 0f, 0f, 0f, float.PositiveInfinity) == HangEnd.None);
         Check("hang: why it ends", Why(0f, 0f, 0f, 0f, 9f) == HangEnd.Air && Why(0f, 0f, 0f, 2f, 60f) == HangEnd.Surface
             && Why(0f, 11f, 8f, 0f, 60f) == HangEnd.Swung && Why(2f, 0f, 0f, 0f, 60f) == HangEnd.Torn
             && Why(0f, 25f, 0f, 0f, 60f) == HangEnd.Torn);
         float bow = 0.225f * 28f; // A Cyclops turns at 13 degrees a second, and its bow is 28 m from its middle.
         Check("hang: the bow of a ship that turns doesn't shake you off",
-            HangRules.Why(0f, 11f, 1.2f * bow, 0f, 60f, ship: true) == HangEnd.None
-            && HangRules.Why(0f, 11f, 2f * bow, 0f, 60f, ship: true) == HangEnd.Swung);
+            HangRules.Why(0f, 11f, 1.2f * bow, 0f, 60f, HangKind.Hull) == HangEnd.None
+            && HangRules.Why(0f, 11f, 2f * bow, 0f, 60f, HangKind.Hull) == HangEnd.Swung);
         Check("hang: a jolt may pass, running out of air doesn't", HangRules.MayPass(HangEnd.Torn, 1.8f, 0f)
             && HangRules.MayPass(HangEnd.Swung, 0f, 0f)
             && !HangRules.MayPass(HangEnd.Air, 0f, 0f) && !HangRules.MayPass(HangEnd.Torn, 5f, 0f));
@@ -292,23 +329,120 @@ internal static class HoldTightTests
 
     private static void Seats()
     {
-        PrawnSeats.Seat left = PrawnSeats.For(new Vector3(-1f, 1.6f, -0.5f)), right = PrawnSeats.For(new Vector3(0.8f, 1.9f, 0.2f)),
-            back = PrawnSeats.For(new Vector3(0.1f, 1.5f, -1.4f)), front = PrawnSeats.For(new Vector3(0.1f, 1.9f, 0.5f));
-        Check("prawn: two shoulders and a back", left.Eyes.x < -0.5f && right.Eyes.x > 0.5f
-            && left.Eyes.x == -right.Eyes.x && back.Eyes.x == 0f
-            && back.Eyes.z < right.Eyes.z && front.Eyes.x != 0f);
-        bool near = true;
-        foreach (PrawnSeats.Seat seat in new[] { left, right, back })
+        foreach (bool hasHandle in new[] { false, true })
         {
-            float arm = (seat.Eyes - seat.Handle).magnitude;
-            near &= arm is > 0.4f and < 0.95f;
+            PrawnSeats.Seat At(float x, float y, float z) => PrawnSeats.Of(PrawnSeats.NumberFor(new Vector3(x, y, z)), hasHandle);
+            PrawnSeats.Seat left = At(-1f, 1.6f, -0.5f), right = At(0.8f, 1.9f, 0.2f), back = At(0.1f, 1.5f, -1.4f), front = At(0.1f, 1.9f, 0.5f);
+            Check("prawn: two shoulders and a back", left.Eyes.x < -0.5f && right.Eyes.x > 0.5f
+                && left.Eyes.x == -right.Eyes.x && back.Eyes.x == 0f
+                && back.Eyes.z < right.Eyes.z && front.Eyes.x != 0f);
+            bool near = true;
+            foreach (PrawnSeats.Seat seat in new[] { left, right, back })
+            {
+                float arm = (seat.Eyes - seat.Handle).magnitude;
+                near &= arm is > 0.4f and < 0.95f;
+            }
+            Check("prawn: what you hold is within an arm's length", near);
+            // Closer than this, the hand would be right beside your face for the whole ride.
+            float ahead = right.Handle.z - right.Eyes.z;
+            Check($"prawn: on a shoulder your hand is an arm ahead of your eyes, {(hasHandle ? "with" : "without")} a handle there",
+                Math.Abs(ahead - 0.45f) < 0.01f && Math.Abs(left.Handle.z - left.Eyes.z - 0.45f) < 0.01f, $"{ahead * 100f:0} cm");
         }
-        Check("prawn: the handle is within an arm's length", near);
         // Leaning forward by half a radian, while looking to the right.
         Quaternion lean = Turn(1.2f) * new Quaternion(Mathf.Sin(0.25f), 0f, 0f, Mathf.Cos(0.25f));
         Quaternion level = PrawnSeats.Level(lean);
         Check("prawn: you don't lean with the suit", (level * Vector3.up - Vector3.up).magnitude < 1e-5f
             && (level * Vector3.forward - Turn(1.2f) * Vector3.forward).magnitude < 1e-5f);
+    }
+
+    /// <summary>The yellow handles on the outside of both vehicles.</summary>
+    private static void Handles()
+    {
+        HandleRules.Place[] moth = HandleRules.Moth, suit = HandleRules.Suit;
+        const float foot = 0.030f, half = 0.095f + foot; // Of the model: a foot's radius, and from the middle to the far edge of one.
+        bool square = true;
+        foreach (HandleRules.Place place in moth.Concat(suit))
+        {
+            square &= Math.Abs(place.Way.magnitude - 1f) < 1e-4f && Math.Abs(place.Out.magnitude - 1f) < 1e-4f && Math.Abs(Vector3.Dot(place.Way, place.Out)) < 1e-4f && place.Out.y > 0.9f;
+        }
+        Check("grab handles: each stands straight on its hull, and points away from it", square);
+        bool Same(HandleRules.Place left, HandleRules.Place right) => left.Middle == new Vector3(-right.Middle.x, right.Middle.y, right.Middle.z)
+            && left.Out == new Vector3(-right.Out.x, right.Out.y, right.Out.z);
+        Check("grab handles: left and right mirror each other", Same(moth[1], moth[0]) && Same(suit[1], suit[0]));
+
+        // All of this is measured on the game's own models.
+        Vector3 wing = moth[0].Middle, shoulder = suit[0].Middle, lid = suit[HandleRules.OnLid].Middle;
+        Check("grab handles: the Seamoth's are clear of its flaps, and of the storage boxes that may be on its back",
+            wing.x + foot < 1.106f - 0.03f && half < 0.226f - 0.05f);
+        Check("grab handles: and of the arms that hold it when it is parked", moth.All(place => Math.Abs(place.Middle.z + 0.25f) > half * Math.Abs(place.Way.z) + 0.06f));
+        float inner = shoulder.x - suit[0].Out.x * HandleRules.Clear;
+        Check("grab handles: the suit's stand between its hatch and the flap over its modules", inner + foot < 0.713f - 0.02f && shoulder.x - 0.015f > 0.599f + 0.04f, $"{(0.713f - inner - foot) * 1000f:0} mm to the flap");
+        Check("grab handles: and in front of its power cells", shoulder.z - half > -0.519f);
+        Check("grab handles: the one behind is on the lid of its storage, not under it", lid.y - HandleRules.Clear > 1.80f && lid.z - foot > -1.471f && lid.z + foot < -0.983f);
+        bool own = true;
+        foreach (Vector3 hand in new[] { new Vector3(0.8f, 1.9f, -0.2f), new Vector3(-1f, 1.6f, -0.5f), new Vector3(0.1f, 1.5f, -1.4f) })
+        {
+            PrawnSeats.Seat seat = PrawnSeats.Of(PrawnSeats.NumberFor(hand), hasHandle: true);
+            Vector3 middle = suit[seat.Number].Middle;
+            own &= middle == seat.Handle && (middle - PrawnSeats.Of(seat.Number, hasHandle: false).Handle).magnitude < 0.3f && (seat.Eyes - middle).magnitude is > 0.4f and < 0.8f && middle.x * seat.Eyes.x >= 0f && seat.Eyes.z < middle.z;
+        }
+        Check("grab handles: every seat on the suit has its own, ahead of you and within your reach", own);
+
+        ModelFile file = ModelFile.Read(ModelStock.Load(GrabHandles.Model));
+        ModelFile.Shape shape = file.Shapes[file.Nodes.Single(node => node.Name == "Bar").Shape];
+        float least = 1f, most = 0f, room = 1f;
+        foreach (Vector3 place in shape.Places)
+        {
+            float far = new Vector2(place.y, place.z).magnitude;
+            if (Math.Abs(place.x) < 0.05f)
+            {
+                least = Math.Min(least, far);
+                most = Math.Max(most, far);
+            }
+            else if (place.y < -0.03f)
+            {
+                room = Math.Min(room, Math.Abs(place.x));
+            }
+        }
+        Check("grab handles: the bar is where the fist closes, and as thick", least > 0.012f && most < 0.0165f && Math.Abs(HandleRules.Bar.Thick * 0.5f - 0.015f) < 0.001f, $"{least * 1000f:0.0} to {most * 1000f:0.0} mm");
+        Check("grab handles: the feet stand on the hull, a little way in", shape.Low.y < -HandleRules.Clear - 0.002f && shape.Low.y > -HandleRules.Clear - 0.008f, $"{shape.Low.y * 1000f:0.0} mm");
+        Check("grab handles: a fist has room between them and under the bar", room > HandleRules.Bar.Room + 0.043f && HandleRules.Clear - most > 0.036f, $"{room * 1000f:0} mm to a foot");
+        // It is 45 cm from a rider's eyes for the whole ride, so nobody may count its corners.
+        int Around(Func<Vector3, bool> where, Func<Vector3, Vector2> flat) =>
+            shape.Places.Where(where).Select(place => Mathf.RoundToInt(Mathf.Atan2(flat(place).y, flat(place).x) * Mathf.Rad2Deg)).Select(angle => (angle + 360) % 360).Distinct().Count();
+        int barSides = Around(place => Math.Abs(place.x) < 0.05f, place => new Vector2(place.y, place.z));
+        int footSides = Around(place => place.y < -0.050f && new Vector2(Math.Abs(place.x) - 0.095f, place.z).magnitude > 0.025f, place => new Vector2(Math.Abs(place.x) - 0.095f, place.z));
+        Check("grab handles: the bar and its feet are round", barSides >= 24 && footSides >= 32, $"{barSides} and {footSides} sides");
+        // However a hand comes, it ends up around the bar with its palm towards the hull, and never through it.
+        var random = new System.Random(8);
+        float Any() => (float)random.NextDouble() * 2f - 1f;
+        float worst = 1f, off = 0f;
+        for (int i = 0; i < 400; i++)
+        {
+            bool isLeft = i % 2 == 0;
+            Quaternion turn = new Quaternion(Any(), Any(), Any(), Any()).normalized;
+            HandleRules.Bar.Fit(isLeft, new Vector3(Any(), Any(), Any()) * 0.2f, turn, out Vector3 wrist, out Quaternion way);
+            worst = Math.Min(worst, -(way * new Vector3(0f, isLeft ? -1f : 1f, 0f)).y);
+            Vector3 bar = wrist + way * HandBar.InFist(isLeft, HandleRules.Bar.Thick);
+            off = Math.Max(off, Math.Max(new Vector2(bar.y, bar.z).magnitude, Math.Abs(bar.x) - HandleRules.Bar.Room));
+        }
+        Check("grab handles: the palm always lies on the bar from outside", worst > 0.35f && off < 0.001f, $"{worst:0.00}, {off * 1000f:0.0} mm beside it");
+    }
+
+    /// <summary>The handle in your hand is taken away while you ride.</summary>
+    private static void HandleGone()
+    {
+        object hand = ((Array)AccessTools.Field(typeof(HangHands), "Hands").GetValue(null)).GetValue(1);
+        FieldInfo on = AccessTools.Field(hand.GetType(), "On"), thing = AccessTools.Field(hand.GetType(), "Thing"), holding = AccessTools.Field(hand.GetType(), "Holding");
+        // As PutOn leaves it. Without Unity, a Transform that was never made is the same as one that was destroyed.
+        thing.SetValue(hand, FormatterServices.GetUninitializedObject(typeof(HangThing)));
+        on.SetValue(hand, FormatterServices.GetUninitializedObject(typeof(Transform)));
+        HangHands.Keep(1);
+        Check("hang: when the handle in your hand is taken away, the hand stays where it was", (bool)holding.GetValue(hand) && on.GetValue(hand) is null);
+        HangHands.TakeOff(1);
+        HangHands.Keep(1);
+        Check("hang: and once you let go, nothing holds it there", !(bool)holding.GetValue(hand));
+        HangHands.Reset();
     }
 
     private static void Messages()

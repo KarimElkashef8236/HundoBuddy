@@ -99,7 +99,11 @@ internal sealed partial class TennisMatch
             _hisPlaces.Add(-Sides.Sign(Me) * _newHit.Launch.P.x - Ball.HalfLength);
         }
         HushAfter(_shown);
-        Tell(new News { Kind = NewsKind.FriendStroke, At = _shown, Place = strike, Strength = _newHit.Impact, Turns = TurnsOf(_newHit.Launch) });
+        Tell(new News
+        {
+            Kind = NewsKind.FriendStroke, At = _shown, Place = strike, Strength = _newHit.Impact, Turns = TurnsOf(_newHit.Launch),
+            IsBlack = V3.Dot(_hisBat.Pose.Way.Turn(new V3(1, 0, 0)), _newHit.Launch.V) < 0.0, // The side that looks after the ball.
+        });
         Show(Drawn.Incoming, _in);
         ForgetExcuses();
         if (!IsFree)

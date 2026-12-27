@@ -4,18 +4,20 @@ using UnityEngine;
 namespace HundoBuddy;
 
 /// <summary>
-/// The vehicles on the hull in the hologram of the ship next to the helm, as small amber shapes at their places.
+/// The vehicles on the hull in the hologram of the ship next to the helm, as small amber figures at their places, as large
+/// against the ship as they are. While the figures aren't there yet, balls take their place.
 /// They hang where the hologram has its own icons for fires and leaks, as the dots of the crew do.
 /// </summary>
 internal static class HullDots
 {
-    // Metres: wide, high and long.
+    // The balls, in metres: wide, high and long.
     private static Vector3 _moth = new(0.045f, 0.028f, 0.055f), _suit = new(0.036f, 0.06f, 0.036f);
     private static Color _color = new(1f, 0.62f, 0.12f);
 
     private const float LookEvery = 0.5f;
 
     private static readonly Dictionary<HullBerth, Transform> Shown = new();
+    private static bool _areFigures;
     private static readonly List<HullBerth> Gone = new();
     private static SubRoot _ship;
     private static CyclopsHolographicHUD _hologram;
@@ -43,6 +45,12 @@ internal static class HullDots
         if (!_ship || !_hologram || !_hologram.iconHolder)
         {
             return;
+        }
+        Figures.Want();
+        if (Figures.AreReady && !_areFigures)
+        {
+            RemoveAll(); // The balls. They are made again below.
+            _areFigures = true;
         }
         foreach (KeyValuePair<HullBerth, Transform> shown in Shown)
         {
@@ -73,11 +81,12 @@ internal static class HullDots
         Transform holder = _hologram.iconHolder;
         if (!_look)
         {
-            _look = Markers.SolidMaterial(_color);
+            _look = Figures.Look(_color);
         }
-        Transform dot = Markers.MakeDot(holder, _look);
+        Transform figure = Figures.Make(Figures.Of(berth.Suit), holder, _look), dot = figure ? figure : Markers.MakeDot(holder, _look);
         dot.gameObject.layer = holder.gameObject.layer;
-        dot.localScale = (berth.Suit ? _suit : _moth) / Mathf.Max(0.01f, holder.lossyScale.x);
+        dot.localScale = figure ? Vector3.one * Figures.Size(berth.Suit, _hologram.uiScale) : (berth.Suit ? _suit : _moth) / Mathf.Max(0.01f, holder.lossyScale.x);
+        dot.localRotation = HullPlaces.Facing;
         dot.localPosition = HullPlaces.At(berth.News.Place, berth.Suit) * _hologram.uiScale;
         return dot;
     }
@@ -87,13 +96,19 @@ internal static class HullDots
         if (dot) Object.Destroy(dot.gameObject);
     }
 
-    public static void Reset()
+    private static void RemoveAll()
     {
         foreach (Transform dot in Shown.Values)
         {
             Remove(dot);
         }
         Shown.Clear();
+    }
+
+    public static void Reset()
+    {
+        RemoveAll();
+        _areFigures = false;
         if (_look) Object.Destroy(_look);
         _look = null;
         _ship = null;

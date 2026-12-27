@@ -9,8 +9,10 @@ internal sealed partial class TennisMatch
     private const double LongPast = 0.05;         // Seconds. It is too late for the sound of such a bounce.
     private const double WellInside = 0.03;       // Metres within the blade, or a stroke isn't told ahead.
     private const double LongestLook = 6.0, LookStep = 0.01, LookBefore = 0.03; // Seconds that his tossed ball flies on.
+    private const double AsGoodAsOn = 0.004;      // Metres. A packet rounds the places of bat and ball.
     private const double LiesDown = 0.3;          // m/s upwards after a bounce on the floor. A slower ball stays there.
     private const double HandFades = 0.07;        // Seconds in which a wrong guess of his hand goes away.
+    private const double RollsCalm = 0.03;        // Seconds that the ball on his bat is behind its newest place there.
 
     /// <summary>Which ball is the one in the picture. There is only ever one.</summary>
     private enum Drawn : byte { None, Incoming, Outgoing, InMyHand, InHisHand }
@@ -24,6 +26,8 @@ internal sealed partial class TennisMatch
     private double _handSeenAt = double.NegativeInfinity;
     private V3 _handDrawn, _handSpeed, _handOff;
     private bool _hasCaught;                      // The ball that he threw up is back in his hand by now.
+    private bool _liesOnHis;                      // It lies on his bat. Where, by the newest packet, and as it is drawn.
+    private V3 _onHis, _drawnOnHis;
 
     private Flight _sounding;                     // The one whose bounces are told, or null.
     private int _nextTouch;
@@ -43,9 +47,11 @@ internal sealed partial class TennisMatch
         ChooseBall();
         _picture.MyBat = _myBat;
         _picture.MyBatSolid = _track.Solid;
+        _picture.MyTremble = _track.Trembles;
         DrawBall();
         _picture.HasFriendBat = _friendTime.TryPose(_shown, out _picture.FriendBat, out _picture.IsFriendFresh);
         _picture.IsFriendLeft = _hisBat.IsLeft;
+        _picture.IsFriendPen = _hisBat.IsPen;
         _picture.FriendBatKind = _hisBat.Bat;
         _picture.HasFriendPalm = _hasHisHand && _shown - _hisHandAt < FriendGone;
         _picture.FriendPalm = HisPalm();
@@ -112,6 +118,12 @@ internal sealed partial class TennisMatch
                 if (_serve.State == BallHand.Tossed)
                 {
                     _serve.Toss.At(_shown - _serve.TossZero, out _, out speed, out spin);
+                    place = _serve.Bat.Drawn(_shown, place);
+                }
+                else if (_serve.IsOnBat)
+                {
+                    speed = _serve.Bat.Speed;
+                    spin = _serve.Bat.Spin;
                 }
                 return true;
             case Drawn.InHisHand:
@@ -131,7 +143,7 @@ internal sealed partial class TennisMatch
             return _hisHand.Palm;
         }
         HisHand(out V3 ball, out _);
-        return _hisHand.State == BallHand.InHand ? V3.Add(_hisHand.Palm, ball - _hisHand.Ball, 1.0) : _hisHand.Palm;
+        return _hisHand.State == BallHand.InHand && !_liesOnHis ? V3.Add(_hisHand.Palm, ball - _hisHand.Ball, 1.0) : _hisHand.Palm;
     }
 
     /// <summary>
@@ -147,6 +159,19 @@ internal sealed partial class TennisMatch
             return;
         }
         double time = _shown - _handSeenAt;
+        if (_liesOnHis && _friendTime.TryPose(_shown, out BatPose bat, out _))
+        {
+            _drawnOnHis = V3.Add(_drawnOnHis, _onHis - _drawnOnHis, time < HandFades ? 1.0 - Math.Exp(-time / RollsCalm) : 1.0);
+            V3 arm = bat.Way.Turn(_drawnOnHis);
+            place = bat.Place + arm;
+            speed = bat.Speed + V3.Cross(bat.Turning, arm);
+            _handSeen = _hisHandStamp;
+            _handOff = default;
+            _handSeenAt = _shown;
+            _handDrawn = place;
+            _handSpeed = speed;
+            return;
+        }
         if (_hisHandStamp != _handSeen)
         {
             _handSeen = _hisHandStamp;
@@ -158,6 +183,19 @@ internal sealed partial class TennisMatch
         _handSeenAt = _shown;
         _handDrawn = place;
         _handSpeed = speed;
+    }
+
+    /// <summary>
+    /// Whether the ball in his newest packet lies on his bat. Then it is drawn on the bat as that is drawn here, or the two
+    /// would slide against each other, for they are smoothed in different ways. An older version never says so, but it never
+    /// has a ball there either.
+    /// </summary>
+    private void LookOnHisBat(bool isNew)
+    {
+        bool wasThere = _liesOnHis && !isNew;
+        _onHis = _hisBat.Pose.Way.Back().Turn(_hisHand.Ball - _hisBat.Pose.Place);
+        _liesOnHis = _hisHand.State == BallHand.InHand && Math.Abs(Math.Abs(_onHis.x) - Swing.Reach) < AsGoodAsOn && Swing.IsWithin(_onHis.y, _onHis.z, AsGoodAsOn);
+        _drawnOnHis = wasThere ? _drawnOnHis : _onHis;
     }
 
     /// <summary>
@@ -283,13 +321,15 @@ internal sealed partial class TennisMatch
         }
         Flight ball = isToss ? _serve.Toss : LiveBall;
         double zero = isToss ? _serve.TossZero : LiveZero;
-        if (!_swing.Foresee(ball, zero, _shown + TennisNumbers.StrokeAhead, WellInside, out double at) || at < _deafUntil)
+        if (!_swing.Foresee(ball, zero, _shown + TennisNumbers.StrokeAhead, WellInside, out Contact soon) || soon.Shown < _deafUntil)
         {
             return;
         }
-        _soonAt = at;
-        ball.At(at - zero, out V3 place, out V3 speed, out V3 spin);
-        double impact = Math.Abs(V3.Dot(_myBat.Speed - speed, _myBat.Way.Turn(new V3(1, 0, 0))));
-        Tell(new News { Kind = NewsKind.MyStrokeSoon, At = at, Place = place, Strength = impact, Turns = spin.Len / (2.0 * Math.PI) });
+        _soonAt = soon.Shown;
+        Tell(new News
+        {
+            Kind = NewsKind.MyStrokeSoon, At = soon.Shown, Place = soon.Ball, Strength = soon.Impact, Turns = soon.BallSpin.Len / (2.0 * Math.PI),
+            Ring = soon.Ring, Brush = soon.Brush, IsBlack = !soon.IsRed,
+        });
     }
 }

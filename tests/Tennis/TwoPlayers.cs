@@ -159,6 +159,7 @@ internal static class TwoPlayers
         GapsAreSmall(settings, all);
         StartsAreRight(all, false, 0.006, "his ball leaves his bat when his bat is there");
         StartsAreRight(all, true, 0.010, "also at his serve"); // There it is known only when the packet comes with the message.
+        SidesAreHeard(all);
         FewLets(settings, all);
         int ahead = all.Sum(one => one.StrokesAhead), back = all.Sum(one => one.StrokesTakenBack);
         Check("tennis two players: one's own stroke is told ahead, and hardly ever for nothing", ahead > 0.95 * strokes && back < 0.005 * strokes,
@@ -233,6 +234,13 @@ internal static class TwoPlayers
             Check($"tennis two players: at ping {Pings[p] * 1000:F0} the friend's bat meets the ball in my picture, too", larger <= 0.05 * count,
                 $"{100.0 * larger / count:F1} % of {count} strikes are further off than the design says, mean {sum / count * 100:F1} cm");
         }
+    }
+
+    /// <summary>The message doesn't say which rubber struck. The friend works it out from the bat, to hear the right one.</summary>
+    private static void SidesAreHeard(Watcher[] all)
+    {
+        int red = all.Sum(one => one.RedHeard), black = all.Sum(one => one.BlackHeard), other = all.Sum(one => one.OtherSideHeard);
+        Check("tennis two players: both hear the same side of the bat", red > 100 && black > 100 && other == 0, $"{other} wrong of {red} red and {black} black");
     }
 
     private static void StartsAreRight(Watcher[] all, bool isServe, double limit, string text)

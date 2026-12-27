@@ -41,12 +41,14 @@ internal sealed class HullRide
 
     private const float SameSpot = 0.001f;  // Metres. A place read back is never quite the one that was set.
     private const float StillMoved = 0.5f;  // Seconds. Nitrox moves a vehicle several times in that, or not at all.
+    private const float Rests = 0.875f;     // Share of the way in. Only then do the jaws close; see HullClampFit.Steps.
 
     private readonly int _place;
     private readonly bool _suit;
     private Vector3 _from;        // Where this phase began, in the ship's axes.
     private Quaternion _fromTurn; // Arriving: in the ship's axes. Leaving: in the world.
     private float _clock, _lasts, _out;
+    private float _shut;          // How far the clamps were closed when it began to leave.
     private Pose _shown, _theirs, _off;
     private bool _known;
     private float _untouched = float.PositiveInfinity;
@@ -77,7 +79,7 @@ internal sealed class HullRide
             Phase = HullPhase.Arriving,
             _from = from,
             _fromTurn = Back(ship.rotation) * vehicle.rotation,
-            _lasts = HullPlaces.GlideTime(from, place, suit),
+            _lasts = HullPlaces.GlideTime(from, place, suit) / Rests,
         };
     }
 
@@ -92,6 +94,7 @@ internal sealed class HullRide
         _from = Inside(ship, vehicle.position);
         _fromTurn = vehicle.rotation;
         _clock = 0f;
+        _shut = Closed; // Got into on the way in, it may not be held yet.
         _speed = new LaunchRide(Outside(ship, Exit));
     }
 
@@ -138,10 +141,12 @@ internal sealed class HullRide
         switch (Phase)
         {
             case HullPhase.Arriving:
-                float share = _clock / _lasts;
+                // It has to hang still before the jaws close. One that you get out of right at its place first makes a bow
+                // outwards, and would still be on the way back from there, with the jaws going through it.
+                float share = _clock / _lasts, way = share / Rests;
                 Closed = HullPlaces.Smooth((share - 0.75f) / 0.25f);
-                _shown = new Pose(Outside(ship, HullPlaces.GlideIn(_from, _place, _suit, share)),
-                    ship.rotation * Between(_fromTurn, HullPlaces.Facing, HullPlaces.TurnShare(share)));
+                _shown = new Pose(Outside(ship, HullPlaces.GlideIn(_from, _place, _suit, way)),
+                    ship.rotation * Between(_fromTurn, HullPlaces.Facing, HullPlaces.TurnShare(way)));
                 break;
             case HullPhase.Held:
                 Closed = 1f;
@@ -149,7 +154,7 @@ internal sealed class HullRide
                 break;
             case HullPhase.Leaving:
                 float gone = _clock / SlideTime;
-                Closed = 1f - HullPlaces.Smooth(gone / 0.25f);
+                Closed = _shut * (1f - HullPlaces.Smooth(gone / 0.25f));
                 Vector3 exit = Exit;
                 _speed.Tick(Outside(ship, exit), seconds);
                 _shown = new Pose(Outside(ship, _from + (exit - _from) * HullPlaces.Smooth(gone)), _fromTurn);

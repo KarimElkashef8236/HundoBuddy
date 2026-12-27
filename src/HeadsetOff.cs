@@ -29,6 +29,7 @@ internal static class HeadsetOff
     {
         public string Name;
         public GameObject Body;
+        public Component Around; // The ship, the base or the lifepod that he is in, or null.
         public float HeardAt;
         public readonly HeadsetSign Sign = new();
     }
@@ -62,7 +63,11 @@ internal static class HeadsetOff
             "Tells you and your friend once when the battery of your headset or a controller is below 15 percent, if SteamVR knows it.");
     }
 
-    public static void Register() => PeerEvents.Listen(PeerEvents.HeadsetOff, Received);
+    public static void Register()
+    {
+        PeerEvents.Listen(PeerEvents.HeadsetOff, Received);
+        Art.ModelStock.Want(HeadsetSign.Model);
+    }
 
     /// <summary>Called every frame.</summary>
     public static void Tick()
@@ -242,6 +247,7 @@ internal static class HeadsetOff
                     GameMessages.Show($"{name} took the headset off.", logged: "A friend took the headset off.");
                 }
                 friend.Body = NitroxBridge.BodyOf(remote);
+                friend.Around = AroundOf(remote, friend.Body);
                 friend.HeardAt = Time.unscaledTime;
                 break;
             case HeadsetNews.Back when Friends.ContainsKey(sender):
@@ -256,6 +262,12 @@ internal static class HeadsetOff
                     logged: "A friend's battery is nearly empty.");
                 break;
         }
+    }
+
+    private static Component AroundOf(object remote, GameObject body)
+    {
+        SubRoot ship = NitroxBridge.SubRootOf(remote);
+        return ship || !body ? ship : body.GetComponentInParent<EscapePod>();
     }
 
     private static void Warn(string name, Vector3 what, float distance)
@@ -282,7 +294,7 @@ internal static class HeadsetOff
             }
             else if (eyes)
             {
-                friend.Sign.Show(friend.Body.transform, eyes.transform);
+                friend.Sign.Show(friend.Body.transform, eyes.transform, friend.Around);
             }
         }
         foreach (ushort id in Gone)

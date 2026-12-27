@@ -9,8 +9,10 @@ namespace HundoBuddy;
 /// <summary>
 /// Draws the game on one table: the board in the middle, the same for everyone, and your own panel in front of you.
 ///
-/// Everything lies or stands on canvases without a raycaster, so nothing of it gets in the way of the laser or of the
-/// game's own buttons. BoardPointing works out what a finger or the laser is on. One unit is one millimetre.
+/// The board and its pieces are real things (see BoardPieces). Until those are ready, flat pictures stand in for them. The
+/// rest lies or stands on canvases without a raycaster. Nothing here has anything to bump into, so nothing of it gets in the
+/// way of the laser or of the game's own buttons. BoardPointing works out what a finger or the laser is on, and measures it
+/// on the canvas of the board, which stays where it is. One unit is one millimetre.
 /// </summary>
 internal sealed class BoardView
 {
@@ -46,15 +48,17 @@ internal sealed class BoardView
     private readonly List<BoardLayout.Spot> _spots;
     private readonly float _panelAt, _step;
     private RectTransform _board, _panel, _signs;
+    private GameObject _under, _over; // The flat pictures of the board, below and above what lights up on it.
+    private BoardPieces _real;
     private TextMeshProUGUI _status, _score;
-    private Image _mark, _hover, _dot;
+    private Image _mark, _hover, _dot, _dotBehind;
     private readonly Image[] _shown = new Image[2], _back = new Image[2];
     private readonly Image[] _rounds = new Image[2 * Signs.Wins];
     private BoardState _state;
     private ulong _line;
     private int _facing = -1, _hovered = -1;
     private float _hoverUntil;
-    private bool _moving;
+    private bool _moving, _isLastDue;
 
     public readonly BoardGame Game;
 
@@ -94,6 +98,8 @@ internal sealed class BoardView
 
     public void Remove()
     {
+        _real?.Remove();
+        _real = null;
         if (_root)
         {
             UnityEngine.Object.Destroy(_root);
@@ -156,14 +162,17 @@ internal sealed class BoardView
     {
         const float wide = 3f * BoardLayout.Square;
         _board = Sheet("Board", _root.transform, new Vector3(0f, AboveTop, 0f), Quaternion.Euler(90f, 0f, 0f), new Vector2(wide, wide));
-        Picture("Back", _board, BoardPicture.Card, Dark, Vector2.zero, new Vector2(wide + 16f, wide + 16f));
+        _under = Group("Flat");
+        Transform under = _under.transform;
+        Picture("Back", under, BoardPicture.Card, Dark, Vector2.zero, new Vector2(wide + 16f, wide + 16f));
         for (int i = 0; i < 2; i++)
         {
             float at = (i - 0.5f) * BoardLayout.Square;
-            Picture("Line", _board, BoardPicture.Bar, Lines, new Vector2(at, 0f), new Vector2(26f, wide));
-            Picture("Line", _board, BoardPicture.Bar, Lines, new Vector2(0f, at), new Vector2(wide, 26f));
+            Picture("Line", under, BoardPicture.Bar, Lines, new Vector2(at, 0f), new Vector2(26f, wide));
+            Picture("Line", under, BoardPicture.Bar, Lines, new Vector2(0f, at), new Vector2(wide, 26f));
         }
         _hover = Picture("Hover", _board, BoardPicture.Card, Color.clear, Vector2.zero, Vector2.one * (BoardLayout.Square - 14f));
+        _over = Group("Flat pieces");
         for (int square = 0; square < Noughts.Squares; square++)
         {
             AddPiece(BoardLayout.SquareMiddle(square), 90f);
@@ -176,15 +185,17 @@ internal sealed class BoardView
         const float wide = FourInARow.Columns * BoardLayout.Pitch, high = FourInARow.Rows * BoardLayout.Pitch;
         _board = Sheet("Rack", _root.transform, Vector3.zero, Quaternion.identity, new Vector2(wide, high));
         Vector2 middle = new(0f, BoardLayout.RackFoot + high / 2f);
-        Picture("Back", _board, BoardPicture.Card, Glass, middle, new Vector2(wide + 14f, high + 14f));
-        Picture("Foot", _board, BoardPicture.Bar, Lines, new Vector2(0f, BoardLayout.RackFoot - 9f), new Vector2(wide + 40f, 30f));
+        _under = Group("Flat");
+        Picture("Back", _under.transform, BoardPicture.Card, Glass, middle, new Vector2(wide + 14f, high + 14f));
+        Picture("Foot", _under.transform, BoardPicture.Bar, Lines, new Vector2(0f, BoardLayout.RackFoot - 9f), new Vector2(wide + 40f, 30f));
         _hover = Picture("Hover", _board, BoardPicture.Card, Color.clear, middle, new Vector2(BoardLayout.Pitch - 4f, high + 4f));
+        _over = Group("Flat pieces");
         for (int i = 0; i < FourInARow.Columns * RowsAndOne; i++)
         {
             Vector2 at = BoardLayout.HoleMiddle(i / RowsAndOne, i % RowsAndOne);
             if (i % RowsAndOne < FourInARow.Rows)
             {
-                Picture("Hole", _board, BoardPicture.Hole, new Color(0.45f, 0.85f, 1f, 0.5f), at, Vector2.one * (BoardLayout.Pitch - 3f));
+                Picture("Hole", _over.transform, BoardPicture.Hole, new Color(0.45f, 0.85f, 1f, 0.5f), at, Vector2.one * (BoardLayout.Pitch - 3f));
             }
         }
         // In the same order as the bits, with one that is never used on top of each column.
@@ -195,9 +206,52 @@ internal sealed class BoardView
         _dot = Picture("Last", _board, BoardPicture.Bar, Color.clear, Vector2.zero, new Vector2(24f, 24f));
     }
 
+    private GameObject Group(string name)
+    {
+        var group = new GameObject(name, typeof(RectTransform)) { layer = _root.layer };
+        group.transform.SetParent(_board, false);
+        return group;
+    }
+
+    /// <summary>The real board takes the place of the flat pictures as soon as it is ready. What is on it is there at once.</summary>
+    private void PutUpReal(float now)
+    {
+        _real = BoardPieces.Make(Game, _root.transform);
+        if (_real == null)
+        {
+            return;
+        }
+        _under.SetActive(false);
+        _over.SetActive(false);
+        if (Game == BoardGame.Four)
+        {
+            // On the face of the disc, for whoever sits on either side. Between the two sides of the frame one sees what
+            // lights up only through the holes, so it may be stronger.
+            _dotBehind = Picture("Last behind", _board, BoardPicture.Bar, Color.clear, Vector2.zero, Vector2.one * 12f);
+            _dot.rectTransform.sizeDelta = Vector2.one * 12f;
+            Lift(_dot, BoardPoses.DiscThick / Unit + 0.6f);
+            Lift(_dotBehind, -BoardPoses.DiscThick / Unit - 0.6f);
+        }
+        else
+        {
+            // The whole square, because a cross covers its middle and a ring everything else.
+            _dot.sprite = BoardPictures.Get(BoardPicture.Card);
+            _dot.pixelsPerUnitMultiplier = 2f;
+            _dot.rectTransform.sizeDelta = _hover.rectTransform.sizeDelta;
+        }
+        _real.Show(_state, _line, animate: false, now);
+        ShowLast();
+    }
+
+    private static void Lift(Image image, float millimetres)
+    {
+        Vector3 at = image.rectTransform.localPosition;
+        image.rectTransform.localPosition = new Vector3(at.x, at.y, -millimetres);
+    }
+
     private void AddPiece(Vector2 at, float size)
     {
-        Image image = Picture("Piece", _board, BoardPicture.Disc, Color.white, at, new Vector2(size, size));
+        Image image = Picture("Piece", _over.transform, BoardPicture.Disc, Color.white, at, new Vector2(size, size));
         image.gameObject.SetActive(false);
         _pieces.Add(new Piece { Image = image, Place = at });
     }
@@ -298,6 +352,7 @@ internal sealed class BoardView
                 _moving = true;
             }
         }
+        _real?.Show(state, _line, animate, now);
         ShowLast();
         if (Game == BoardGame.Signs)
         {
@@ -320,14 +375,23 @@ internal sealed class BoardView
         {
             return;
         }
-        bool any = _state.AllStones != 0 && _line == 0;
-        _dot.color = any ? new Color(1f, 1f, 1f, 0.9f) : Color.clear;
+        _isLastDue = _real != null && _real.Set.IsMoving; // Once it has landed.
+        bool any = _state.AllStones != 0 && _line == 0 && !_isLastDue;
+        _dot.color = any ? new Color(1f, 1f, 1f, _real != null && Game == BoardGame.Noughts ? 0.13f : 0.9f) : Color.clear;
+        if (_dotBehind)
+        {
+            _dotBehind.color = _dot.color;
+        }
         if (any)
         {
             int at = Game == BoardGame.Four
                 ? FourInARow.Place(_state.Last, Mathf.Max(0, FourInARow.Height(_state.AllStones, _state.Last) - 1)) : _state.Last;
-            // On a disc it sits in the middle, beside a cross or a ring in the corner.
-            _dot.rectTransform.anchoredPosition = _pieces[at].Place + (Game == BoardGame.Four ? Vector2.zero : new Vector2(36f, 36f));
+            // On a disc it sits in the middle, beside a flat cross or ring in the corner.
+            _dot.rectTransform.anchoredPosition = _pieces[at].Place + (Game == BoardGame.Four || _real != null ? Vector2.zero : new Vector2(36f, 36f));
+            if (_dotBehind)
+            {
+                _dotBehind.rectTransform.anchoredPosition = _pieces[at].Place;
+            }
         }
     }
 
@@ -416,6 +480,19 @@ internal sealed class BoardView
             _hovered = -1;
             _hover.color = Color.clear;
         }
+        if (_real != null)
+        {
+            _real.Tick(now);
+            if (_isLastDue && !_real.Set.IsMoving)
+            {
+                ShowLast();
+            }
+            return;
+        }
+        if (_board)
+        {
+            PutUpReal(now);
+        }
         if (_moving || _line != 0)
         {
             Move(now);
@@ -462,7 +539,7 @@ internal sealed class BoardView
         {
             _hovered = place;
             Color colour = Sides[Mathf.Max(0, BoardPlay.Turn(_state))];
-            colour.a = 0.28f;
+            colour.a = _real != null && Game == BoardGame.Four ? 0.55f : 0.28f;
             _hover.color = colour;
             _hover.rectTransform.anchoredPosition = Game == BoardGame.Noughts ? BoardLayout.SquareMiddle(place)
                 : new Vector2(BoardLayout.HoleMiddle(place, 0f).x, _hover.rectTransform.anchoredPosition.y);
@@ -502,4 +579,15 @@ internal sealed class BoardView
         : Game == BoardGame.Four ? BoardLayout.ColumnAt(onBoard.x, onBoard.y) : -1;
 
     public BoardButton ButtonAt(Vector3 onPanel) => BoardLayout.ButtonAt(_spots, onPanel.x, onPanel.y);
+
+    // ---------- The real pieces ----------
+
+    /// <summary>Null while the game is drawn flat.</summary>
+    public PieceSet Pieces => _real?.Set;
+
+    /// <summary>From the world into the axes of the board, in metres.</summary>
+    public PiecePose ToBoard(Vector3 place, Quaternion turn) =>
+        new(_root.transform.InverseTransformPoint(place), Quaternion.Inverse(_root.transform.rotation) * turn);
+
+    public Quaternion ToWorld(Quaternion turn) => _root.transform.rotation * turn;
 }

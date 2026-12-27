@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Text;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -33,7 +34,9 @@ internal static class OptionsPage
         new("Tools", "Tools"),
         new("Vehicles", "Vehicles"),
         new("World", "World"),
+        new("Games", "Table tennis and pool"),
         new("TableTennis", "Table tennis"),
+        new("Pool", "Pool table"),
         new("Voice", "Talking"),
         new("Sky", "Sky"),
         new("Creatures", "Creatures"),
@@ -169,7 +172,7 @@ internal static class OptionsPage
                 break;
             default:
                 Array choices = Enum.GetValues(setting.SettingType);
-                string[] names = Array.ConvertAll(Enum.GetNames(setting.SettingType), Words);
+                string[] names = Array.ConvertAll(Enum.GetNames(setting.SettingType), name => Choice(setting.SettingType, name));
                 panel.AddChoiceOption(tab, label, names, Array.IndexOf(choices, setting.BoxedValue), index => setting.BoxedValue = choices.GetValue(index), help);
                 break;
         }
@@ -180,6 +183,13 @@ internal static class OptionsPage
         string usual = setting.DefaultValue is bool on ? on ? "on" : "off"
             : setting.DefaultValue is float number ? number.ToString("0.##") : setting.DefaultValue.ToString();
         return setting.Description.Description + (AfterRestart.Contains(setting.Definition.Key) ? " Counts after a restart." : "") + $"\n\nUsually: {usual}";
+    }
+
+    /// <summary>What a choice is called: by its description, when it is still stored under an older name.</summary>
+    internal static string Choice(Type type, string name)
+    {
+        var told = (DescriptionAttribute)Attribute.GetCustomAttribute(type.GetField(name), typeof(DescriptionAttribute));
+        return told?.Description ?? Words(name);
     }
 
     /// <summary>"ShareMyHands" becomes "Share my hands".</summary>

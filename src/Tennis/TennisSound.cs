@@ -1,17 +1,16 @@
 using System;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using FMOD;
-using FMOD.Studio;
 using FMODUnity;
+using HundoBuddy.Art;
 using UnityEngine;
 
 namespace HundoBuddy.Tennis;
 
 /// <summary>
 /// What one hears at the table. The game has no such sounds, so they are made in code (TennisNotes) and handed to FMOD
-/// directly. They go through the game's own group for effects, so its volume and its pause count for them, too.
+/// directly. They go where the game's own clicks go (EffectsGroup), so its volumes and its pause count for them, too.
 ///
 /// FMOD begins a sound only at the start of a block of 21 ms and brings it out about 64 ms later. A bounce is known 120 ms
 /// ahead, so it is given its exact place in the mixer's time and is heard when the ball is seen to touch the table.
@@ -20,11 +19,11 @@ namespace HundoBuddy.Tennis;
 /// </summary>
 internal static class TennisSound
 {
-    private const string Effects = "bus:/master/SFX_for_pause";
+    private const int EachFrame = 8; // Handed to FMOD. All of them at once would be a picture lost.
 
     // Not constants, so they can be tried out while the game runs.
-    private static float _bat = 1f, _table = 0.75f, _net = 0.8f, _floor = 0.55f, _notes = 0.34f, _wanders = 0.04f;
-    private static float _near = 1.6f; // Metres. Up to here nothing gets quieter, so that the far end is heard, too.
+    private static float _bat = 1.15f, _table = 0.92f, _net = 0.8f, _floor = 0.62f, _notes = 0.34f, _blade = 0.7f, _wanders = 0.03f;
+    private static float _near = 1.6f, _far = 20f; // Metres. Up to the first nothing gets quieter, so that the far end is heard, too.
 
     private static readonly HookGuard Guard = new("the sounds at the tennis table");
     private static readonly Sound[] Sounds = new Sound[TennisNotes.Count];
@@ -33,8 +32,8 @@ internal static class TennisSound
 
     // Working them out takes a few milliseconds, which would be a picture lost. So it is done beside the game, once.
     private static Task<byte[][]> _making;
-    private static bool _isWanted, _isBuilt, _isOwnGroup;
-    private static ChannelGroup _group;
+    private static bool _isWanted, _isBuilt;
+    private static int _handed;
     private static int _rate = 48000;
     private static double _mixerTakes = 0.064;
 
@@ -45,6 +44,9 @@ internal static class TennisSound
 
     /// <summary>Your own side, for the notes after a point: up when it is yours. None: always up.</summary>
     public static Side Me { get; set; }
+
+    /// <summary>What your friend strikes the ball with. Your own bat is TennisHub.Bat.</summary>
+    public static Rubbers FriendBat { get; set; }
 
     public static void Build()
     {
@@ -64,9 +66,13 @@ internal static class TennisSound
         {
             byte[][] notes = _making.Result;
             FMOD.System system = RuntimeManager.CoreSystem;
-            for (int i = 0; i < Sounds.Length; i++)
+            for (int i = 0; i < EachFrame && _handed < Sounds.Length; i++, _handed++)
             {
-                Sounds[i] = Hand(system, notes[i]);
+                Sounds[_handed] = EffectsGroup.Hand(system, notes[_handed], TennisNotes.Rate, _near, _far, loops: _handed == RollNote);
+            }
+            if (_handed < Sounds.Length)
+            {
+                return;
             }
             if (system.getSoftwareFormat(out int rate, out _, out _) == RESULT.OK && rate > 0
                 && system.getDSPBufferSize(out uint block, out int blocks) == RESULT.OK)
@@ -75,57 +81,12 @@ internal static class TennisSound
                 _mixerTakes = (double)block * Math.Max(1, blocks - 1) / rate;
             }
             _isBuilt = true;
-            FindGroup();
         }
         catch (Exception e)
         {
             Clear();
             Plugin.LogOnce("tennis-sound", $"The sounds of the table tennis can't be made, so it is silent. {e}");
         }
-    }
-
-    private static Sound Hand(FMOD.System system, byte[] samples)
-    {
-        var about = new CREATESOUNDEXINFO
-        {
-            cbsize = Marshal.SizeOf(typeof(CREATESOUNDEXINFO)), length = (uint)samples.Length, numchannels = 1,
-            defaultfrequency = TennisNotes.Rate, format = SOUND_FORMAT.PCM16,
-        };
-        Check(system.createSound(samples, MODE.OPENMEMORY | MODE.OPENRAW | MODE.CREATESAMPLE | MODE._3D | MODE._3D_HEADRELATIVE
-            | MODE._3D_INVERSETAPEREDROLLOFF | MODE.LOOP_OFF, ref about, out Sound sound));
-        sound.set3DMinMaxDistance(_near, 20f);
-        return sound;
-    }
-
-    private static void Check(RESULT result)
-    {
-        if (result != RESULT.OK)
-        {
-            throw new InvalidOperationException($"FMOD says {result}.");
-        }
-    }
-
-    // The group only exists while a sound of the game needs it, unless it is locked.
-    private static void FindGroup()
-    {
-        try
-        {
-            Bus bus = RuntimeManager.GetBus(Effects);
-            if (_isOwnGroup || bus.lockChannelGroup() == RESULT.OK)
-            {
-                _isOwnGroup = true;
-                RuntimeManager.StudioSystem.flushCommands();
-                if (bus.getChannelGroup(out _group) == RESULT.OK && _group.hasHandle())
-                {
-                    return;
-                }
-            }
-        }
-        catch (Exception e)
-        {
-            Plugin.LogOnce("tennis-group", $"The game's volume for effects doesn't reach the sounds of the table tennis. {e.Message}");
-        }
-        Check(RuntimeManager.CoreSystem.getMasterChannelGroup(out _group));
     }
 
     /// <summary>Every frame while you play. Keeps an eye on the mixer's clock.</summary>
@@ -138,14 +99,17 @@ internal static class TennisSound
         }
         try
         {
-            if (_group.getDSPClock(out ulong clock, out _) == RESULT.OK)
+            if (_isRolling && Now - _rolledAt > ForgetsRoll)
+            {
+                StopRoll(); // Nobody says any more how fast the ball rolls. It would go on for ever.
+            }
+            if (EffectsGroup.TryClock(out ulong clock))
             {
                 Clock.Feed(Now, (double)clock / _rate);
             }
             else
             {
                 Clock.Forget();
-                FindGroup(); // It was made anew.
             }
         }
         catch (Exception e)
@@ -192,15 +156,19 @@ internal static class TennisSound
                 break;
             case NewsKind.TableBounce:
             case NewsKind.EdgeBounce:
-                var table = (TennisNote)((int)TennisNote.Table + Chance.Next(3));
+                int table = TennisNotes.OfTable(news.Strength, Chance.NextDouble());
                 Ahead.TellTouch(news.At, Start(table, wait, in news, _table, news.Kind == NewsKind.EdgeBounce ? 1.3f : 1f));
                 break;
             case NewsKind.NetTouch:
                 bool isCord = news.Place.z > TennisPaint.NetHeight - 0.02;
-                Ahead.TellTouch(news.At, Start(isCord ? TennisNote.Cord : TennisNote.Net, wait, in news, _net * (isCord ? 0.6f : 1f), 1f));
+                int net = TennisNotes.Pick(isCord ? TennisNote.Cord : TennisNote.Net, 0, Chance.NextDouble());
+                Ahead.TellTouch(news.At, Start(net, wait, in news, _net * (isCord ? 0.6f : 1f), 1f));
                 break;
             case NewsKind.FloorBounce:
-                Ahead.TellTouch(news.At, Start(TennisNote.Floor, wait, in news, _floor, 1f));
+                Ahead.TellTouch(news.At, Start(TennisNotes.OfFloor(news.Strength, Chance.NextDouble()), wait, in news, _floor, 1f));
+                break;
+            case NewsKind.BladeOnTable:
+                Start(TennisNotes.Pick(TennisNote.Knock, 0, Chance.NextDouble()), wait, in news, _blade, 1f);
                 break;
             case NewsKind.Silence when Ahead.TryTake(news.At, out Channel sound):
                 sound.stop();
@@ -223,15 +191,17 @@ internal static class TennisSound
 
     private static Channel Bat(in News news, double wait)
     {
-        TennisNote note = TennisNotes.OfBat(news.Strength, news.Turns, Chance.NextDouble(), out float pitch);
-        return Start(note, wait, in news, _bat * (news.IsRim ? 0.8f : 1f), news.IsRim ? 1.25f : pitch);
+        double brush = TennisNotes.BrushOf(news.Strength, news.Turns, news.Ring, news.Brush);
+        BatKind bat = (news.Kind == NewsKind.FriendStroke ? FriendBat : TennisHub.Bat).Of(!news.IsBlack);
+        int sound = TennisNotes.OfBat(news.Strength, news.Ring, brush, news.IsRim, bat, Chance.NextDouble(), out float pitch, out float loud);
+        return Start(sound, wait, in news, _bat * loud, pitch);
     }
 
-    private static Channel Start(TennisNote note, double wait, in News news, float loud, float pitch)
+    private static Channel Start(int sound, double wait, in News news, float loud, float pitch)
     {
         Vector3 from = FromHead(news.Place);
         float wander = 1f + _wanders * (float)(2.0 * Chance.NextDouble() - 1.0);
-        return Start(note, wait, from, loud * TennisNotes.Loud(news.Strength), pitch * wander);
+        return Start(sound, wait, from, loud * TennisNotes.Loud(news.Strength), pitch * wander);
     }
 
     /// <summary>A place on the court as you hear it: to the right, up and ahead of your head.</summary>
@@ -243,9 +213,9 @@ internal static class TennisSound
     }
 
     /// <param name="wait">Seconds from the picture of this frame to the one that it belongs to.</param>
-    private static Channel Start(TennisNote note, double wait, Vector3 from, float loud, float pitch)
+    private static Channel Start(int sound, double wait, Vector3 from, float loud, float pitch)
     {
-        if (RuntimeManager.CoreSystem.playSound(Sounds[(int)note], _group, true, out Channel channel) != RESULT.OK)
+        if (!EffectsGroup.TryBegin(Sounds[sound], out Channel channel))
         {
             return channel;
         }
@@ -253,7 +223,7 @@ internal static class TennisSound
         channel.set3DAttributes(ref place, ref still);
         channel.set3DDopplerLevel(0f);
         channel.setPriority(0); // Only 32 sounds are played at once. A crowd of fish doesn't push it out.
-        channel.setVolume(loud);
+        channel.setVolume(loud * EffectsGroup.Loudness);
         channel.setPitch(pitch);
         if (Clock.IsKnown)
         {
@@ -264,9 +234,66 @@ internal static class TennisSound
         return channel;
     }
 
+    // ---------- The ball rolls on my bat ----------
+
+    private const double ForgetsRoll = 0.2; // Seconds.
+    private static readonly int RollNote = TennisNotes.Pick(TennisNote.Roll, 0, 0.0);
+    private static Channel _roll;
+    private static bool _isRolling;
+    private static double _rolledAt;
+
+    /// <summary>Every picture. One sound that goes on for as long as the ball rolls, louder and higher the faster it does.</summary>
+    /// <param name="speed">m/s on the rubber. 0: it doesn't.</param>
+    public static void Roll(double speed, V3 ball)
+    {
+        if (!_isBuilt || !Guard.On)
+        {
+            return;
+        }
+        try
+        {
+            float loud = TennisNotes.OfRoll(speed, out float pitch);
+            if (!(loud > 0f))
+            {
+                StopRoll();
+                return;
+            }
+            if (!_isRolling && !EffectsGroup.TryBegin(Sounds[RollNote], out _roll))
+            {
+                return;
+            }
+            VECTOR place = FromHead(ball).ToFMODVector(), still = default;
+            _roll.set3DAttributes(ref place, ref still);
+            _roll.setVolume(loud * EffectsGroup.Loudness);
+            _roll.setPitch(pitch);
+            if (!_isRolling)
+            {
+                _roll.set3DDopplerLevel(0f);
+                _roll.setPaused(false);
+            }
+            // When FMOD needed its place for something else, it begins again with the next picture.
+            _isRolling = _roll.isPlaying(out bool isOn) == RESULT.OK && isOn;
+            _rolledAt = Now;
+        }
+        catch (Exception e)
+        {
+            Guard.Failed(e);
+        }
+    }
+
+    private static void StopRoll()
+    {
+        if (_isRolling)
+        {
+            _isRolling = false;
+            _roll.stop();
+        }
+    }
+
     // ---------- Notes ----------
 
     // Half tones from 523 Hz, one every 0.13 s.
+    private static readonly int Tone = TennisNotes.Pick(TennisNote.Tone, 0, 0.0);
     private static readonly int[] Won = { 0, 5 }, Lost = { 0, -4 }, Again = { -5 }, WonGame = { 0, 4, 7 }, LostGame = { 0, -4, -7 },
         WonMatch = { 0, 4, 7, 12 }, LostMatch = { 0, -2, -4, -7 }, Asks = { 7, 7 };
 
@@ -303,7 +330,7 @@ internal static class TennisSound
     {
         for (int i = 0; i < halfTones.Length; i++)
         {
-            Start(TennisNote.Tone, wait + 0.13 * i, Vector3.forward, _notes, TennisNotes.Higher(halfTones[i]));
+            Start(Tone, wait + 0.13 * i, Vector3.forward, _notes, TennisNotes.Higher(halfTones[i]));
         }
     }
 
@@ -317,7 +344,7 @@ internal static class TennisSound
         try
         {
             int up = Math.Min((strokes - TennisWords.LongRally) / 5, 24);
-            Start(TennisNote.Tone, 0.0, Vector3.forward, _notes * 0.7f, TennisNotes.Higher(up));
+            Start(Tone, 0.0, Vector3.forward, _notes * 0.7f, TennisNotes.Higher(up));
         }
         catch (Exception e)
         {
@@ -327,7 +354,8 @@ internal static class TennisSound
 
     public static void Clear()
     {
-        _isWanted = _isBuilt = false;
+        _isWanted = _isBuilt = _isRolling = false; // What still rolls stops when its sound is released below.
+        _handed = 0;
         Ahead.Clear();
         Clock.Forget();
         for (int i = 0; i < Sounds.Length; i++)
@@ -338,18 +366,5 @@ internal static class TennisSound
                 Sounds[i].clearHandle();
             }
         }
-        if (_isOwnGroup)
-        {
-            _isOwnGroup = false;
-            try
-            {
-                RuntimeManager.GetBus(Effects).unlockChannelGroup();
-            }
-            catch (Exception e)
-            {
-                Plugin.Verbose($"The game's group for effects is gone already. {e.Message}");
-            }
-        }
-        _group = default;
     }
 }

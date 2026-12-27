@@ -7,9 +7,10 @@ namespace HundoBuddy;
 /// "Look here": hold X with nothing in your right hand to aim a beam, and let go to leave a marker there that both
 /// players see. Without this, the only way to show a friend something is to describe it.
 ///
-/// A marker is a dot in the world plus one of the game's own signal icons, which adds the distance and an arrow when
+/// A marker is a pin in the world plus one of the game's own signal icons, which adds the distance and an arrow when
 /// it is out of view. SubmersedVR draws those icons on the display in front of your eyes and hides them with the rest
-/// of it, which is why there is a dot as well.
+/// of it, which is why there is a pin as well. Its tip is at the place, and its face turns to you. Below a ceiling or an
+/// overhang it hangs. Until its shape has been read a dot takes its place.
 ///
 /// In a Cyclops you can point out of its windows, also from the helm. A marker on the ship itself sails along with it.
 /// From the seat of a Seamoth or Prawn Suit you point past its own parts.
@@ -31,15 +32,23 @@ internal static class Markers
         public Material Material;
         public PingInstance Icon;
         public Color Color;
-        public bool IconColored, EndsOnArrival;
+        public Vector3 Faces;
+        public bool IconColored, EndsOnArrival, IsPin, Hangs;
         public float EndsAt;
     }
+
+    // Can be changed while the game runs, to try things out.
+    private static float _mostLean = 0.87f;  // How far a pin leans to eyes far above or below, as an angle.
+    private static float _forward = 0.12f;   // How far it stands before its place, for a height of 1. Or a wall would cut it in half.
 
     private static readonly Dictionary<ushort, Marker> Placed = new(); // One per player: a new one replaces the last.
     private static readonly List<ushort> Ended = new();
     private static readonly List<ushort> Friends = new();
     private static readonly HoldToPlace Button = new();
     private static float _nextCheck;
+
+    /// <summary>What a beam and a pin meet: everything solid that isn't a player.</summary>
+    private static int Solid => ~((1 << LayerID.Trigger) | (1 << LayerID.OnlyVehicle) | (1 << LayerID.Player));
 
     // The beam while aiming. Made once, then shown and hidden.
     private static GameObject _beam;
@@ -49,6 +58,10 @@ internal static class Markers
 
     public static void Tick()
     {
+        if (Plugin.LookHereMarkers.Value && Player.main)
+        {
+            Figures.Want();
+        }
         if (Hooks.SubmersedVr)
         {
             TickAiming();
@@ -147,7 +160,7 @@ internal static class Markers
     /// <param name="theirs">The vehicle of whoever looks, or null.</param>
     private static Vector3 Target(Vector3 from, Vector3 direction, out Collider thing, bool mine = true, Transform theirs = null)
     {
-        int solid = ~((1 << LayerID.Trigger) | (1 << LayerID.OnlyVehicle) | (1 << LayerID.Player));
+        int solid = Solid;
         Transform me = Player.main.transform;
         Transform vehicle = Player.main.currentMountedVehicle ? Player.main.currentMountedVehicle.transform : null;
         Transform ship = mine && Player.main.currentSub && Player.main.currentSub.isCyclops ? Player.main.currentSub.transform : null;
@@ -251,14 +264,20 @@ internal static class Markers
     private static void Place(ushort player, Vector3 at, string label, Color color, Transform ship)
     {
         Remove(player);
-        var marker = new Marker { Color = color, Material = SolidMaterial(color), EndsOnArrival = MarkerRules.EndsOnArrival(NearestPlayer(at)) };
+        var marker = new Marker { Color = color, Material = Figures.Look(color), EndsOnArrival = MarkerRules.EndsOnArrival(NearestPlayer(at)) };
         marker.EndsAt = Time.unscaledTime + MarkerRules.Lifetime(marker.EndsOnArrival);
         marker.Root = new GameObject(IgnoredByNitrox);
         Placed[player] = marker; // Before the rest, so it is cleaned up even if that fails.
         marker.Root.SetActive(false); // The icon registers itself once it is active, and has to be complete by then.
         marker.Root.transform.SetParent(ship, false);
         marker.Root.transform.position = at;
-        marker.Dot = MakeDot(marker.Root.transform, marker.Material);
+        Camera eyes = MainCamera.camera;
+        marker.Hangs = eyes && IsBelowSomething(at, eyes.transform.position);
+        Shape(marker);
+        if (eyes)
+        {
+            Turn(marker, eyes.transform.position);
+        }
 
         PingInstance icon = marker.Icon = marker.Root.AddComponent<PingInstance>();
         icon.origin = marker.Root.transform;
@@ -288,9 +307,13 @@ internal static class Markers
                 Ended.Add(placed.Key);
                 continue;
             }
+            if (check && !marker.IsPin && Figures.AreReady)
+            {
+                Shape(marker);
+            }
             if (eyes && marker.Dot)
             {
-                marker.Dot.localScale = Vector3.one * MarkerRules.DotSize(Vector3.Distance(eyes.transform.position, marker.Dot.position));
+                Turn(marker, eyes.transform.position);
             }
             if (!marker.IconColored && marker.Icon && marker.Icon.Initialized)
             {
@@ -303,6 +326,44 @@ internal static class Markers
             Remove(player);
         }
         Ended.Clear();
+    }
+
+    /// <summary>Gives a marker its pin, or a dot while that isn't ready.</summary>
+    private static void Shape(Marker marker)
+    {
+        Transform pin = Figures.Make(Figures.Pin, marker.Root.transform, marker.Material);
+        if (marker.Dot && !pin)
+        {
+            return;
+        }
+        if (marker.Dot) Object.Destroy(marker.Dot.gameObject);
+        marker.IsPin = pin;
+        marker.Dot = pin ? pin : MakeDot(marker.Root.transform, marker.Material);
+    }
+
+    private static void Turn(Marker marker, Vector3 eyes)
+    {
+        Vector3 at = marker.Root.transform.position, toEyes = eyes - at;
+        float far = toEyes.magnitude;
+        if (!marker.IsPin)
+        {
+            marker.Dot.localScale = Vector3.one * MarkerRules.DotSize(far);
+            return;
+        }
+        float height = MarkerRules.PinHeight(far);
+        marker.Faces = MapRules.PinFaces(toEyes, marker.Faces, _mostLean);
+        marker.Dot.localScale = Vector3.one * height;
+        marker.Dot.SetPositionAndRotation(at + marker.Faces * (height * _forward),
+            Quaternion.LookRotation(marker.Faces, marker.Hangs ? Vector3.down : Vector3.up)); // Upright also on a ship that leans.
+    }
+
+    /// <summary>Whether there is no room for a pin above this place, but below it. Looked at once, when it is put there.</summary>
+    private static bool IsBelowSomething(Vector3 at, Vector3 eyes)
+    {
+        float far = Vector3.Distance(eyes, at), height = MarkerRules.PinHeight(far);
+        Vector3 before = Vector3.MoveTowards(at, eyes, Mathf.Min(height * 0.3f, far * 0.5f)); // Not in the thing itself.
+        return Physics.Raycast(before, Vector3.up, height, Solid, QueryTriggerInteraction.Ignore)
+               && !Physics.Raycast(before, Vector3.down, height, Solid, QueryTriggerInteraction.Ignore);
     }
 
     /// <summary>The colour of a marker, by its icon. False for an icon that isn't one of ours.</summary>

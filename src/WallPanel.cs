@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HundoBuddy.Art;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -17,14 +18,12 @@ namespace HundoBuddy;
 /// </summary>
 internal sealed class WallPanel
 {
-    private const string ClickSound = "event:/sub/cyclops/interface_select"; // Nitrox doesn't pass this one on.
     private const float Depth = 40f; // Of a button's collider, in the panel's units.
 
     internal static readonly Color Paper = new(0.01f, 0.05f, 0.08f, 0.9f), Edge = new(0.3f, 0.8f, 1f, 0.7f),
         Letters = new(0.86f, 0.93f, 0.95f), Faint = new(0.55f, 0.72f, 0.78f), Rest = new(0.05f, 0.17f, 0.23f, 0.95f),
         Chosen = new(0.1f, 0.4f, 0.52f, 0.95f), Lit = new(0.16f, 0.58f, 0.75f, 1f);
 
-    private static FMODAsset _click;
 
     // Whether a hand is doing something else. A tool is in the right one, and that hand's trigger uses it.
     private static readonly Func<Haptics.Hand, bool> IsBusy = hand =>
@@ -143,14 +142,7 @@ internal sealed class WallPanel
         return graphic;
     }
 
-    internal static void PlayClick(Vector3 place)
-    {
-        if (!_click)
-        {
-            _click = GameSounds.Asset(ClickSound);
-        }
-        FMODUWE.PlayOneShot(_click, place);
-    }
+    internal static void PlayClick(Vector3 place) => SoundStock.Play(SoundStock.Button, place);
 }
 
 /// <summary>A button of a WallPanel, for the laser and the crosshair. A fingertip presses its plate directly.</summary>

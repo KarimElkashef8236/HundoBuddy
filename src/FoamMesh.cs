@@ -1,20 +1,23 @@
 using System;
 using System.Collections.Generic;
+using HundoBuddy.Art;
 using UnityEngine;
 using Random = System.Random;
 
 namespace HundoBuddy;
 
 /// <summary>
-/// The shapes and the look of foam. Both are made here, out of nothing but coloured corners: a flat splash of bubbles for
-/// your own view and a lump of them for a friend's body. They use Unity's plain look, which the game has loaded anyway and
-/// which SubmersedVR's pointer is drawn with, so it is known to come out right for both eyes.
+/// The shapes and the look of foam, out of nothing but coloured corners: a flat splash of bubbles for your own view, made
+/// here, and three soft lumps for a friend's body (see Figures). Until those have been read, a simpler lump is made here.
+/// They use Unity's plain look, which the game has loaded anyway and which SubmersedVR's pointer is drawn with, so it is
+/// known to come out right for both eyes.
 /// </summary>
 internal static class FoamMesh
 {
     private const int Corners = 14, Rings = 6;
 
     private static readonly Mesh[] Splashes = new Mesh[3];
+    private static readonly string[] LumpNames = { Figures.Foam + 1, Figures.Foam + 2, Figures.Foam + 3 };
     private static Mesh _lump;
     private static Material _clear, _solid;
 
@@ -30,16 +33,18 @@ internal static class FoamMesh
     }
 
     /// <summary>A lump of bubbles with a radius of about 1. It is lighter on top, because its look knows no light.</summary>
-    public static Mesh Lump
+    public static Mesh Lump(int which)
     {
-        get
+        Mesh soft = Figures.AreReady ? ModelStock.ShapeOf(Figures.Model, LumpNames[which % LumpNames.Length]) : null;
+        if (soft)
         {
-            if (!_lump)
-            {
-                _lump = MakeLump(new Random(5));
-            }
-            return _lump;
+            return soft;
         }
+        if (!_lump)
+        {
+            _lump = MakeLump(new Random(5));
+        }
+        return _lump;
     }
 
     /// <summary>For the splashes: see-through, but hidden by whatever is nearer, such as your hand.</summary>

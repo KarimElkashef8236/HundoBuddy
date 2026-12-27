@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Reflection;
 using HundoBuddyTests.Tennis;
@@ -15,31 +16,22 @@ internal static class TableTennisTests
         Run();
     }
 
+    /// <summary>Each of them stands alone.</summary>
+    public static Action[] Parts => new Action[]
+    {
+        BallTests.Run, FlightTests.Run, SwingTests.Run, BatTrackTests.Run, StrokeTests.Run,
+        AimTests.Run, RefereeTests.Run, ServeTests.Run, RecordsTests.Run, RecordsFileTests.Run,
+        Tennis.CodecTests.Run, ChainTests.Run, SlideTests.Run, RobotTests.Run, MatchTests.Run,
+        OnTheBatTests.Run, LyingTests.Run, TouchTests.Run, OwnBallTests.Run, TwoPlayers.Run, PlaceTests.Run, WholeTableTests.Run, StandTests.Run,
+        StandHereTests.Run, WiringTests.Run, LookTests.Run, GloveTests.Run, DroneTests.Run, MachineLookTests.Run,
+    };
+
     public static void Run()
     {
-        BallTests.Run();
-        FlightTests.Run();
-        SwingTests.Run();
-        BatTrackTests.Run();
-        StrokeTests.Run();
-        AimTests.Run();
-        RefereeTests.Run();
-        ServeTests.Run();
-        RecordsTests.Run();
-        RecordsFileTests.Run();
-        Tennis.CodecTests.Run();
-        ChainTests.Run();
-        SlideTests.Run();
-        RobotTests.Run();
-        MatchTests.Run();
-        OnTheBatTests.Run();
-        TwoPlayers.Run();
-        PlaceTests.Run();
-        WholeTableTests.Run();
-        StandTests.Run();
-        StandHereTests.Run();
-        WiringTests.Run();
-        LookTests.Run();
+        foreach (Action part in Parts)
+        {
+            part();
+        }
     }
 
     /// <summary>One of the files in Tennis/data.</summary>

@@ -80,6 +80,14 @@ internal static class PeerEvents
     public const byte TennisClock = 0x74; // A sign of life every two seconds.
     public const byte TennisBat = 0x75; // Not used. Bats go with the movements, see TennisWire.
 
+    // Since 0.8.0. See PoolCodec for what is in them.
+    public const byte PoolTable = 0x76; // The pool table and who plays.
+    public const byte PoolStrike = 0x77; // A cue meets the ball.
+    public const byte PoolAct = 0x78; // Everything else that somebody does or asks for.
+    public const byte PoolBeat = 0x79; // How the match stands, every two seconds and after each change.
+    public const byte PoolTouches = 0x7A; // The tip has met the ball again: a push or a double hit.
+    public const byte PoolSeen = 0x7B; // Strikes and touches once more, for somebody who only looks on.
+
     /// <param name="sender">The player it came from.</param>
     /// <param name="data">One byte with a meaning of the event's own.</param>
     public delegate void Handler(ushort sender, byte data, Vector3 position, Quaternion rotation);

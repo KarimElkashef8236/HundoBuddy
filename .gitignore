@@ -5,3 +5,5 @@ dist/
 setup/payload/
 # Your own server address and other private notes.
 *.local.*
+__pycache__/
+art/work/

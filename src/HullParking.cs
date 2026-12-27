@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using HundoBuddy.Art;
 using UnityEngine;
 
 namespace HundoBuddy;
@@ -66,8 +67,7 @@ internal static class HullParking
     private static HullMemoryCheck _check = new();
     private static HullRider _rider;
     private static Action<Vehicle> _offTheGround;
-    private static FMODAsset _clunk;
-    private static bool _clunkKnown, _settled, _told;
+    private static bool _settled, _told;
     private static float _nextLook, _tellAt = float.PositiveInfinity;
     private static int _followed = -1;
 
@@ -89,6 +89,7 @@ internal static class HullParking
             Hooks.Add(Hooks.Submersed, "SubmersedVR.VRCameraRig", "LateUpdate", typeof(HullParking), prefix: nameof(View_Prefix));
         }
         PeerEvents.Listen(PeerEvents.HullDock, Received);
+        HullClamps.Prepare();
         HandSync.PeerFound += () => _tellAt = Time.unscaledTime + TellAfter;
     }
 
@@ -206,6 +207,10 @@ internal static class HullParking
         Transform body = berth.Body.transform;
         HullPhase before = berth.Ride.Phase;
         Pose ship = PoseOf(berth.Ship.transform);
+        if (before != HullPhase.Held)
+        {
+            HullWay.Clear(berth.Body);
+        }
         Pose now = berth.Ride.Step(ship, PoseOf(body), Time.deltaTime);
         body.SetPositionAndRotation(now.position, now.rotation);
         if (berth.Body.useRigidbody && !berth.Body.useRigidbody.isKinematic)
@@ -261,6 +266,7 @@ internal static class HullParking
         {
             Look(Berths[i], since);
         }
+        HullWay.Look();
         for (int i = Ending.Count - 1; i >= 0; i--)
         {
             if (now >= Ending[i].EndsAt)
@@ -848,23 +854,11 @@ internal static class HullParking
 
     // ---------- Sound ----------
 
-    // Of the sounds of the game's own docking, the first there is. Nitrox doesn't pass these on, so every game plays it.
-    private static readonly string[] Clunks =
-    {
-        "event:/sub/cyclops/docking_hatch_close", "event:/sub/seamoth/dock", "event:/sub/base/seamoth_dock",
-    };
-
     private static void Clunk(HullBerth berth)
     {
-        if (!_clunkKnown)
+        if (berth.Body && berth.Ship)
         {
-            _clunkKnown = true;
-            string path = Array.Find(Clunks, p => GameSounds.Exists(p) && !NitroxBridge.Vehicles.SharesSound(p));
-            _clunk = path == null ? null : GameSounds.Asset(path);
-        }
-        if (_clunk && berth.Body)
-        {
-            FMODUWE.PlayOneShot(_clunk, berth.Body.transform.position, 1f);
+            SoundStock.Play(SoundStock.Clamp, berth.Body.transform.position, 0.8f, berth.Ship.transform); // Every game plays its own.
         }
     }
 
@@ -889,6 +883,7 @@ internal static class HullParking
         {
             peace.End();
         }
+        HullWay.Reset();
         Berths.Clear();
         Ending.Clear();
         LeftAt.Clear();

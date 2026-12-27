@@ -13,6 +13,9 @@ namespace HundoBuddy;
 /// you, through the speed of your ordinary swimming (see HangMotor), so walls and the ground stop you as always. Nothing
 /// ever turns your view: when the ship turns, your place goes round with it and you keep looking where you looked.
 ///
+/// A ship takes you along while a friend is aboard. The rails beside its hatch (see ShipOutfit) can always be held, because
+/// they ask for a hand.
+///
 /// On a hull you hang by your hand: pull your arm in and you come closer, as when climbing. On a Prawn Suit, which walks,
 /// jumps and leans, that would be sickening. There are three fixed places on it instead, on its shoulders and on its
 /// back, and jumps are softened.
@@ -61,6 +64,8 @@ internal static class HangOn
     private static Vector3 _arm;              // From your palm to you, in the world.
     private static bool _seated;
     private static Vector3 _from, _seat;      // On a suit: where you were, and where you belong. In its axes.
+    private static int _seatNumber;
+    private static bool _seatHasHandle;
     private static float _since, _health, _doubt, _heldUp, _blocked, _gap;
     private static HangEnd _doubted;
     private static bool _low, _explained;
@@ -182,7 +187,12 @@ internal static class HangOn
         }
     }
 
-    private static bool Offers(HangThing thing) => thing.IsThere && Wanted(thing.Kind) && thing.HasFriend(Crew);
+    private static bool Offers(HangThing thing) =>
+        thing.IsThere && Wanted(thing.Kind) && (thing.HasFriend(Crew) || ShipOutfit.HasRails(thing.Ship));
+
+    /// <summary>With no friend in it, a ship offers only its rails.</summary>
+    private static bool Offers(HangThing thing, Vector3 palm) =>
+        thing.HasFriend(Crew) || ShipOutfit.RailNear(thing.Ship, palm, null, 0f, out _);
 
     private static HangThing Of(Rigidbody body)
     {
@@ -258,7 +268,7 @@ internal static class HangOn
                 continue;
             }
             float distance = Vector3.Distance(surface, there);
-            if (distance < touch.Distance && distance < Furthest(thing.Kind) + leeway)
+            if (distance < touch.Distance && distance < Furthest(thing.Kind) + leeway && Offers(thing, there))
             {
                 touch = new Touch { Thing = thing, Surface = surface, Outward = outward, Late = late, Distance = distance };
             }
@@ -310,8 +320,20 @@ internal static class HangOn
             return false;
         }
         HangThing thing = touch.Thing;
-        bool same = ReferenceEquals(_thing, thing);
-        _both = same && hand != _hand;
+        bool same = ReferenceEquals(_thing, thing), both = same && hand != _hand;
+        Transform handle = null;
+        HandBar bar = HandleRules.Bar;
+        if (thing.Kind == HangKind.Hull)
+        {
+            handle = ShipOutfit.RailNear(thing.Ship, at.Palm - touch.Late, both ? HangHands.HandleOf(1 - hand) : null,
+                HangHands.AlongOf(1 - hand), out float along);
+            bar = RailRules.BarAt(along);
+            if (!handle && !thing.HasFriend(Crew))
+            {
+                return false; // Your other fist takes up the place where this one would go.
+            }
+        }
+        _both = both;
         if (!_both)
         {
             HangHands.TakeOff(1 - hand);
@@ -328,18 +350,25 @@ internal static class HangOn
         _seated = thing.Kind == HangKind.Prawn;
         if (_seated)
         {
-            PrawnSeats.Seat seat = PrawnSeats.For(_palm);
+            _seatNumber = PrawnSeats.NumberFor(_palm);
+            Transform there = GrabHandles.At(thing.Vehicle, _seatNumber);
+            _seatHasHandle = there;
+            PrawnSeats.Seat seat = PrawnSeats.Of(_seatNumber, _seatHasHandle);
             bool moves = !rode || seat.Eyes != _seat;
             if (!_both || moves)
             {
                 shown = seat.Handle; // Otherwise your other hand is there already.
+                handle = there;
             }
             if (moves)
             {
-                _from = thing.FromWorld(me - touch.Late);
-                _seat = seat.Eyes;
-                _since = Time.time;
+                Sit(seat, thing.FromWorld(me - touch.Late));
             }
+        }
+        else if (thing.Kind == HangKind.Seamoth)
+        {
+            // Only the hand that you see goes there. You stay where you are, so nothing pulls at your view.
+            handle = GrabHandles.Near(thing.Vehicle, at.Palm - touch.Late, _both ? HangHands.HandleOf(1 - hand) : null);
         }
         _thing = thing;
         _health = player.liveMixin.health;
@@ -353,7 +382,14 @@ internal static class HangOn
             Pass.Open(player.playerController.underWaterController.GetCollider(), player.playerController.groundController.GetCollider(),
                 thing.Body, me);
         }
-        HangHands.Put(hand, thing, shown, at);
+        if (handle)
+        {
+            HangHands.PutOn(hand, thing, handle, bar, at);
+        }
+        else
+        {
+            HangHands.Put(hand, thing, shown, at);
+        }
         HangFriends.Tell(thing, hand, on: true);
         if (!_explained)
         {
@@ -361,6 +397,33 @@ internal static class HangOn
             GameMessages.Show("You are holding on. Open your hand to let go.");
         }
         return true;
+    }
+
+    /// <summary>You glide over to that seat.</summary>
+    private static void Sit(PrawnSeats.Seat seat, Vector3 from)
+    {
+        _from = from;
+        _seat = seat.Eyes;
+        _since = Time.time;
+    }
+
+    /// <summary>
+    /// The handle you ride at was put up or taken away just now, by its setting for example. Your hand goes to where it holds
+    /// on from then on, and you an arm behind it.
+    /// </summary>
+    private static void SitAnew(int hand, HandPlace at, Transform handle)
+    {
+        _seatHasHandle = handle;
+        PrawnSeats.Seat seat = PrawnSeats.Of(_seatNumber, _seatHasHandle);
+        Sit(seat, Place());
+        if (handle)
+        {
+            HangHands.PutOn(hand, _thing, handle, HandleRules.Bar, at);
+        }
+        else
+        {
+            HangHands.Put(hand, _thing, seat.Handle, at);
+        }
     }
 
     // ---------- Holding ----------
@@ -382,9 +445,18 @@ internal static class HangOn
             HandLetGo(hand, opened: false);
             return false;
         }
+        if (hand == _hand || _both)
+        {
+            HangHands.Keep(hand);
+        }
         if (hand != _hand)
         {
             return _both; // Otherwise you hang on to something else now.
+        }
+        Transform handle = _seated ? GrabHandles.At(_thing.Vehicle, _seatNumber) : null;
+        if (_seated && handle != _seatHasHandle)
+        {
+            SitAnew(hand, at, handle);
         }
         _arm = Vector3.Lerp(_arm, Arms[hand], 1f - Mathf.Exp(-Time.deltaTime / _armTime));
         HangEnd why = Why(player);
@@ -403,7 +475,7 @@ internal static class HangOn
         {
             return HangEnd.Taken;
         }
-        if (!_thing.IsThere || !Wanted(_thing.Kind) || !_thing.HasFriend(Crew))
+        if (!_thing.IsThere || !Wanted(_thing.Kind) || !(_thing.HasFriend(Crew) || HoldsRail))
         {
             return HangEnd.Gone;
         }
@@ -424,11 +496,14 @@ internal static class HangOn
         Vector3 place = Place();
         float over = motion.At(place, Time.time).y - Highest(player);
         HangEnd why = HangRules.Why(_gap, motion.SpeedAt(place).magnitude, motion.SwingAt(_seated ? place : _palm).magnitude, over, air,
-            _thing.Kind == HangKind.Hull);
+            _thing.Kind);
         _doubt = why == HangEnd.None || why != _doubted ? 0f : _doubt + Time.deltaTime;
         _doubted = why;
         return HangRules.MayPass(why, _gap, over) && _doubt < HangRules.Patience(why) ? HangEnd.None : why;
     }
+
+    /// <summary>With either hand.</summary>
+    private static bool HoldsRail => _thing.Kind == HangKind.Hull && (HangHands.HandleOf(0) || HangHands.HandleOf(1));
 
     /// <summary>Whether something solid is between you and your place, other than what you hold.</summary>
     private static bool IsBlocked(Player player)

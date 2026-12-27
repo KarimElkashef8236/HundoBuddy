@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using HundoBuddy;
+using HundoBuddy.Art;
+using HundoBuddyTests.Tennis;
 using UnityEngine;
 using static HundoBuddyTests.Program;
 
@@ -173,6 +175,134 @@ internal static class HomeComfortsTests
         }
         Check("lockers: something built on the wall takes its place", LockerList.Places.All(place =>
             Math.Abs(WallAt(place.x > 0f, place.y) - place.x) < LockerList.Half.z));
+        Housing();
+        BunkFrame();
+        Mug();
+        Room();
+        Hung();
+    }
+
+    /// <summary>Where there is only room for the panel, it stays there without its housing, and doesn't go to the other wall.</summary>
+    private static void Room()
+    {
+        int Place(string free, out bool hasRoom) => LockerList.FreePlace((place, withHousing) => free[place] == 'h' || (free[place] == 'p' && !withHousing), out hasRoom);
+        Check("lockers: the list hangs in its housing at the first place", Place("hhhhh", out bool isHoused) == 0 && isHoused);
+        Check("lockers: with a locker close beside it, it stays there without one", Place("phhhh", out isHoused) == 0 && !isHoused);
+        Check("lockers: with one in front of it, it goes on to the next place", Place("-hhhh", out isHoused) == 1 && isHoused && Place("--p-h", out isHoused) == 2 && !isHoused);
+        Check("lockers: and there is none where everything is taken", Place("-----", out isHoused) == -1 && !isHoused);
+    }
+
+    /// <summary>What hangs on the ship or on nothing has to be told what its bed or its friend is in.</summary>
+    private static void Hung()
+    {
+        List<string> tick = WiringTests.Calls(WiringTests.Of(typeof(OwnBunk), "Tick")).Select(one => one.Name).ToList();
+        int isHidden = tick.IndexOf("Hides");
+        Check("bunks: the name plate is hidden with its bed, before a finger can touch it", isHidden > tick.IndexOf("Dress") && isHidden < tick.LastIndexOf("Show")
+            && tick.Count(name => name == "Show") == 2 && tick.LastIndexOf("Show") < tick.LastIndexOf("Tick"), string.Join(" ", tick));
+        List<string> show = WiringTests.Calls(WiringTests.Of(typeof(HeadsetSign), "Show")).Select(one => one.Name).ToList();
+        Check("mug: the light of the friend's ship falls on it", show.IndexOf("Send") > show.IndexOf("LitByPlace")
+            && WiringTests.Calls(WiringTests.Of(typeof(HeadsetOff), "AroundOf")).Any(one => one.Name == "SubRootOf")
+            && WiringTests.Calls(WiringTests.Of(typeof(HeadsetOff), "Received")).Any(one => one.Name == "AroundOf"), string.Join(" ", show));
+    }
+
+    private static void Mug()
+    {
+        ModelFile file = ModelFile.Read(ModelStock.Load(HeadsetSign.Model));
+        ModelFile.Shape mug = ShapeOf(file, "Mug");
+        // The handle stands out to the side: 12 mm wide where a finger lies in it, not a wire.
+        Vector3[] handle = mug.Places.Where(place => place.x > mug.Low.x + mug.Size.x - 0.008f).ToArray();
+        float wide = handle.Max(place => place.z) - handle.Min(place => place.z);
+        Check("mug: a finger fits on its handle", wide is > 0.0115f and < 0.0125f, $"{wide * 1000f:F1} mm wide");
+        ModelFile.Node steam = file.Nodes.Single(node => node.Name == "Steam");
+        ModelFile.Shape wisps = file.Shapes[steam.Shape];
+        Check("mug: its steam is see-through", steam.Looks.All(look => file.Looks[look].Kind == LookKind.Shade) && wisps.Tints != null);
+        // Six walls of a wisp lie behind each other, so each may only be a little there.
+        int most = wisps.Tints.Max(tint => tint.a), loud = 0;
+        for (int i = 0; i < wisps.Places.Length; i++)
+        {
+            float up = wisps.Places[i].y / wisps.Size.y;
+            loud = up < 0.01f || up > 0.99f ? Math.Max(loud, wisps.Tints[i].a) : loud;
+        }
+        Check("mug: and fades away at both ends", loud == 0 && most is > 5 and < 26, $"{most} of 255");
+        Check("mug: the two wisps rise beside each other", wisps.Places.All(place => Math.Abs(place.x) > 0.002f)
+            && wisps.Places.Any(place => place.x > 0f) && wisps.Places.Any(place => place.x < 0f));
+        float low = HeadsetSign.MugUp + mug.Low.y / HeadsetSign.Unit; // The words are 40 units high, around 0.
+        Check("headset off: the mug stands clear of the words", low is > 24f and < 60f, low.ToString("F0"));
+        Check("headset off: it is about as large as a mug", mug.Size.y is > 0.08f and < 0.12f && mug.Size.x is > 0.1f and < 0.14f);
+        Check("headset off: it turns around its own middle", Mathf.Abs(mug.Low.y + mug.Size.y * 0.5f) < 0.002f && Mathf.Abs(mug.Low.z + mug.Size.z * 0.5f) < 0.001f);
+    }
+
+    private static ModelFile.Shape ShapeOf(ModelFile file, string name) => file.Shapes[file.Nodes.Single(node => node.Name == name).Shape];
+
+    /// <summary>The wall that you see, straight behind the panel: 3 cm on the near side of the corridor, 35 cm on the far one.</summary>
+    private static void Housing()
+    {
+        const float Near = 0.0297f, Far = 0.3465f, Unit = 0.0004f;
+        ModelFile file = ModelFile.Read(ModelStock.Load(LockerList.Model));
+        ModelFile.Shape frame = ShapeOf(file, "Frame"), arms = ShapeOf(file, "Arms");
+        Vector3 low = frame.Low - LockerList.HousingMiddle, high = frame.Low + frame.Size - LockerList.HousingMiddle, half = LockerList.HousingHalf;
+        Check("lockers: the housing doesn't go into the near wall", high.z < Near && high.z > Near - 0.01f, high.z.ToString("F4"));
+        Check("lockers: its arms end at the far wall", Mathf.Abs(arms.Low.z + arms.Size.z - Far) < 0.012f && arms.Low.z < high.z,
+            $"{arms.Low.z:F3} to {arms.Low.z + arms.Size.z:F3}");
+        Check("lockers: only the far wall needs them", LockerList.Places.All(place => LockerList.HasArms(place) == place.x < 0f));
+        Check("lockers: the room that is looked for is as large as the housing", low.x > -half.x && low.y > -half.y && high.x < half.x && high.y < half.y
+            && low.x < -half.x + 0.02f && low.y < -half.y + 0.02f && high.y > half.y - 0.02f, $"{low.x:F3} {low.y:F3} {high.x:F3} {high.y:F3}");
+        Check("lockers: the last locker's door is clear of it", LockerList.Places.Where(place => place.x > 0f).All(place => place.z - half.x > -13.58f + 0.1f));
+
+        // The words have to be seen: nothing of the housing may be in front of the panel, but for its rim over the blue line.
+        float over = 0f;
+        foreach (int[] part in frame.Parts)
+        {
+            for (int i = 0; i < part.Length; i += 3)
+            {
+                Vector3 a = frame.Places[part[i]], b = frame.Places[part[i + 1]], c = frame.Places[part[i + 2]];
+                foreach (Vector3 at in new[] { a, b, c, (a + b) / 2f, (b + c) / 2f, (c + a) / 2f, (a + b + c) / 3f })
+                {
+                    if (at.z < 0f)
+                    {
+                        over = Mathf.Max(over, Mathf.Min(1050f * Unit - Mathf.Abs(at.x), 850f * Unit - Mathf.Abs(at.y)));
+                    }
+                }
+            }
+        }
+        Check("lockers: nothing of it covers a button, which start 10 mm from the edge", over < 0.009f, $"{over * 1000f:F1} mm");
+    }
+
+    /// <summary>All beds have the same headboard: flat, 84.5 cm above the bed's own zero.</summary>
+    private static void BunkFrame()
+    {
+        ModelFile file = ModelFile.Read(ModelStock.Load(OwnBunk.Model));
+        ModelFile.Shape frame = ShapeOf(file, "Frame");
+        float foot = 0.96f + frame.Low.y;
+        Check("bunk: the plate stands on the headboard", foot is > 0.841f and < 0.8455f, foot.ToString("F4"));
+        Check("bunk: two plates on a wide bed don't touch", frame.Low.x > -0.5f && frame.Low.x + frame.Size.x < 0.5f && frame.Size.x < 1.0f, frame.Size.x.ToString("F2"));
+        // The game's own pillows: their tops are 32 cm under the plate and 20 to 71 cm in front of it. In a wide bed the
+        // middle of one is 11 cm to the side, in a narrow one straight in front.
+        ModelFile.Node lamp = file.Nodes.Single(node => node.Name == "Shines");
+        Vector3 way = lamp.Turn * new Vector3(0f, 0f, 1f);
+        float worst = 0f, far = 0f;
+        foreach (float side in new[] { -0.113f, 0f, 0.113f })
+        {
+            Vector3 pillow = new Vector3(side, -0.32f, -0.455f) - lamp.Place;
+            worst = Mathf.Max(worst, Mathf.Acos(Vector3.Dot(way, pillow.normalized)) * Mathf.Rad2Deg);
+            far = Mathf.Max(far, pillow.magnitude);
+        }
+        Check("bunk: its lamp hangs over the pillow, not beside the bed", lamp.Place.z < -0.15f && lamp.Place.y > 0.15f && Math.Abs(lamp.Place.x) < 0.25f, lamp.Place.ToString("F3"));
+        Check("bunk: and shines on the middle of every bed's pillow", worst < 20f && far < 0.9f, $"{worst:F0} degrees off, {far:F2} m away");
+        // Whoever stands beside the bed or at its foot reads the name past the lamp.
+        float clear = 1f;
+        foreach (Vector3 eyes in new[] { new Vector3(0.93f, 0.66f, -0.75f), new Vector3(-0.93f, 0.66f, -0.75f), new Vector3(0f, 0.66f, -0.75f), new Vector3(0.3f, 0.66f, -1.6f), new Vector3(-0.3f, 0.66f, -1.6f) })
+        {
+            for (int i = 0; i < 25; i++)
+            {
+                Vector3 letter = new(-0.14f + 0.07f * (i % 5), -0.04f + 0.02f * (i / 5), 0f), sight = (letter - eyes).normalized;
+                clear = Mathf.Min(clear, Vector3.Cross(sight, lamp.Place - eyes).magnitude);
+            }
+        }
+        Check("bunk: nobody who stands there has the lamp in front of the name", clear > 0.031f, $"{clear * 1000f:F0} mm past its middle");
+        Check("bunk: it lights the pillow over your own bunk, and only at night", BunkRules.Shines(true, false) && !BunkRules.Shines(true, true) && !BunkRules.Shines(false, false));
+        Check("bunk: its lamp is on or off", file.Nodes.Count(node => node.Name is "LampOn" or "LampOff") == 2
+            && (ShapeOf(file, "LampOn").Low - ShapeOf(file, "LampOff").Low).magnitude < 0.001f);
     }
 
     private static void Glow()

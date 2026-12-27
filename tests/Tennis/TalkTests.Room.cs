@@ -103,8 +103,12 @@ internal static partial class TalkTests
             }
             player.Talk.Tick(Now, player.IsBallDead);
             Listen(player);
-            while (player.Talk.TryMessage(out TableMessage message))
+            while (player.Talk.TryMessage(out TableMessage said))
             {
+                if (!Codec.TryRead((byte)said.What, Codec.Pack(said), out TableMessage message))
+                {
+                    throw new InvalidOperationException($"The other game wouldn't take this {said.What}.");
+                }
                 bool isLost = Loses(message);
                 foreach (Player other in Players)
                 {

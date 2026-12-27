@@ -18,6 +18,29 @@ Credit goes to BuddySystem's authors for proving this combination could work.
 The finger bone names and the straight and closed finger angles in `src/RemoteFingers.cs` come from
 SubmersedVR's `VRHands.cs`, so that other players see your fingers the way you do. See its license below.
 
+## Pictures and letters in the models
+
+The models in `art/` are made for HundoBuddy. Some of them use free material:
+
+- Wood and chalk from [Poly Haven](https://polyhaven.com) (`white_maple_veneer` and `rosewood_veneer1` by Jenelle van
+  Heerden) and [ambientCG](https://ambientcg.com) (`Wood051`, `Wood094`, `Plaster003`, and
+  for the pool tables `Wood026`, `Leather026`, `Metal009`, `Metal048B`). All of it is
+  [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+- Rubber around the wrists of the gloves from ambientCG (`Rubber004`), CC0 as well.
+- Words in three typefaces, all under the [SIL Open Font License 1.1](https://openfontlicense.org). Only shapes and pictures
+  of the letters are in the models, not the fonts themselves.
+  - [Barlow Condensed](https://github.com/jpt/barlow), Copyright 2017 The Barlow Project Authors
+  - [Jost](https://github.com/indestructible-type/Jost), Copyright 2020 The Jost Project Authors
+  - Rajdhani, Copyright 2014 Indian Type Foundry
+
+## Sounds
+
+The levers, switches, knobs, clamps, the bell and a few sounds of the pool table are cut from recordings that their makers
+gave away under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `art/kit/sounds.py` says which part is from where.
+
+- Nicholas A. Judy (TDC), from [Designer's Choice](https://archive.org/details/Designers-Choice-Collection-Mechanical) at the Internet Archive
+- Joseph Sardin, from [BigSoundBank](https://bigsoundbank.com)
+
 ## Third-party files in the release zip
 
 `Subnautica_Data/Managed/Valve.Newtonsoft.Json.dll` is an unmodified copy from Valve's

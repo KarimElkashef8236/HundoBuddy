@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HundoBuddy.Art;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -21,6 +22,9 @@ internal sealed class FingerPlate
     public TextMeshProUGUI RealCount, Count; // The number of decoys.
     public Look State;
     public float BlockedUntil, LitUntil;
+    public string Sound = SoundStock.Button; // What pressing it sounds like.
+    public float PressedAt = -1f;
+    public float TouchedAt = -1f, Through;   // When a fingertip was last on it, and how many metres through the panel. For keys that move.
 
     public bool IsMissing => Upgrade && !Upgrade.activeSelf;
 }
@@ -52,9 +56,6 @@ internal sealed class FingerPad
 
     private const float TipBeyondJoint = 0.02f;
     private const float BlockFor = 0.5f, LightFor = 0.15f, LookAgain = 1f;
-    private const string ClickSound = "event:/sub/cyclops/interface_select"; // Nitrox doesn't pass this one on.
-
-    private static FMODAsset _click;
 
     private readonly string _name;
     private readonly Finger[] _fingers = { new() { Hand = Haptics.Hand.Left }, new() { Hand = Haptics.Hand.Right } };
@@ -129,6 +130,9 @@ internal sealed class FingerPad
         {
             return;
         }
+        float depth = at.z * HelmPadLayout.UnitSize;
+        plate.Through = plate.TouchedAt == now ? Mathf.Max(plate.Through, depth) : depth;
+        plate.TouchedAt = now;
         if (press.Near)
         {
             plate.LitUntil = Mathf.Max(plate.LitUntil, now + 0.05f);
@@ -148,13 +152,9 @@ internal sealed class FingerPad
             return;
         }
         plate.LitUntil = now + LightFor;
+        plate.PressedAt = now;
         Haptics.Buzz(hand, 0.05f, 120f, 0.6f);
-        if (!_click)
-        {
-            _click = ScriptableObject.CreateInstance<FMODAsset>();
-            _click.path = ClickSound;
-        }
-        FMODUWE.PlayOneShot(_click, plate.Copy.transform.position);
+        SoundStock.Play(plate.Sound, plate.Copy.transform.position);
         // Last, because it can do anything, such as open the cameras. This is what the game's own click runs.
         plate.Click.Invoke();
     }

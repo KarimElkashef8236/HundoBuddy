@@ -47,7 +47,7 @@ internal sealed class TennisGame
     public Side Me { get; private set; }
 
     /// <summary>The bat that this game was begun with, and that strikes the ball until it is over.</summary>
-    public BatKind Bat { get; private set; }
+    public Rubbers Bat { get; private set; }
 
     /// <summary>A serve may come. Said by the panel, see TennisPages.</summary>
     public bool IsReady { get; set; }
@@ -56,6 +56,16 @@ internal sealed class TennisGame
     public bool IsHalted { get; private set; }
 
     public Picture Picture { get; private set; }
+
+    /// <summary>The moment that this picture shows.</summary>
+    public double Shown { get; private set; }
+
+    /// <summary>The machine that feeds you now: the one that you play with, or the one with which you try out the bat. Or null.</summary>
+    public Machine Feeder => _tryOut ?? Machine;
+
+    /// <summary>Who won the last point, and the shown moment of the call. Before the first one that is long ago.</summary>
+    public Side LastPointTo { get; private set; }
+    public double LastPointAt { get; private set; } = double.NegativeInfinity;
 
     /// <summary>The ball machine feeds you while you move the bat in your hand. Everything else waits.</summary>
     public bool IsTryingOut => _tryOut != null;
@@ -70,6 +80,15 @@ internal sealed class TennisGame
                 _robot.Errors = value;
             }
         }
+    }
+
+    /// <summary>The other bat is the computer's, and there it wants to have it at that shown moment. False with a friend.</summary>
+    public bool TryRobot(double shown, out V3 place, out Rot way)
+    {
+        place = default;
+        way = default;
+        _robot?.Means(shown, out place, out way);
+        return _robot != null;
     }
 
     public bool HasSaidReady => _wishes.HasSaidReady;
@@ -94,14 +113,14 @@ internal sealed class TennisGame
     // ---------- What is played ----------
 
     /// <param name="help">As the match was made with, like the bat.</param>
-    public void PlayFriend(TennisMatch match, GameKind kind, HelpLevel help, BatKind bat)
+    public void PlayFriend(TennisMatch match, GameKind kind, HelpLevel help, Rubbers bat)
     {
         Stop();
         Match = match;
         Begin(kind, match.Me, help, bat);
     }
 
-    private void Begin(GameKind kind, Side me, HelpLevel help, BatKind bat)
+    private void Begin(GameKind kind, Side me, HelpLevel help, Rubbers bat)
     {
         Kind = kind;
         Me = me;
@@ -111,7 +130,7 @@ internal sealed class TennisGame
 
     /// <param name="kind">KnockUp or Computer.</param>
     /// <param name="errors">Of the computer. 0: as the level says.</param>
-    public void PlayRobot(GameKind kind, RobotLevel level, Side me, byte round, in MatchRules rules, HelpLevel help, BatKind bat, int seed, double errors)
+    public void PlayRobot(GameKind kind, RobotLevel level, Side me, byte round, in MatchRules rules, HelpLevel help, Rubbers bat, int seed, double errors)
     {
         Stop();
         TennisMatch mine = null, theirs = null;
@@ -129,7 +148,7 @@ internal sealed class TennisGame
         Begin(kind, me, help, bat);
     }
 
-    public void PlayMachine(MachineProgram program, Side me, HelpLevel help, BatKind bat, int seed)
+    public void PlayMachine(MachineProgram program, Side me, HelpLevel help, Rubbers bat, int seed)
     {
         Stop();
         Machine = new Machine(program, me, help, bat, seed);
@@ -151,6 +170,7 @@ internal sealed class TennisGame
         WrongCall.Clear();
         HasThrown = false;
         _nextRobotReady = 0;
+        LastPointAt = double.NegativeInfinity;
         StrokeSpeed = StrokeTurns = 0;
         _told.Clear();
         Picture = default;
@@ -162,6 +182,7 @@ internal sealed class TennisGame
     public bool Play(ref FrameInput input, out Picture picture)
     {
         input.IsReady &= IsReady && !_wishes.IsPaused;
+        Shown = input.Shown;
         if (_tryOut != null)
         {
             Picture = TryOutFrame(input);
@@ -187,14 +208,15 @@ internal sealed class TennisGame
         {
             if (_standIn == null || _standInIs != level)
             {
-                _standIn = new Robot(level, (int)Match.MatchId) { Bat = Bat };
+                _standIn = new Robot(level, (int)Match.MatchId) { Bat = Bat.Red };
                 _standInIs = level;
             }
-            bool isReady = input.IsReady, isLeft = input.IsLeft;
+            bool isReady = input.IsReady, isLeft = input.IsLeft, isPen = input.IsPen;
             double worldSeconds = input.WorldSeconds;
             _standIn.Play(Match, input.Now, input.Shown, input.Rate, out input);
             input.IsReady &= isReady;
             input.IsLeft = isLeft;
+            input.IsPen = isPen;
             input.WorldSeconds = worldSeconds;
         }
         Match.Frame(input);
@@ -228,6 +250,7 @@ internal sealed class TennisGame
             shown.HasFriendBat = match.HasFriendBat;
             shown.IsFriendFresh = match.IsFriendFresh;
             shown.IsFriendLeft = match.IsFriendLeft;
+            shown.IsFriendPen = match.IsFriendPen;
             shown.FriendBat = match.FriendBat;
             shown.FriendBatKind = match.FriendBatKind;
             shown.IsWaiting = match.IsWaiting;
@@ -284,6 +307,11 @@ internal sealed class TennisGame
             case NewsKind.GameEnd:
             case NewsKind.MatchEnd:
             case NewsKind.EndsChange:
+                if (news.Kind == NewsKind.Call && news.Call.Verdict == Verdict.Point)
+                {
+                    LastPointTo = news.Call.For;
+                    LastPointAt = news.At;
+                }
                 _told.Enqueue(news);
                 break;
         }

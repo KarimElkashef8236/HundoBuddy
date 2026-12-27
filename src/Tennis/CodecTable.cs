@@ -83,9 +83,11 @@ internal static partial class Codec
         bits.Put(m.IsTracked);
         bits.Put(m.IsReady);
         bits.Put(m.IsLeft);
-        bits.Put((uint)m.Bat, 2);
+        uint rubbers = NumberOf(m.Bat, m.IsPen);
+        bits.Put(rubbers & 3, 2);
         bits.Put(m.Sequence, 8);
         bits.Put(round, RoundSize);
+        bits.Put(rubbers >> 2, Bits.Room - BatSize);
         return bits.ToFloats();
     }
 
@@ -104,14 +106,29 @@ internal static partial class Codec
         read.IsTracked = bits.TakeFlag();
         read.IsReady = bits.TakeFlag();
         read.IsLeft = bits.TakeFlag();
-        read.Bat = (BatKind)bits.Take(2);
+        uint rubbers = bits.Take(2);
         read.Sequence = (byte)bits.Take(8);
-        if (bits.Take(RoundSize) != (round & 3u) || bits.Take(Bits.Room - BatSize) != 0 || read.Bat > BatKind.Slow)
+        if (bits.Take(RoundSize) != (round & 3u) || !TryRubbers(rubbers | bits.Take(Bits.Room - BatSize) << 2, out read.Bat, out read.IsPen))
         {
             return false;
         }
         m = read;
         return true;
+    }
+
+    // Two rubbers and the grip in six bits, of which 0.7.0 only knows two and wants the others empty. So one of its three kinds
+    // on both sides, in a fist, is still 0 to 2, and everything else comes after that.
+    private const uint Kinds = 5, Pairs = Kinds * Kinds;
+
+    private static uint NumberOf(in Rubbers bat, bool isPen) => !isPen && bat.Red == bat.Black && bat.Red <= BatKind.Slow ? (uint)bat.Red
+        : 4 + (isPen ? Pairs : 0) + (uint)bat.Red * Kinds + (uint)bat.Black;
+
+    private static bool TryRubbers(uint number, out Rubbers bat, out bool isPen)
+    {
+        isPen = number >= 4 + Pairs;
+        uint pair = number < 4 ? 0 : (number - 4) % Pairs;
+        bat = number < 4 ? (BatKind)number : new Rubbers((BatKind)(pair / Kinds), (BatKind)(pair % Kinds));
+        return NumberOf(bat, isPen) == number;
     }
 
     public static Seven Pack(in HandMessage m, byte round)

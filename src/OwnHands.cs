@@ -62,9 +62,17 @@ internal readonly struct HandAxes
             return false;
         }
         Quaternion toBone = Quaternion.Inverse(wrist.rotation);
-        Vector3 fingers = (toBone * (middle.position - wrist.position)).normalized;
-        axes = new HandAxes(fingers, HandReach.PalmFaces(fingers, toBone * (index.position - little.position), left));
-        return true;
+        return TryFrom(toBone * (middle.position - wrist.position), toBone * (index.position - little.position), left, out axes);
+    }
+
+    /// <summary>False for a hand that is shrunk to nothing under a glove: all its fingers are in one place, and point nowhere.</summary>
+    /// <param name="toMiddle">From the wrist to the middle finger, in the axes of the bone.</param>
+    /// <param name="toIndex">Across the knuckles, from the little finger to the index finger.</param>
+    internal static bool TryFrom(Vector3 toMiddle, Vector3 toIndex, bool left, out HandAxes axes)
+    {
+        Vector3 fingers = toMiddle.normalized;
+        axes = new HandAxes(fingers, HandReach.PalmFaces(fingers, toIndex, left));
+        return axes.Fingers != Vector3.zero && axes.Palm != Vector3.zero;
     }
 
     /// <summary>

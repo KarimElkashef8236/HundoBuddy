@@ -5,7 +5,8 @@ namespace HundoBuddy.Tennis;
 /// <summary>My bat meets the ball, and my serve.</summary>
 internal sealed partial class TennisMatch
 {
-    private const double DeafFor = 0.050;                    // Seconds. In free play the bat strikes its own ball again.
+    private const double DeafFor = 0.020;                    // Seconds. After that the bat may strike its own ball again.
+    private const double FallsPast = 0.150;                  // Seconds. A ball that rolls off the bat falls past its rim.
     private const double LetsThrough = 0.1;                  // Seconds, for a ball that a guessed bat has let through.
     private const double FirstPlace = 0.15;                  // Metres behind the end line, until some strokes were seen.
     private const double ShortFlight = 0.25;                 // Seconds after the bounce, for a ball that never gets that far.
@@ -15,7 +16,7 @@ internal sealed partial class TennisMatch
 
     private readonly Serve _serve;
     private readonly OutgoingBall _slide = new();
-    private double _deafUntil = double.NegativeInfinity;
+    private double _deafUntil = double.NegativeInfinity, _fallsPastUntil = double.NegativeInfinity;
     private V3 _palm;                                        // The free hand where it was seen last.
 
     /// <summary>1 when it lands for a return, and for a serve only without the net.</summary>
@@ -23,8 +24,6 @@ internal sealed partial class TennisMatch
 
     /// <summary>Whether the friend may strike the ball that starts like this.</summary>
     private static bool IsForHim(byte card, HitKind kind) => kind == HitKind.Free ? ChainRules.GoesOver(card) : IsGood(card, kind);
-
-    private double Rim => _help == HelpLevel.ALot ? TennisNumbers.RimALot : TennisNumbers.Rim;
 
     private bool IsTossPlayable => _serve.State == BallHand.Tossed && HasWord && _phase == Phase.Hold;
 
@@ -39,16 +38,20 @@ internal sealed partial class TennisMatch
         }
         Flight ball = isToss ? _serve.Toss : LiveBall;
         double zero = isToss ? _serve.TossZero : LiveZero;
-        if (!Touches(ball, zero, out Contact contact) || contact.Shown < _deafUntil)
+        if (!Touches(ball, zero, out Contact contact) || (contact.Shown < _fallsPastUntil && contact.IsBeside))
         {
             return false;
         }
-        return isToss ? StrikeToss(contact) : IsFree ? Hit(contact, HitKind.Free, false) : StrikeReturn(contact);
+        if (contact.Shown < _deafUntil)
+        {
+            return LieAtOnce(contact);
+        }
+        return isToss ? StrikeToss(contact) : IsFree ? StrikeFree(contact) : StrikeReturn(contact);
     }
 
     /// <summary>Whether my bat has met this ball since the last picture.</summary>
     private bool Touches(Flight ball, double zero, out Contact contact) =>
-        _swing.Find(ball, zero, Rim, out contact) && _track.GiveArmSpeed(ref contact);
+        _swing.Find(ball, zero, TennisNumbers.Rim(_help), _track.Lean(_help), out contact) && _track.GiveArmSpeed(ref contact);
 
     /// <summary>
     /// The call has come, but his ball still flies, and who swings at it wants to feel it. It happens in my picture only and
@@ -145,7 +148,7 @@ internal sealed partial class TennisMatch
     private void TakeOff(in Contact contact, bool isForHim)
     {
         V3 drawn = _drawn == Drawn.Incoming ? _blend.Add(contact.Shown, contact.Ball) : contact.Ball;
-        _blend.Start(contact.Shown, drawn, contact.Ball);
+        _blend.Start(contact.Shown, drawn, _spare.Start.P);
         (_out, _spare) = (_spare, _out);
         _outZero = contact.Shown;
         _deafUntil = contact.Shown + DeafFor;
@@ -156,7 +159,7 @@ internal sealed partial class TennisMatch
         Tell(new News
         {
             Kind = NewsKind.MyStroke, At = contact.Shown, Place = contact.Ball, Strength = contact.Impact, IsRim = contact.IsRim,
-            Turns = TurnsOf(_out.Start),
+            Turns = TurnsOf(_out.Start), Ring = contact.Ring, Brush = contact.Brush, IsBlack = !contact.IsRed,
         });
         Show(Drawn.Outgoing, _out);
     }
@@ -204,15 +207,25 @@ internal sealed partial class TennisMatch
     /// <summary>Holds and throws the ball while it is my serve.</summary>
     private void HoldBall()
     {
-        bool mayServe = HasWord && _phase == Phase.Hold && _isReady && _shown - _hisReadyAt < KeepsBall && !IsWaiting && _now >= _holdFrom;
+        bool isMine = HasWord && _phase == Phase.Hold;
+        bool mayServe = isMine && _isReady && _shown - _hisReadyAt < KeepsBall && !IsWaiting && _now >= _holdFrom;
         BallHand before = _serve.State;
-        _serve.Allow(mayServe);
+        bool wasOnBat = _serve.IsOnBat;
+        _serve.Allow(mayServe, isMine);
         _serve.Step(_shown, _input.Hand, _myBat, _input.BatTrigger);
-        TellHand(before);
+        if (wasOnBat && _serve.State == BallHand.Tossed && _serve.Bat.HasRolledOff)
+        {
+            _fallsPastUntil = _shown + FallsPast;
+        }
+        TellHand(before, wasOnBat);
     }
 
     private bool StrikeToss(in Contact contact)
     {
+        if (StrikeOwn(contact))
+        {
+            return true;
+        }
         if (IsFree)
         {
             return ServeWith(contact, HitKind.Free); // Without a score even a ball that is dropped on the table is a serve.
@@ -245,6 +258,11 @@ internal sealed partial class TennisMatch
     /// <summary>The bat has let the toss through: the hand may take it back, or it comes down.</summary>
     private void CatchBall()
     {
+        if (IsFree && IsMyTurn)
+        {
+            GrabFlying();
+            return;
+        }
         BallHand before = _serve.State;
         _serve.Catch(_shown, _input.Hand, _myBat);
         if (_serve.TakeEnd(out byte why) && why != 0 && !IsFree && HasWord && _phase == Phase.Hold)
@@ -253,7 +271,7 @@ internal sealed partial class TennisMatch
             bool wasLost = _track.LostWithin(_shown, _shown - _serve.TossZero) > 0.0;
             EndServe(wasLost ? TossAgain : why, false, _serve.Ball);
         }
-        TellHand(before);
+        TellHand(before, false);
     }
 
     /// <summary>What a serve costs that never became one: it is played again, or by strict rules a warning or a point.</summary>
@@ -273,16 +291,20 @@ internal sealed partial class TennisMatch
     }
 
     /// <summary>Tells the hand when it gets the ball and when the ball leaves it.</summary>
-    private void TellHand(BallHand before)
+    /// <param name="wasOnBat">It lay on the bat before, so no hand has thrown it.</param>
+    private void TellHand(BallHand before, bool wasOnBat)
     {
         BallHand now = _serve.State;
-        if (now == before || now == BallHand.None)
+        if (now == BallHand.None || (now == before && wasOnBat == _serve.IsOnBat))
         {
             return;
         }
         if (now == BallHand.Tossed)
         {
-            Tell(new News { Kind = NewsKind.BallThrown, At = _shown, Place = _serve.Ball, Strength = _serve.Toss.Start.V.Len });
+            if (!wasOnBat)
+            {
+                Tell(new News { Kind = NewsKind.BallThrown, At = _shown, Place = _serve.Ball, Strength = _serve.Toss.Start.V.Len });
+            }
             Show(Drawn.InMyHand, _serve.Toss);
         }
         else
@@ -303,6 +325,10 @@ internal sealed partial class TennisMatch
         if (_serve.State == BallHand.Tossed)
         {
             _serve.Toss.At(_shown - _serve.TossZero, out _, out speed, out _);
+        }
+        else if (_serve.IsOnBat)
+        {
+            speed = _serve.Bat.Speed;
         }
         return new HandMessage
         {

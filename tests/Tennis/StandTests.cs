@@ -214,6 +214,40 @@ internal static class StandTests
         var hitch = new MenuHold();
         hitch.Step(false, false, true, 0.01);
         Check("menu: one long frame isn't holding a button", !hitch.Step(true, false, true, 5) && hitch.Share > 0.1f && hitch.Share < 0.2f);
+
+        // The pool waited for a full ring, which never came: it is empty again in the very step that says so.
+        var hold = new MenuHold();
+        hold.Step(false, false, true, 0.01);
+        float most = 0f;
+        int opened = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            opened += hold.Step(true, false, true, 0.01) ? 1 : 0;
+            most = Math.Max(most, hold.Share);
+        }
+        Check("menu: only Step says that it was held long enough, and the ring is never quite full", opened == 1 && most > 0.95f && most < 1f && !hold.WasPressed);
+        hold.Step(false, false, true, 0.01);
+        Check("menu: SteamVR's own menu button is told apart from Y and B", hold.Step(false, true, true, 0.01) && hold.WasPressed);
+
+        // The hand that holds the cue's bridge presses Y as well.
+        var tight = new MenuHold();
+        tight.Step(false, false, true, 0.01, true);
+        bool isQuiet = true;
+        for (int i = 0; i < 300; i++)
+        {
+            isQuiet &= !tight.Step(true, false, true, 0.01, i < 150) && tight.Share == 0f; // The bridge is gone after half of it.
+        }
+        Check("menu: what a tight hand presses counts for nothing, also when it is still held afterwards", isQuiet);
+        tight.Step(false, false, true, 0.01);
+        opened = 0;
+        for (int i = 0; i < 100; i++)
+        {
+            opened += tight.Step(true, false, true, 0.01) ? 1 : 0;
+        }
+        Check("menu: once it was let go, it counts again", opened == 1);
+        tight.Step(false, false, true, 0.01, true);
+        tight.Step(true, false, true, 0.01, true);
+        Check("menu: SteamVR's own menu button works even then", tight.Step(true, true, true, 0.01, true) && tight.WasPressed);
     }
 
     // ---------- The bat in the hand ----------
@@ -227,6 +261,17 @@ internal static class StandTests
         Check("grip: the left hand is the mirror image", Near(left.Handle.x, -right.Handle.x) && Near(left.Way * Up, tip) && Near(left.Blade.y, right.Blade.y));
         Check("grip: the blade is 11 cm from the middle of the handle, its end 5 cm the other way",
             Near((right.Blade - right.Handle).magnitude, 0.11f) && Near((right.HandleEnd - right.Blade).magnitude, 0.164f));
+
+        // Like a pen: the same side to the palm, the tip down past the fingers, and the neck between thumb and first finger.
+        foreach (bool isLeft in Both)
+        {
+            BatGrip fist = isLeft ? left : right, pen = fist.AsPen(isLeft);
+            Vector3 thumb = fist.Way * Up, ahead = pen.Way * Up - thumb * Vector3.Dot(pen.Way * Up, thumb), neck = pen.Handle + pen.Way * Up * 0.045f - fist.Handle;
+            Check($"grip: like a pen it points down past the fingers, {(isLeft ? "left" : "right")}", Near(pen.Way * Ahead, fist.Way * Ahead)
+                && Math.Abs(Vector3.Dot(pen.Way * Up, thumb) + 0.5f) < 1e-3f && ahead.y < -0.7f && ahead.z > 0.2f && Near((pen.Blade - pen.Handle).magnitude, 0.11f),
+                $"{pen.Way * Up:0.00}");
+            Check($"grip: and is held at its neck, {(isLeft ? "left" : "right")}", Math.Abs(Vector3.Dot(neck, thumb) - 0.045f) < 1e-3f && Near(neck.magnitude, 0.0492f), $"{neck:0.000}");
+        }
 
         bool good = true;
         for (int i = 0; i < 3000; i++)
@@ -387,12 +432,41 @@ internal static class StandTests
     private static void Buzzing()
     {
         News At(NewsKind kind, double strength, bool isRim = false) => new() { Kind = kind, At = 10, Strength = strength, IsRim = isRim };
-        bool Feel(News news, out Buzz buzz) => BuzzLine.TryFeel(in news, 0.022, out buzz);
+        bool Feel(News news, out Buzz buzz) => BuzzLine.TryFeel(in news, BatKind.AllRound, 0.022, out buzz);
         Check("buzz: a stroke is longer and stronger the harder it is, up to a limit",
-            Feel(At(NewsKind.MyStroke, 5), out Buzz soft) && Near(soft.Seconds, 0.015f) && Near(soft.Strength, 0.5f) && !soft.IsInFreeHand
+            Feel(At(NewsKind.MyStroke, 5), out Buzz soft) && Near(soft.Seconds, 0.015f) && Near(soft.Strength, 0.50f) && !soft.IsInFreeHand
             && Feel(At(NewsKind.MyStroke, 40), out Buzz hard) && Near(hard.Seconds, 0.025f) && Near(hard.Strength, 1f));
+        bool isAsBefore = true, isFelt = true;
+        for (double v = 0.0; v < 25.0; v += 0.5)
+        {
+            News news = At(NewsKind.MyStroke, v);
+            news.Ring = 0.6;
+            Feel(news, out Buzz one);
+            isAsBefore &= Near(one.Seconds, (float)Math.Min(0.025, 0.012 + 0.0006 * v)) && Near(one.Strength, (float)Math.Min(1.0, 0.25 + 0.05 * v)) && one.After == AfterBuzz.None;
+            for (news.Ring = 0.2; news.Ring < 1.01; news.Ring += 0.1)
+            {
+                Feel(news, out one);
+                isFelt &= one.Strength >= 0.2f && one.Seconds >= 0.012f;
+            }
+        }
+        Check("buzz: in the middle of the bat it is what it was in 0.7.0, to the last bit", isAsBefore);
+        // Held against a ball of 6 m/s, and pushed: sweet spot, middle, edge. When nobody says where it hit, it is the middle.
+        string felt = "";
+        foreach (double strength in new[] { 6.0, 12.0 })
+        {
+            foreach (double ring in new[] { 0.2, 0.6, 1.0, 0.0 })
+            {
+                News news = At(NewsKind.MyStroke, strength);
+                news.Ring = ring;
+                Feel(news, out Buzz one);
+                felt += $"{100 * one.Strength:0}/{1000 * one.Seconds:0} ";
+            }
+        }
+        Check("buzz: the sweet spot is felt for the shortest time, the edge longest", felt == "50/12 55/16 61/24 55/16 77/12 85/19 94/27 85/19 ", felt);
         Check("buzz: when the bat is seen to touch the ball, and a little later", Math.Abs(soft.At - (10 - 0.022 + 0.025)) < 1e-9);
         Check("buzz: the rim feels different", Feel(At(NewsKind.MyStroke, 40, isRim: true), out Buzz rim) && Near(rim.Seconds, 0.030f) && Near(rim.Strength, 0.5f));
+        Check("buzz: the blade on the table is felt lightly and shortly, in the bat's hand", Feel(At(NewsKind.BladeOnTable, 1), out Buzz wood) && !wood.IsInFreeHand
+            && Near(wood.Seconds, 0.010f) && wood.Strength is >= 0.2f and < 0.3f && Feel(At(NewsKind.BladeOnTable, 20), out Buzz bang) && Near(bang.Strength, 0.5f));
         Check("buzz: the ball in the free hand", Feel(At(NewsKind.BallTaken, 0), out Buzz ball) && ball.IsInFreeHand && Near(ball.Strength, 0.2f)
             && Feel(At(NewsKind.BallThrown, 1), out _));
         // Bat left or right, with one controller or two.
@@ -400,7 +474,7 @@ internal static class StandTests
             .Select(one => BuzzLine.IsLeft(in buzz, one.Item1, one.Item2) ? "L" : "R"));
         Check("buzz: with one controller everything is felt in that one", Hands(soft) == "LRLR" && Hands(ball) == "RLLR", $"{Hands(soft)} {Hands(ball)}");
         Check("buzz: nothing else is felt", Enum.GetValues(typeof(NewsKind)).Cast<NewsKind>()
-            .Where(k => k != NewsKind.MyStroke && k != NewsKind.BallTaken && k != NewsKind.BallThrown).All(k => !Feel(At(k, 9), out _)));
+            .Where(k => k != NewsKind.MyStroke && k != NewsKind.BallTaken && k != NewsKind.BallThrown && k != NewsKind.BladeOnTable).All(k => !Feel(At(k, 9), out _)));
 
         bool good = true;
         foreach (int fps in new[] { 36, 72, 90, 120 })
@@ -421,6 +495,62 @@ internal static class StandTests
             good &= count == 1 && Math.Abs(at - due) <= frame / 2 + 1e-9;
         }
         Check("buzz: once, in the frame that is nearest to its time", good);
+        // What comes after the blow, at 72 to 120 pictures a second: nothing in the middle, a rough one near the edge and at the
+        // rim, a soft one when the ball was brushed. Smooth rubbers don't drag at it.
+        string follows = "";
+        foreach ((double ring, double brush, bool isRim, BatKind rubber, double v) in new[]
+        {
+            (0.6, 0.0, false, BatKind.AllRound, 6.0), (0.8, 0.0, false, BatKind.AllRound, 6.0), (1.0, 0.0, false, BatKind.AllRound, 6.0), (1.0, 0.8, false, BatKind.AllRound, 0.0),
+            (0.6, 0.0, true, BatKind.AllRound, 6.0), (0.6, 0.8, false, BatKind.Spinny, 6.0), (0.6, 0.8, false, BatKind.LongPimples, 6.0), (0.6, 0.8, false, BatKind.Anti, 6.0),
+        })
+        {
+            News news = At(NewsKind.MyStroke, v, isRim);
+            news.Ring = ring;
+            news.Brush = brush;
+            BuzzLine.TryFeel(in news, rubber, 0.022, out Buzz blow);
+            var line = new BuzzLine();
+            line.Add(in blow);
+            string after = "-";
+            for (double now = 9.9; now < 10.3; now += 1.0 / 90.0)
+            {
+                while (line.TryNext(now, 1.0 / 90.0, out Buzz one))
+                {
+                    after = one.Hertz == blow.Hertz && one.Strength == blow.Strength ? after : $"{one.Hertz:0}Hz/{100 * one.Strength:0}/{1000 * one.Seconds:0}";
+                    isFelt &= one.Strength >= 0.2f;
+                }
+            }
+            follows += after + " ";
+        }
+        Check("buzz: near the edge a second, rougher one follows, and a smooth rubber has no tail", follows == "- - 80Hz/42/14 80Hz/20/14 80Hz/35/14 160Hz/20/20 - - ", follows);
+        Check("buzz: nothing is weaker than 0.2, or it gets lost over a stream", isFelt);
+        good = true;
+        string tails = "";
+        foreach (int fps in new[] { 36, 72, 90, 120 })
+        {
+            News news = At(NewsKind.MyStroke, 6);
+            news.Brush = 0.8;
+            Feel(news, out Buzz brushed);
+            var line = new BuzzLine();
+            line.Add(in brushed);
+            double frame = 1.0 / fps, began = -1, tail = -1;
+            int count = 0;
+            for (double now = 9.9; now < 10.3; now += frame)
+            {
+                while (line.TryNext(now, frame, out Buzz one))
+                {
+                    count++;
+                    began = count == 1 ? now : began;
+                    tail = count == 2 ? now : tail;
+                    good &= count == 1 ? one.Strength > 0.4f : one.Strength < 0.25f && Near(one.Seconds, 0.020f);
+                }
+            }
+            good &= count == 2 && tail - began >= brushed.Seconds && tail - began < brushed.Seconds + frame + 1e-9;
+            tails += $"{1000 * (tail - began):0} ";
+        }
+        Check("buzz: a brushed ball has a soft tail, in the first frame after the blow", good, tails + "ms");
+        News little = At(NewsKind.MyStroke, 6);
+        little.Brush = 0.4;
+        Check("buzz: and one that is hit more than brushed has none", Feel(little, out Buzz plain) && plain.After == AfterBuzz.None && soft.After == AfterBuzz.None);
         var late = new BuzzLine();
         late.Add(new Buzz { At = 1 });
         Check("buzz: one that comes far too late is left out", !late.TryNext(2, 0.01, out _) && !late.TryNext(1, 0.01, out _));

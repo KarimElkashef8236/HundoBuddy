@@ -169,7 +169,8 @@ internal static class BoardTables
         BoardState state = table.State;
         Picked[0] = table.Picks.For(state.Stamp, 0) != HandSign.None;
         Picked[1] = table.Picks.For(state.Stamp, 1) != HandSign.None;
-        table.View.Say(BoardWords.Status(state, _me, IsHere, NameOf, Picked), BoardWords.Score(state, _me, NameOf));
+        string hint = BoardHand.CanTake(table) ? BoardWords.Hint(state, _me, IsHere) : "";
+        table.View.Say(BoardWords.Status(state, _me, IsHere, NameOf, Picked), hint != "" ? hint : BoardWords.Score(state, _me, NameOf));
         table.View.SetKeys(ComputerPlays(table), button => Works(table, button));
     }
 
@@ -199,6 +200,9 @@ internal static class BoardTables
         int turn = BoardPlay.Turn(table.State);
         return turn != BoardPlay.Nobody && BoardPlay.SideFor(table.State, _me, IsHere) == turn && BoardPlay.CanPut(table.State, place);
     }
+
+    /// <summary>The side you play, or would play if you made the next move. -1 when you only watch.</summary>
+    public static int MySide(BoardTable table) => BoardPlay.SideFor(table.State, _me, IsHere);
 
     /// <summary>Puts a new board on a table. False when it can't have one.</summary>
     public static bool Open(Constructable thing, Vector3 eyes)
@@ -372,7 +376,7 @@ internal static class BoardTables
         {
             Draw(table, animate: next.Version > before.Version);
             BoardFeel.Changed(table.Table.transform.TransformPoint(table.Surface.Middle), before, next,
-                BoardPlay.SideFor(next, _me, IsHere), next.Author == _me && !IsAnswer(before));
+                MySide(table), next.Author == _me && !IsAnswer(before), table.View.Pieces != null);
         }
         LookAtSigns(table);
         return true;

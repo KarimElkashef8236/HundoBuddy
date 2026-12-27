@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.Serialization;
 using HarmonyLib;
 using HundoBuddy;
+using HundoBuddyTests.Tennis;
 using UnityEngine;
 using static HundoBuddyTests.Program;
 
@@ -96,6 +97,13 @@ internal static class ShipHandsTests
         Vector3 ahead = new(0f, 0f, 1f), down = new(0f, -1f, 0f);
         Check("hands: the right palm faces down", Near(HandReach.PalmFaces(ahead, new Vector3(-1f, 0f, 0f), left: false), down));
         Check("hands: and the left one too", Near(HandReach.PalmFaces(ahead, new Vector3(1f, 0f, 0f), left: true), down));
+        // The hand of a friend's body under a glove is shrunk to nothing, and all its fingers are at the wrist.
+        Check("hands: one that is shrunk to nothing can't be asked which way it points", !HandAxes.TryFrom(Vector3.zero, Vector3.zero, true, out _)
+            && !HandAxes.TryFrom(ahead * 0.1f, Vector3.zero, false, out _) && !HandAxes.TryFrom(Vector3.zero, new Vector3(0.06f, 0f, 0f), true, out _));
+        Check("hands: and any other one can", HandAxes.TryFrom(ahead * 0.1f, new Vector3(-0.06f, 0f, 0f), false, out HandAxes axes)
+            && Near(axes.Fingers, ahead) && Near(axes.Palm, down));
+        List<string> wear = WiringTests.Calls(WiringTests.Of(typeof(RemoteVrHands), "WearGlove")).Select(one => one.Name).ToList();
+        Check("hands: so it is asked before a glove hides it", wear.IndexOf("TryAxes") >= 0 && wear.IndexOf("TryAxes") < wear.IndexOf("Wear"));
     }
 
     private static void Swap()

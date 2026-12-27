@@ -1,4 +1,6 @@
 using System;
+using System.Threading.Tasks;
+using HundoBuddy;
 using HundoBuddy.Tennis;
 using static HundoBuddyTests.Program;
 
@@ -22,14 +24,21 @@ internal static class RobotMatchTests
         private readonly int _rate;
         private bool _doTheyAsk;
 
-        public Pair(RobotLevel me, RobotLevel other, PlayMode mode, int rate, int seed, byte bestOf = 1)
+        /// <summary>Points for and against me.</summary>
+        public int Won, Lost;
+
+        /// <summary>The other one is the easy computer, which gets better and worse with me.</summary>
+        public bool DoesFollow;
+
+        public Pair(RobotLevel me, RobotLevel other, PlayMode mode, int rate, int seed, byte bestOf = 1, HelpLevel help = HelpLevel.Off, double errors = 0.0)
         {
             var rules = new MatchRules { Mode = mode, Serve = ServeRules.Normal, BestOf = bestOf, ChangeEnds = true, First = Side.A };
             _me = new Robot(me, seed);
             _other = new Robot(other, seed + 1);
+            _me.Errors = errors > 0.0 ? errors : _me.Errors;
             _rate = rate;
             TennisMatch mine = null, theirs = null;
-            mine = new TennisMatch(7, 1, Side.A, rules, HelpLevel.Off, _me.Bat, new DirectLink(() => theirs, () => Now));
+            mine = new TennisMatch(7, 1, Side.A, rules, help, _me.Bat, new DirectLink(() => theirs, () => Now));
             theirs = new TennisMatch(7, 1, Side.B, rules, HelpLevel.Off, _other.Bat, new DirectLink(() => mine, () => Now));
             Mine = mine;
             Theirs = theirs;
@@ -48,6 +57,13 @@ internal static class RobotMatchTests
             while (Mine.TryNews(out News news))
             {
                 MyStrokes += news.Kind == NewsKind.MyStroke ? 1 : 0;
+                if (news.Kind == NewsKind.Call && news.Call.Verdict == Verdict.Point)
+                {
+                    bool isMine = news.Call.For == Side.A;
+                    Won += isMine ? 1 : 0;
+                    Lost += isMine ? 0 : 1;
+                    _other.Errors = DoesFollow ? TableTennis.FriendlyErrors(_other.Errors, isMine) : _other.Errors;
+                }
             }
             while (Theirs.TryNews(out News news))
             {
@@ -66,6 +82,7 @@ internal static class RobotMatchTests
 
     public static void Run()
     {
+        Beginner();
         foreach (int rate in TableTennisTests.IsLong ? new[] { 36, 52, 90, 120 } : new[] { 72 })
         {
             foreach (RobotLevel level in new[] { RobotLevel.Friendly, RobotLevel.Club, RobotLevel.Strong })
@@ -94,5 +111,36 @@ internal static class RobotMatchTests
         // One's own next stroke comes after 1.9 s, and after eight strokes a ball dies. So 60 are the most there could ever be.
         Check("tennis alone: a knock-up goes on and on", free.MyStrokes > 38 && Math.Abs(free.SeenStrokes - free.MyStrokes) <= 1 && free.AreSame,
             $"{free.MyStrokes} strokes in two minutes");
+    }
+    /// <summary>
+    /// Somebody who has never played, with the help that nobody has to choose, wins about three of five points against the
+    /// easy computer, and few against the others. A lot of help is worth more than a little, and that more than none.
+    /// </summary>
+    private static void Beginner()
+    {
+        double Share(RobotLevel level, HelpLevel help)
+        {
+            int won = 0, all = 0;
+            var gate = new object();
+            Parallel.For(0, TableTennisTests.IsLong ? 80 : 16, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
+            {
+                var pair = new Pair(RobotLevel.Friendly, level, PlayMode.Match, 90, 3 * k + 1, 5, help, 2.2) { DoesFollow = level == RobotLevel.Friendly };
+                while (pair.Won + pair.Lost < 60 && pair.Mine.Truth.Phase != Phase.Over && pair.Now < 1500.0)
+                {
+                    pair.Step();
+                }
+                lock (gate)
+                {
+                    won += pair.Won;
+                    all += pair.Won + pair.Lost;
+                }
+            });
+            return 100.0 * won / all;
+        }
+        double none = Share(RobotLevel.Friendly, HelpLevel.Off), little = Share(RobotLevel.Friendly, HelpLevel.ALittle), lot = Share(RobotLevel.Friendly, HelpLevel.ALot);
+        double club = Share(RobotLevel.Club, HelpLevel.ALittle);
+        Check("tennis alone: a beginner with a little help wins about 60 % of the points against the easy computer", little is > 55 and < 65 && none < little - 1.0 && lot > little + 1.0,
+            $"{none:F0} % without help, {little:F0} % with a little, {lot:F0} % with a lot");
+        Check("tennis alone: and against the medium one it is still hard", club is > 8 and < 25, $"{club:F0} %");
     }
 }

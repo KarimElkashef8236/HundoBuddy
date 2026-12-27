@@ -61,6 +61,7 @@ internal static class ShipRadio
     public static void Register()
     {
         ShipKeeper.Register();
+        RadioPanel.Register();
         Hooks.Add(Hooks.Game, "VoiceNotificationManager", "PlayVoiceNotification", typeof(ShipRadio), prefix: nameof(Speak_Prefix));
         PeerEvents.Listen(PeerEvents.Radio, Received);
         HandSync.PeerFound += () => _tellAt = Time.unscaledTime + TellAfter;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using HundoBuddy.Tennis;
@@ -260,10 +261,57 @@ internal static partial class FlightTests
         Launch start = From(-1.5, 0, 0.25, 7, 0, 1.4, 15);
         One.Compute(start);
         One.At(-1.0, out V3 first, out V3 firstSpeed, out _);
-        One.At(One.End + 1.0, out V3 end, out V3 endSpeed, out _);
-        One.At(One.End - 1e-9, out V3 nearly, out _, out _);
-        Check("tennis flight: before the hit it is at the bat, after the end it lies there",
-            Same(first, start.P) && Same(firstSpeed, start.V) && endSpeed.Len == 0.0 && (end - nearly).Len < 1e-6 && Math.Abs(end.z - Ball.FloorHeight - Ball.R) < 1e-9, $"ends after {One.End:F2} s");
+        Check("tennis flight: before the hit it is at the bat", Same(first, start.P) && Same(firstSpeed, start.V));
+        RollsOut();
+    }
+
+    /// <summary>After its last hop on the floor it rolls on, ever slower, until it lies still.</summary>
+    private static void RollsOut()
+    {
+        var random = new Random(5);
+        var ways = new List<double>();
+        var times = new List<double>();
+        int wrong = 0, atWall = 0, balls = TableTennisTests.IsLong ? 5000 : 400;
+        string worst = "";
+        for (int i = 0; i < balls; i++)
+        {
+            One.Compute(From(-1.5, Between(random, -0.8, 0.8), 0.25, Between(random, 1, 14), Between(random, -3, 3), Between(random, -1, 3), Between(random, -80, 80)));
+            One.At(One.End - 1e-9, out V3 from, out _, out _);
+            if (from.z > Ball.FloorHeight + Ball.R + 1e-6)
+            {
+                continue; // It still flies or rolls on the table when the book is full.
+            }
+            V3 last = from, still = default;
+            double before = 9.0, lasts = 0.0;
+            V3 way0 = default;
+            bool isBad = false, hasTurned = false;
+            for (double t = 0.0; t < 20.0; t += 0.01)
+            {
+                One.At(One.End + t, out V3 p, out V3 v, out _);
+                still = v;
+                double moved = (p - last).Len;
+                // Only a wall turns it, or stops it at once when it comes straight.
+                bool isTurning = V3.Dot(v, way0) < 0.9999 * v.Len * way0.Len || (v.Len == 0.0 && before > 0.01);
+                hasTurned |= isTurning;
+                isBad |= moved > 0.01 * before + 1e-6 || v.Len > before || Math.Abs(p.z - Ball.FloorHeight - Ball.R) > 1e-6;
+                isBad |= Math.Abs(p.x) > Ball.WallX || Math.Abs(p.y) > Ball.WallY || (t > 0.0 && !isTurning && Math.Abs(moved - 0.005 * (before + v.Len)) > 1e-4);
+                lasts = v.Len > 0.0 ? t : lasts;
+                before = v.Len;
+                way0 = v;
+                last = p;
+            }
+            isBad |= still.Len > 0.0;
+            wrong += isBad ? 1 : 0;
+            atWall += hasTurned ? 1 : 0;
+            worst = isBad ? $"ball {i} from {from.x:F2} {from.y:F2}" : worst;
+            ways.Add((last - from).Len);
+            times.Add(lasts);
+        }
+        ways.Sort();
+        times.Sort();
+        double way = ways[ways.Count / 2], time = times[times.Count / 2];
+        Check("tennis flight: on the floor it rolls on, ever slower, and lies still in the end", wrong == 0 && way > 0.2 && way < 1.0 && time > 1.5 && time < 5.0 && atWall > 0,
+            $"{wrong} of {ways.Count} wrong {worst}; {way:F2} m in {time:F1} s for most, {atWall} came to a wall");
     }
 
     private static void BothEnds()

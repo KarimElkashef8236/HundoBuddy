@@ -67,11 +67,20 @@ internal sealed class BatTrack
     /// </summary>
     public bool IsSliding => _isSliding;
 
+    /// <summary>
+    /// How much the edge of the blade counts. Not at all while the bat is guessed, slides or has only just jumped to its
+    /// controller: then it is off by more than the edge is wide.
+    /// </summary>
+    public double Lean(HelpLevel help) => IsGuessed || IsSliding || IsComingBack ? 0.0 : TennisNumbers.Lean(help);
+
     /// <summary>False while it stands still.</summary>
     public bool MayStrike { get; private set; }
 
     /// <summary>1: drawn full, 0.5: lost.</summary>
     public double Solid { get; private set; } = 1.0;
+
+    /// <summary>Metres that the bat trembles while it is only held. 0: not known.</summary>
+    public double Trembles => _arm.Jitter;
 
     /// <summary>Forgets where the bat was. What was lost before is still known to <see cref="LostWithin"/>.</summary>
     public void Restart()
@@ -215,8 +224,7 @@ internal sealed class BatTrack
     {
         if (_arm.HasPath && !IsGuessed)
         {
-            _arm.At(contact.Shown, out BatPose arm);
-            contact.SetBlade(arm.Speed, arm.Turning);
+            _arm.GiveSpeed(ref contact);
         }
         return contact.Impact > 0.0;
     }

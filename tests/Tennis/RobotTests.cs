@@ -64,7 +64,7 @@ internal static partial class RobotTests
             Robot.Play(view, _shown, _shown, 90, out FrameInput input);
             Bat = new BatPose { Place = input.Bat.Place, Way = input.Bat.Way };
             Swing.Push(_shown, ref Bat, false);
-            if (!isThere || !Swing.Find(Ball, Zero, TennisNumbers.Rim, out Contact)
+            if (!isThere || !Swing.Find(Ball, Zero, TennisNumbers.Rim(HelpLevel.ALittle), 0.0, out Contact)
                 || !Stroke.Strike(Contact, Robot.Bat, Side.B, HitKind.Return, HelpLevel.Off, out Answer, out StrokeFacts facts))
             {
                 return false;

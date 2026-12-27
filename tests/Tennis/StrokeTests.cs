@@ -152,7 +152,7 @@ internal static class StrokeTests
         Check("tennis help: a ball that lands isn't touched", goodChanged == 0, $"{goodChanged}");
         Check("tennis help: place, spin and player are never touched", otherChanged == 0, $"{otherChanged}");
         Check("tennis help: a ball is only changed when it lands then", useless == 0, $"{useless}");
-        Check("tennis help: never more than 3 and 7 degrees, 7 and 15 % for a return", turn[0] <= 3.01 && turn[1] <= 7.01 && speed[0] <= 0.0701 && speed[1] <= 0.1501 && turn[0] > 2 && turn[1] > 5,
+        Check("tennis help: never more than 3 and 7 degrees, 7 and 15 % for a return", turn[0] <= 3.01 && turn[1] <= 7.01 && speed[0] <= 0.0701 && speed[1] <= 0.1501 && turn[0] > 2.5 && turn[1] > 5,
             $"{turn[0]:F2}, {turn[1]:F2}, {speed[0] * 100:F1}, {speed[1] * 100:F1}");
         Check("tennis help: never more than 6 and 9 degrees, 15 and 25 % for a serve", turn[2] <= 6.01 && turn[3] <= 9.01 && speed[2] <= 0.1501 && speed[3] <= 0.2501 && turn[2] > 5 && turn[3] > 8,
             $"{turn[2]:F2}, {turn[3]:F2}, {speed[2] * 100:F1}, {speed[3] * 100:F1}");
@@ -166,12 +166,12 @@ internal static class StrokeTests
         Check("tennis help: neither does it help against the ceiling", !Stroke.Help(ref ceiling, HelpLevel.ALot, out _));
 
         // Beside the table, a hand's breadth: turned back sideways.
-        var beside = new Launch { P = new V3(-1.5, 0.3, 0.3), V = new V3(6, 1.55, 1.6), By = Side.A };
+        var beside = new Launch { P = new V3(-1.5, 0.3, 0.3), V = new V3(6, 1.36, 1.6), By = Side.A };
         byte was = Flight.CardOf(beside, out V3 at);
         bool isSaved = Stroke.Help(ref beside, HelpLevel.ALittle, out double by);
         byte now = Flight.CardOf(beside, out V3 lands);
         Check("tennis help: a ball just beside the table is turned in", was == 4 && isSaved && now == 0 && Math.Abs(at.y) > Ball.HalfWidth, $"from y {at.y:F2} to {lands.y:F2} with {by:F1} degrees");
-        beside = FlightTests.Across(new Launch { P = new V3(-1.5, -0.3, 0.3), V = new V3(6, -1.55, 1.6), By = Side.A });
+        beside = FlightTests.Across(new Launch { P = new V3(-1.5, -0.3, 0.3), V = new V3(6, -1.36, 1.6), By = Side.A });
         Check("tennis help: on the other side of the other end, too", Stroke.Help(ref beside, HelpLevel.ALittle, out _));
     }
 
@@ -190,28 +190,103 @@ internal static class StrokeTests
             Stroke.Strike(Drive(swing), bat, Side.A, HitKind.Return, HelpLevel.Off, out Launch ball, out _);
             return ball.V.Len;
         }
-        Check("tennis bats: spinny is faster than all-round, slow is slower", Speed(BatKind.Spinny, 6) > Speed(BatKind.AllRound, 6) && Speed(BatKind.AllRound, 6) > Speed(BatKind.Slow, 6) * 1.2,
+        Check("tennis bats: spinny is faster than all-round, slow is slower", Speed(BatKind.Spinny, 6) > Speed(BatKind.AllRound, 6) && Speed(BatKind.AllRound, 6) > Speed(BatKind.Slow, 6) * 1.03,
             $"{Speed(BatKind.Spinny, 6):F1}, {Speed(BatKind.AllRound, 6):F1}, {Speed(BatKind.Slow, 6):F1} m/s");
 
-        // The slow bat strikes like one that was swung at 70 %.
+        // As a help the slow bat strikes like one that was swung at 70 %. Only "Real" swings all of it.
         Contact swung = Drive(6);
-        Stroke.Strike(swung, BatKind.Slow, Side.A, HitKind.Return, HelpLevel.Off, out Launch slow, out StrokeFacts facts);
-        V3 v = swung.BallSpeed, w = swung.BallSpin;
-        Ball.RacketHit(Bat.Slow, ref v, ref w, swung.Normal, swung.BladeSpeed * 0.7, swung.Turning * 0.7, swung.Arm);
-        Check("tennis bats: the slow one counts 70 % of the swing", Same(slow.V, v) && Same(slow.W, w) && Stroke.Share(BatKind.Slow) == 0.70 && Stroke.Share(BatKind.AllRound) == 1.0 && Stroke.Share(BatKind.Spinny) == 1.0);
+        Launch slow = default;
+        StrokeFacts facts = default;
+        V3 v = default, w = default;
+        string wrong = "";
+        foreach ((HelpLevel help, double share) in new[] { (HelpLevel.ALot, 0.7), (HelpLevel.ALittle, 0.7), (HelpLevel.Off, 1.0) })
+        {
+            Stroke.Strike(swung, BatKind.Slow, Side.A, HitKind.Toss, help, out slow, out facts);
+            v = swung.BallSpeed;
+            w = swung.BallSpin;
+            Ball.RacketHit(Bat.Slow, ref v, ref w, swung.Normal, swung.BladeSpeed * share, swung.Turning * share, swung.Arm);
+            wrong += Same(slow.V, v) && Same(slow.W, w) && Stroke.Share(BatKind.Slow, help) == share ? "" : $"{help}: {Stroke.Share(BatKind.Slow, help):F2}; ";
+            foreach (BatKind bat in new[] { BatKind.AllRound, BatKind.Spinny, BatKind.LongPimples, BatKind.Anti })
+            {
+                wrong += Stroke.Share(bat, help) == 1.0 ? "" : $"{bat} {help}; ";
+            }
+        }
+        Check("tennis bats: the slow one counts 70 % of the swing, but all of it without help, and the others always all", wrong == "", wrong);
         Check("tennis bats: what is told about a stroke", Math.Abs(facts.Kmh - v.Len * 3.6) < 1e-9 && Math.Abs(facts.TurnsPerSecond - w.Len / (2 * Math.PI)) < 1e-9 && facts.HelpedDegrees == 0.0
             && facts.Impact == swung.Impact && facts.Card == Flight.CardOf(slow, out _), $"{facts.Kmh:F0} km/h, {facts.TurnsPerSecond:F0} turns a second");
-        Check("tennis bats: the ball starts where it was struck", Same(slow.P, swung.Ball) && slow.By == Side.A && slow.Kind == HitKind.Return);
+        Check("tennis bats: the ball starts where it was struck", Same(slow.P, swung.Ball) && slow.By == Side.A && slow.Kind == HitKind.Toss);
+        OffCentre();
+        Spins();
 
         Contact away = swung;
         away.BallSpeed = new V3(12, 0, 0);
         Check("tennis bats: no stroke when the ball flies away faster than the bat", !Stroke.Strike(away, BatKind.AllRound, Side.A, HitKind.Return, HelpLevel.Off, out Launch still, out _) && Same(still.V, away.BallSpeed));
     }
 
+    // What rubbers do to spin, on a bat that is only held, against the model.
+    private static void Spins()
+    {
+        Launch Off(BatKind kind, double topspin, double open)
+        {
+            var normal = new V3(Math.Cos(open * Math.PI / 180.0), 0, Math.Sin(open * Math.PI / 180.0));
+            var contact = new Contact { Ball = new V3(-1.6, 0, 0.25), BallSpeed = new V3(-7, 0, 0), BallSpin = new V3(0, -topspin * 2.0 * Math.PI, 0),
+                Normal = normal, Arm = normal * 0.007 };
+            contact.SetBlade(default, default);
+            Stroke.Strike(contact, kind, Side.A, HitKind.Toss, HelpLevel.Off, out Launch ball, out _);
+            return ball;
+        }
+        double Top(Launch ball) => ball.W.y / (2.0 * Math.PI);
+        string told = "";
+        bool isAsMeasured = true;
+        foreach ((BatKind kind, double forward, double up, double top, double againstBack) in new[]
+        {
+            (BatKind.AllRound, 5.1, 5.0, 0.0, -10.0), (BatKind.Spinny, 5.2, 5.3, 3.0, -12.0),
+            (BatKind.LongPimples, 4.9, 2.8, -27.0, 15.0), (BatKind.Anti, 3.7, 2.1, -35.0, 15.0),
+        })
+        {
+            Launch ball = Off(kind, 60, 0), back = Off(kind, -40, 10);
+            isAsMeasured &= Math.Abs(ball.V.x - forward) < 0.06 && Math.Abs(ball.V.z - up) < 0.06 && Math.Abs(Top(ball) - top) < 0.8 && Math.Abs(Top(back) - againstBack) < 0.8;
+            told += $"{kind}: {ball.V.x:F1} {ball.V.z:F1} {Top(ball):F0} and {Top(back):F0}; ";
+        }
+        Check("tennis bats: long pimples and anti send spin back turned round, the others take it away", isAsMeasured, told);
+
+        // The colour that meets the ball decides, not the hand or the end.
+        Contact red = Drive(5), black = Drive(5);
+        red.IsRed = true;
+        var bat = new Rubbers(BatKind.Spinny, BatKind.Anti);
+        Stroke.Strike(red, bat, Side.A, HitKind.Toss, HelpLevel.Off, out Launch first, out _);
+        Stroke.Strike(black, bat, Side.A, HitKind.Toss, HelpLevel.Off, out Launch second, out _);
+        Stroke.Strike(red, BatKind.Spinny, Side.A, HitKind.Toss, HelpLevel.Off, out Launch spinny, out _);
+        Stroke.Strike(red, BatKind.Anti, Side.A, HitKind.Toss, HelpLevel.Off, out Launch anti, out _);
+        Check("tennis bats: each side has its own rubber", Same(first.V, spinny.V) && Same(first.W, spinny.W)
+            && Same(second.V, anti.V) && Same(second.W, anti.W) && !Same(first.W, second.W));
+    }
+
+    // Beside its middle the bat gives way: by 6 % at the tip and by 12 % at the side, as measured on real bats. Towards the
+    // handle it doesn't, and what goes along the rubber stays.
+    private static void OffCentre()
+    {
+        Launch At(double along, double across, double swing)
+        {
+            Contact contact = Drive(swing);
+            contact.Along = along;
+            contact.Across = across;
+            Stroke.Strike(contact, BatKind.AllRound, Side.A, HitKind.Toss, HelpLevel.Off, out Launch ball, out _);
+            return ball;
+        }
+        Launch middle = At(0, 0, 0), tip = At(0.056, 0, 0), side = At(0, 0.060, 0), low = At(-0.056, 0, 0);
+        double e = middle.V.x / 5.0;
+        double Expected(double gives) => 5.0 * (e - gives) / (1.0 + gives);
+        Check("tennis bats: beside the middle the ball gets a little slower, by as much as with a real bat",
+            Math.Abs(tip.V.x - Expected(0.0067)) < 1e-9 && Math.Abs(side.V.x - Expected(0.027)) < 1e-9 && Same(low.V, middle.V) && tip.V.z == middle.V.z && Same(tip.W, middle.W)
+            && At(0.056, 0, 6).V.Len > 0.98 * At(0, 0, 6).V.Len && At(0, 0.060, 6).V.Len > 0.93 * At(0, 0, 6).V.Len,
+            $"held {middle.V.x:F2}, tip {tip.V.x:F2}, side {side.V.x:F2}; swung {At(0, 0, 6).V.Len:F2}, {At(0.056, 0, 6).V.Len:F2}, {At(0, 0.060, 6).V.Len:F2} m/s");
+    }
+
     // A ball that flies in front of the bat, always a bit slower than that. Whichever bat it is, it has to get away from it.
     private static void Fleeing()
     {
-        foreach (BatKind bat in new[] { BatKind.AllRound, BatKind.Spinny, BatKind.Slow })
+        foreach (BatKind bat in Enum.GetValues(typeof(BatKind)))
         {
             int through = 0, count = 0;
             double leap = 0.0, least = 99.0;
@@ -252,11 +327,16 @@ internal static class StrokeTests
             return v.z;
         }
         V3 up = new V3(0, 0, 1), steep = new V3(Math.Sin(1.0), 0, Math.Cos(1.0));
-        Check("tennis bats: a ball that comes to rest on the bat goes on hopping 3 cm high", Math.Abs(After(up, 0.05, HitKind.Free) - 0.8) < 1e-9 && Math.Abs(After(up, 0.9, HitKind.Free) - 0.8) < 1e-9);
-        Check("tennis bats: a higher one does what it always did, and so does a ball that counts or a bat that isn't flat",
-            Math.Abs(After(up, 2.0, HitKind.Free) - Real(2.0)) < 1e-9 && Math.Abs(After(up, 0.5, HitKind.Serve) - Real(0.5)) < 1e-9
-            && Math.Abs(After(up, 0.5, HitKind.Return) - Real(0.5)) < 1e-9 && After(steep, 0.5, HitKind.Free) < 0.4,
-            $"{After(up, 2.0, HitKind.Free):F2}, {After(up, 0.5, HitKind.Serve):F2}, {After(steep, 0.5, HitKind.Free):F2} m/s");
+        double wrong = 0.0;
+        foreach (HitKind kind in new[] { HitKind.Free, HitKind.Toss, HitKind.Serve, HitKind.Return })
+        {
+            foreach (double falls in new[] { 0.3, 0.5, 0.9, 2.0 })
+            {
+                wrong = Math.Max(wrong, Math.Abs(After(up, falls, kind) - Real(falls)));
+            }
+        }
+        Check("tennis bats: on a held bat a ball hops back as its rubber says, however softly it comes", wrong < 1e-9 && After(steep, 0.5, HitKind.Free) < 0.4, $"off by {wrong:E1} m/s");
+        Check("tennis bats: but never slower than 0.1 m/s, or it would sink in", Math.Abs(After(up, 0.05, HitKind.Free) - 0.1) < 1e-9);
     }
 
     private static void Guard()

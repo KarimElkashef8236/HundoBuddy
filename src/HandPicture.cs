@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using HundoBuddy.Art;
 using UnityEngine;
 using UWE;
 
@@ -67,7 +68,7 @@ internal static class HandPicture
         {
             drawn[i] = Draw(model.Parts[i], root, layer);
         }
-        picture.AddComponent<SkyApplier>().renderers = drawn; // The ship's own light falls on it.
+        PlaceLight.FallOn(picture, drawn);
         return picture;
     }
 

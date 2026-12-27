@@ -54,6 +54,12 @@ internal static class BunkRules
     }
 
     /// <summary>
+    /// Whether the reading lamp also throws light on the pillow. Its glass is lit over your own bunk all day, but light
+    /// from it would only be seen, and cost something, while it is dark.
+    /// </summary>
+    internal static bool Shines(bool isMine, bool isDay) => isMine && !isDay;
+
+    /// <summary>
     /// A wide bed has two bunks, but only one id. So the second bunk gets an id of its own that can be turned back into
     /// the bed's. Doing it twice gives the first one again.
     /// </summary>

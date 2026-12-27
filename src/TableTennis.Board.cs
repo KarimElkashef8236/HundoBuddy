@@ -65,6 +65,10 @@ internal static partial class TableTennis
         {
             return _said;
         }
+        if (now < _beganAt + 3 * SaidFor && !TennisPages.IsRally(Game.Phase))
+        {
+            return now < _beganAt + 2 * SaidFor ? _helpsLine : BatLine(picture);
+        }
         if (Game.WrongCall.IsTheirs)
         {
             return "Wrong call? Answer on the panel";
@@ -97,6 +101,13 @@ internal static partial class TableTennis
         }
         return now - _callAt < StrokeFor ? StrokeLine() : null;
     }
+
+    /// <summary>
+    /// What is on the friend's bat. The rules of the real game let you look at it before a match, because two rubbers can play
+    /// very differently.
+    /// </summary>
+    private static string BatLine(in Picture picture) =>
+        !picture.HasFriendBat ? null : _batLine ??= $"{FriendsName}'s bat: {TennisWords.Bat(picture.FriendBatKind)}";
 
     /// <summary>Why no ball comes, or what to do with the one that is there.</summary>
     private static TennisHint HintFor(double now)

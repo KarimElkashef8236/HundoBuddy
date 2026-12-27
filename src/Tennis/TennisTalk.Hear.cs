@@ -62,7 +62,7 @@ internal sealed partial class TennisTalk
                 Say(TableKind.Hello); // He hasn't heard that I left.
                 break;
             case TableKind.Yes when ReferenceEquals(friend, _opponent) && End == Side.A && IsMyOfferOpen && message.MatchId == _mine.MatchId:
-                Begin(_mine, now);
+                Begin(IsLotOpen(_mine) ? Chosen(_mine, message) : _mine, now);
                 break;
             case TableKind.Start when ReferenceEquals(friend, _opponent) && HasMatch && message.MatchId == _matchId && message.Round == _round:
                 Say(TableKind.Hello); // It came twice, or they haven't heard that I have it.

@@ -21,7 +21,7 @@ internal sealed partial class TennisMatch : IMatchState
 
     private readonly ITennisLink _link;
     private readonly HelpLevel _help;
-    private readonly BatKind _bat;
+    private readonly Rubbers _bat;
     private readonly Side _friend;
     private readonly TennisChain _chain;
     private readonly BatTrack _track = new();
@@ -36,7 +36,7 @@ internal sealed partial class TennisMatch : IMatchState
 
     /// <param name="round">Tells the matches of an evening apart. Both PCs have to have the same.</param>
     /// <param name="help">For my own strokes, as my bat.</param>
-    public TennisMatch(uint matchId, byte round, Side me, in MatchRules rules, HelpLevel help, BatKind bat, ITennisLink link)
+    public TennisMatch(uint matchId, byte round, Side me, in MatchRules rules, HelpLevel help, Rubbers bat, ITennisLink link)
     {
         MatchId = matchId;
         Round = round;
@@ -49,7 +49,7 @@ internal sealed partial class TennisMatch : IMatchState
         _chain = new TennisChain(truth, me);
         _preview = truth.Clone();
         _look = truth.Clone();
-        _serve = new Serve(truth.Rules.Serve, me);
+        _serve = new Serve(truth.Rules.Serve, me, help);
         _phase = truth.Phase;
     }
 
@@ -59,6 +59,15 @@ internal sealed partial class TennisMatch : IMatchState
     /// <summary>Messages of the chain, for the records.</summary>
     public int Count => _chain.Count;
     public Side Me { get; }
+
+    /// <summary>
+    /// The friend's version knows two rubbers and the pen grip. As long as nobody says so he is only told of a bat that 0.7.0
+    /// can draw: that one drops the whole message otherwise, and then nobody could serve. It plays as it is.
+    /// </summary>
+    public bool IsFriendNew { get; set; }
+
+    /// <summary>For my own strokes.</summary>
+    public HelpLevel Help => _help;
 
     /// <summary>What both PCs agree on. For the board, the records and the panel.</summary>
     public IReferee Truth => _chain.Truth;
@@ -113,7 +122,12 @@ internal sealed partial class TennisMatch : IMatchState
         {
             _swing.Restart();
         }
+        if (isNewPath || hasJumped)
+        {
+            _serve.Bat.Restart();
+        }
         _swing.Push(_shown, ref _myBat, _track.IsUnsure);
+        _serve.Bat.See(_shown, _myBat, !_track.IsUnsure && !_track.IsSliding, !_track.MayStrike);
     }
 
     // ---------- News ----------

@@ -307,7 +307,7 @@ panel. To move the cue ball, to walk and to say which pocket, you need both.
 ## What isn't new
 
 High fives, handshakes, "look here" markers, throwing, sharing air, the ship's wheel, horn, ladders, doors and
-everything else from before are described in the [README](README.md).
+everything else from before are described in the [changelog](CHANGELOG.md).
 
 ## Voices and privacy
 

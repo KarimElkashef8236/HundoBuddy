@@ -20,4 +20,4 @@ It builds HundoBuddy, then runs every part at the same time. It takes under a mi
 If your folders aren't the usual ones, set `SUBNAUTICA_DIR` and `NITROX_DIR` first.
 
 What they can't check is anything that needs the game running: how fingers look on an avatar, or whether a tool
-appears in a hand. The checklist in the main README covers that.
+appears in a hand. The [checklist](../docs/TESTING.md) covers that.

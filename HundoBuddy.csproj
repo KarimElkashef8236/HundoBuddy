@@ -80,7 +80,7 @@
     <RemoveDir Directories="$(PkgDir);$(UpdaterDir)" />
     <MakeDir Directories="$(MSBuildProjectDirectory)\dist" />
     <Copy SourceFiles="$(OutputPath)HundoBuddy.dll" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy" />
-    <Copy SourceFiles="LICENSE;NOTICE.md;README.md;GUIDE.md" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy" />
+    <Copy SourceFiles="LICENSE;NOTICE.md;GUIDE.md;CHANGELOG.md;docs\SETTINGS.md" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy" />
     <Copy SourceFiles="updater\update.ps1;updater\Play.bat" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy\updater" />
     <Copy SourceFiles="lib\Valve.Newtonsoft.Json.dll" DestinationFolder="$(PkgDir)\Subnautica_Data\Managed" />
     <ZipDirectory SourceDirectory="$(PkgDir)" DestinationFile="$(ZipPath)" Overwrite="true" />

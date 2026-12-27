@@ -30,7 +30,7 @@ internal static class PoolConductorTests
 
     private static void Check(string name, bool isRight, string detail = "") => Program.Check("pool, conductor: " + name, isRight, detail);
 
-    /// <summary>Every setting is in the table of the README, with the value that it begins with, and fits on the options page.</summary>
+    /// <summary>Every setting is in the table of docs/SETTINGS.md, with the value that it begins with, and fits on the options page.</summary>
     private static void Settings()
     {
         string path = Path.Combine(Path.GetTempPath(), "HundoBuddyTests-" + Guid.NewGuid().ToString("N") + ".cfg");
@@ -39,19 +39,19 @@ internal static class PoolConductorTests
             var config = new ConfigFile(path, false);
             PoolTable.Bind(config);
             var wrong = new List<string>();
-            string[] readme = TableTennisTests.Data("README.md").Split('\n');
+            string[] settings = TableTennisTests.Data("SETTINGS.md").Split('\n');
             foreach (ConfigDefinition key in config.Keys)
             {
                 ConfigEntryBase entry = config[key];
                 string value = entry.DefaultValue is bool on ? on ? "true" : "false" : Convert.ToString(entry.DefaultValue, System.Globalization.CultureInfo.InvariantCulture);
                 string row = $"| `{key.Section}.{key.Key}` | `{value}` | ";
-                if (readme.Count(line => line.StartsWith(row, StringComparison.Ordinal)) != 1)
+                if (settings.Count(line => line.StartsWith(row, StringComparison.Ordinal)) != 1)
                 {
                     wrong.Add(row);
                 }
             }
-            int rows = readme.Count(line => line.StartsWith("| `Pool.", StringComparison.Ordinal));
-            Check("every setting is in the README as it is", wrong.Count == 0 && config.Count == 15 && rows == config.Count, $"{config.Count} settings, {rows} rows {string.Join(", ", wrong)}");
+            int rows = settings.Count(line => line.StartsWith("| `Pool.", StringComparison.Ordinal));
+            Check("every setting is in docs/SETTINGS.md as it is", wrong.Count == 0 && config.Count == 15 && rows == config.Count, $"{config.Count} settings, {rows} rows {string.Join(", ", wrong)}");
             var titles = (KeyValuePair<string, string>[])typeof(OptionsPage).GetField("Titles", WiringTests.Any).GetValue(null);
             string[] vague = config.Keys.Where(key => config.Keys.Any(other => other.Key != key.Key && other.Section == PoolTable.Section
                 && config[key].Description.Description.Contains(other.Key))).Select(key => key.Key).ToArray();

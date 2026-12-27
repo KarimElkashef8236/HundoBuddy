@@ -20,7 +20,7 @@
     <EmbeddedResource Include="Tennis\data\*" LogicalName="Tennis.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Pool\data\*" LogicalName="Pool.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\GUIDE.md" LogicalName="Tennis.GUIDE.md" />
-    <EmbeddedResource Include="..\README.md" LogicalName="Tennis.README.md" />
+    <EmbeddedResource Include="..\docs\SETTINGS.md" LogicalName="Tennis.SETTINGS.md" />
   </ItemGroup>
 
   <ItemGroup>

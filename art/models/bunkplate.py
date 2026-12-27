@@ -6,7 +6,7 @@ is screwed to it. LampOn and LampOff: the glass of the lamp. It is on over your 
 and bends forwards over the pillow, high enough that whoever stands there still reads the name. Shines: where its light
 comes from. It goes along y, which is z in the game.
 """
-import math, os, sys
+import json, math, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kit"))
 from hbkit import *
 import hbkit
@@ -71,7 +71,7 @@ parts.append(sweep("neck", neck, [(0.0050 * math.cos(math.pi * k / 5), 0.0050 * 
 down = (Vector((0.03, -0.44, -0.32)) - end).normalized()
 turn = Vector((0, 0, 1)).rotation_difference(-down).to_matrix().to_4x4()
 head = [lathe("shade", [(0.0265, -0.030), (0.0285, -0.029), (0.0285, -0.022), (0.0225, 0.002), (0.0150, 0.012), (0.0, 0.0145)], white, sides=24),
-        lathe("inside", [(0.0, -0.016), (0.0235, -0.021), (0.0265, -0.030)], metal, sides=24)]
+        look_out(lathe("inside", [(0.0, -0.016), (0.0235, -0.021), (0.0265, -0.030)], metal, sides=24), (0, 0, -1))]
 glass = []                                 # Below, and a ring around it that is seen from above as well.
 for name, look, color in (("LampOn", "on", (1.0, 0.78, 0.45)), ("LampOff", "off", (0.25, 0.24, 0.21))):
     m = Mat(look, color, dirt=0, grain=0)
@@ -94,4 +94,7 @@ for o in glass:
 
 print("HB triangles", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == "MESH"})
 if "shape" not in sys.argv:
-    finish("bunkplate", size=1024, samples=96, materials={"on": "on", "off": "off"}, objs=[frame])
+    folder = finish("bunkplate", size=1024, samples=96, materials={"on": "on", "off": "off"}, objs=[frame])
+    looks = {"main": {"kind": 0, "set": "main", "quality": 82, "quality_normal": 80, "shrink": 2, "shrink_data": 2, "shrink_normal": 2}, "on": {"kind": 1, "set": "", "color": [1.0, 0.80, 0.50, 1.0]},
+             "off": {"kind": 1, "set": "", "color": [0.10, 0.11, 0.11, 1.0]}}
+    json.dump(looks, open(os.path.join(folder, "looks.json"), "w"), indent=1)

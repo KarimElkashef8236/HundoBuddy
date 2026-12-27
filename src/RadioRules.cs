@@ -20,6 +20,8 @@ internal struct RadioNote : IEquatable<RadioNote>
         File = 2,      // A file of whoever sends it. They also choose what comes next.
         NextPlease = 3, // To whoever plays their own files.
         NotHere = 4,   // To the same one: I don't have this file.
+        Own = 5,       // I listen to something of my own now, a source with the number Which, or not any more: 0. Changes nothing.
+        Source = 6,    // A source plays for everybody. Never sent like this: there is a text with it, so it goes as a RadioTune.
     }
 
     private const long Low = 0xFFFFFF;
@@ -41,7 +43,7 @@ internal struct RadioNote : IEquatable<RadioNote>
     public static bool Unpack(byte data, Vector3 ship, Quaternion rest, out RadioNote note)
     {
         note = default;
-        if (data > (byte)Says.NotHere || !ShipId.Unpack(ship, out long id, out int to)
+        if (data > (byte)Says.Own || !ShipId.Unpack(ship, out long id, out int to)
             || !ShipId.Unpack(new Vector3(rest.x, rest.y, 0f), out _, out _) || !IsWhole(rest.z) || !IsWhole(rest.w))
         {
             return false;
@@ -56,12 +58,41 @@ internal struct RadioNote : IEquatable<RadioNote>
 
     private static bool IsWhole(float value) => value >= 0f && value <= Low && value == (int)value;
 
+    /// <summary>Whether a message can carry it as Ship, Start or Which.</summary>
+    internal static bool IsNumber(long value) => value >= 0 && value <= ((Low << 24) | Low);
+
     /// <summary>
     /// Whether this one counts and not the other. Both of you can press a button at the same moment. The later one wins, and
     /// when even that is the same, any rule will do as long as every game has the same one.
     /// </summary>
     public bool IsNewerThan(RadioNote other) =>
         Start != other.Start ? Start > other.Start : What != other.What ? What > other.What : Which > other.Which;
+}
+
+/// <summary>
+/// The key for Play and Stop. When a friend has turned the radio on or off a moment ago, your finger was on its way already,
+/// and you mean what the key said before that. Without this, two players who both press Stop would turn it on again.
+/// </summary>
+internal struct RadioKey
+{
+    internal const float TooFast = 0.5f; // Seconds. Nobody has read the key again by then.
+
+    private float _until;
+    private bool _saidStop;
+
+    /// <summary>What a friend pressed has arrived.</summary>
+    public void FriendTurned(bool wasOn, bool isOn, float now)
+    {
+        if (wasOn != isOn)
+        {
+            // Between two songs it is off for a moment. Nobody has read that either.
+            _saidStop = now < _until ? _saidStop : wasOn;
+            _until = now + TooFast;
+        }
+    }
+
+    /// <summary>Whether you mean Stop when you press it now.</summary>
+    public bool MeansStop(bool isOn, float now) => now < _until ? _saidStop : isOn;
 }
 
 /// <summary>One of the game's own pieces of music.</summary>

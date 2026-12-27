@@ -28,6 +28,8 @@ internal sealed class MadeUpHands
     public double Side, High;
     /// <summary>The bridge hand behind the ball, and the fist behind that.</summary>
     public double BridgeBehind = 0.25, FistBehind = 0.72;
+    /// <summary>How high over the bridge hand's place his line goes. Null: as high as a hand on the cloth is.</summary>
+    public double? LineHigh;
 
     /// <summary>Metres that the fist is in front of where it stood in the beginning, by the time.</summary>
     public Func<double, double> Forward = _ => 0;
@@ -80,7 +82,7 @@ internal sealed class MadeUpHands
         V3 right = new(Way.y, -Way.x, 0);
         V3 aim = V3.Add(V3.Add(new V3(Ball.x, Ball.y, Radius), right, Side), new V3(0, 0, 1), High);
         bridge = V3.Add(V3.Add(new V3(Ball.x, Ball.y, 0), right, Side), Way, -BridgeBehind);
-        bridge.z = CueClearance.BridgeHeight(Scene, bridge.x, bridge.y);
+        bridge.z = LineHigh ?? CueClearance.BridgeHeight(Scene, bridge.x, bridge.y);
         V3 line = aim - bridge;
         return line * (1 / line.Len);
     }

@@ -73,6 +73,35 @@ internal static class HandPicture
     }
 
     /// <summary>
+    /// Puts a picture on a plate that turns, standing on its zero. Null while the model is still loading, so ask again. It is
+    /// as large as it fits there, see TerminalRules.Fit.
+    /// </summary>
+    public static GameObject Stand(TechType type, Transform plate)
+    {
+        if (!Ready(type, out Model model))
+        {
+            return null;
+        }
+        float size = TerminalRules.Fit(model.Size, out Vector3 up);
+        Quaternion turn = Quaternion.FromToRotation(up, Vector3.up);
+        int layer = plate.gameObject.layer;
+        var picture = new GameObject("HundoBuddyShown") { layer = layer };
+        Transform root = picture.transform;
+        root.SetParent(plate, false);
+        root.localRotation = turn;
+        root.localScale = Vector3.one * size;
+        float high = Mathf.Abs(Vector3.Dot(model.Size, up)) * size;
+        root.localPosition = new Vector3(0f, high * 0.5f, 0f) - turn * (model.Middle * size);
+        var drawn = new Renderer[model.Parts.Count];
+        for (int i = 0; i < drawn.Length; i++)
+        {
+            drawn[i] = Draw(model.Parts[i], root, layer);
+        }
+        PlaceLight.FallOn(picture, drawn);
+        return picture;
+    }
+
+    /// <summary>
     /// How long a picture is, in metres. Large things are drawn smaller than they are, or they hide the view. A bottle or a
     /// snack is as large as it really is, within what a hand can hold.
     /// </summary>

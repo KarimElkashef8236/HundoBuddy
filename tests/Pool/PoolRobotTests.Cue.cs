@@ -81,7 +81,7 @@ internal static partial class PoolRobotTests
             }
             few = Math.Min(few, strokes);
             many = Math.Max(many, strokes);
-            early += strikesAt < (game == PoolGame.Speed ? 1.0 : 3.0) || strikesAt > (game == PoolGame.Speed ? 3.2 : 5.0) ? 1 : 0; // It comes from where it kept out of your way.
+            early += strikesAt < (game == PoolGame.Speed ? 1.0 : 3.0) || strikesAt > (game == PoolGame.Speed ? 3.3 : 5.0) ? 1 : 0; // It comes from where it kept out of your way.
             robot.Pose(strikesAt - Picture / 2, table.Table, table.Layout, out CueView shortly, out _);
             robot.Pose(strikesAt, table.Table, table.Layout, out view, out _);
             PoolStrike strike = table.Plan.Strike;

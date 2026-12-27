@@ -693,7 +693,8 @@ FIGURED = {"rose", "bluewood", "maple", "ash"}  # In these woods one would see t
 
 
 def ring_mesh(name, rows, m, sides, close):
-    """One round part. Only a sector of it is painted, and that as if it were cut open and rolled out flat."""
+    """One round part. Only a sector of it is painted, and that as if it were cut open and rolled out flat.
+    The corners go round so that the faces look away from the axis: the game draws nothing of a face from behind."""
     verts, faces, uvs, flat = [], [], [], []
     mean = max(sum(r for r, _ in rows) / len(rows), 0.004)
     along = [0.0]
@@ -706,14 +707,15 @@ def ring_mesh(name, rows, m, sides, close):
     for k in range(sides):  # Sector after sector.
         for i in range(len(rows) - 1):
             j = (k + 1) % sides
-            corners = ((i, k, k), (i + 1, k, k), (i + 1, j, k + 1), (i, j, k + 1))
+            corners = ((i, k, k), (i, j, k + 1), (i + 1, j, k + 1), (i + 1, k, k))
             if rows[i][0] < 1e-6:
-                corners = corners[:3]
+                corners = (corners[0], corners[2], corners[3])
             elif rows[i + 1][0] < 1e-6:
-                corners = (corners[0], corners[1], corners[3])
+                corners = corners[:3]
             faces.append([row * sides + at for row, at, _ in corners])
-            uvs += [(rows[row][1], 2 * math.pi * mean * around / sides) for row, _, around in corners]
-            flat += [(along[row], 2 * math.pi * mean * around / sides) for row, _, around in corners]
+            # From outside the angle runs against the picture's height. The minus keeps the picture from being a mirrored one.
+            uvs += [(rows[row][1], -2 * math.pi * mean * around / sides) for row, _, around in corners]
+            flat += [(along[row], -2 * math.pi * mean * around / sides) for row, _, around in corners]
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], faces)
     for layer_, spots in (("grain", uvs), ("round", flat)):
@@ -761,9 +763,19 @@ def tapered(radius, a, b, extra=0.0, marks=()):
     return [(radius(y) + extra, y) for y in sorted({a, b, *[m for m in marks if a < m < b]})]
 
 
-def ringed(radius, a, b, proud=0.0003, round_off=0.0005):
-    """A ring that stands out a little, with its edges broken."""
-    return [(radius(a) - 0.0001, a), (radius(a) + proud, a + round_off), (radius(b) + proud, b - round_off), (radius(b) - 0.0001, b)]
+def ringed(radius, a, b, proud=0.0003, round_off=0.0005, shut=0):
+    """A ring that stands out a little, with its edges broken. shut: closed at its end (1) or its start (-1), where a gap follows."""
+    out = [(radius(a) - 0.0001, a), (radius(a) + proud, a + round_off), (radius(b) + proud, b - round_off), (radius(b) - 0.0001, b)]
+    return out + [(radius(b) - 0.004, b)] if shut > 0 else [(radius(a) - 0.004, a)] + out if shut < 0 else out
+
+
+def meeting(parts):
+    """The parts of a turned thing, each of which begins as thick as the one before it ends. Or one looks into the thicker one there."""
+    parts = [(m, list(profile), close) for m, profile, close in parts]
+    for (_, a, _), (_, b, _) in zip(parts, parts[1:]):
+        r = max(a[-1][0], b[0][0])
+        a[-1], b[0] = (r, a[-1][1]), (r, b[0][1])
+    return parts
 
 
 def dome(radius, ball, count=6):
@@ -786,8 +798,8 @@ def pool_cue(name, friend=False, sides=40, half=None):
         (mat("pad"), [(0.0065, 0.0310), (0.0065, 0.0322)], 1.0),
         (mat("maple"), tapered(r, 0.0322, 0.7120, 0.0, (0.33,)), 0.8),
         (mat("pad"), ringed(r, 0.7120, 0.7160), 1.2),
-        (mat("steel"), ringed(r, 0.7160, 0.7363), 1.2),
-        (mat("steel"), ringed(r, 0.7369, 0.7520), 1.2),
+        (mat("steel"), ringed(r, 0.7160, 0.7363, shut=1), 1.2),
+        (mat("steel"), ringed(r, 0.7369, 0.7520, shut=-1), 1.2),
         (accent, ringed(r, 0.7520, 0.7550), 1.4),
         (mat("cap"), ringed(r, 0.7550, 0.7600), 1.2),
         (inlay, tapered(r, 0.7600, 1.0440), 1.3),
@@ -810,7 +822,7 @@ def hanging_cue(name, friend=False, sides=16):
     """The same cue on a wall: without the thin rings, and no edges broken."""
     end, r = "friend" if friend else "", pool_radius
     accent = mat("accent" + end)
-    return turned(name, [
+    return turned(name, meeting([
         (mat("leather"), [(0.0, 0.0), (0.0052, 0.0016), (0.0065, 0.0026), (0.0065, 0.0060)], 1.6),
         (mat("ivory"), [(0.0065, 0.0060), (0.0065, 0.0322)], 1.2),
         (mat("maple"), tapered(r, 0.0322, 0.7160, 0.0, (0.33,)), 0.8),
@@ -823,7 +835,7 @@ def hanging_cue(name, friend=False, sides=16):
         (accent, tapered(r, 1.4180, 1.4210, 0.0003), 1.4),
         (mat("cap"), [(r(1.421), 1.4210), (r(1.445), 1.4500), (0.0135, 1.4580)], 1.3),
         (mat("bumper"), [(0.0130, 1.4580), (0.0128, 1.4680), (0.0095, 1.4732), (0.0, 1.4732)], 1.3),
-    ], sides, longest=0.40)
+    ]), sides, longest=0.40)
 
 
 def halved(parts, half, joint):
@@ -838,8 +850,8 @@ def snooker_cue(name, friend=False, sides=40, half=None):
         (mat("leather"), tip + [(0.00475, tip[-1][1] + 0.0003), (0.00478, 0.0050)], 1.8),
         (mat("brass"), [(0.00478, 0.0050), (0.00482, 0.0150)], 1.6),
         (mat("ash"), tapered(r, 0.0150, 1.0290), 0.8),
-        (mat("brass"), ringed(r, 1.0290, 1.0411, 0.0002), 1.3),
-        (mat("brass"), ringed(r, 1.0417, 1.0520, 0.0002), 1.3),
+        (mat("brass"), ringed(r, 1.0290, 1.0411, 0.0002, shut=1), 1.3),
+        (mat("brass"), ringed(r, 1.0417, 1.0520, 0.0002, shut=-1), 1.3),
         (mat("snookerpoints" + end), tapered(r, 1.0520, 1.4400), 1.5),
         (mat("brass"), [(r(1.44), 1.4400), (0.0145, 1.4442), (0.0138, 1.4462), (0.0122, 1.4474), (0.0, 1.4478)], 1.4),
     ]

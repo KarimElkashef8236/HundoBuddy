@@ -52,6 +52,9 @@ internal sealed class CueScene
     public CueKind Cue;
     /// <summary>Of my tip, see <see cref="CueChalk"/>.</summary>
     public double Friction = CueKinds.Fresh;
+    /// <summary>The setting: a ball that another one stops right in front of the tip is struck twice.</summary>
+    public bool HasSecondTouch = true;
+    /// <summary>The rule "Double hits".</summary>
     public bool IsStrict;
     /// <summary>The practice table: a cue that is held still stops a ball that rolls against it. With <see cref="IsStrict"/>, too.</summary>
     public bool IsPractice;
@@ -82,6 +85,7 @@ internal struct CueView
     public CueState State;
     /// <summary>The front of the tip, and along the cue towards it with a length of one.</summary>
     public V3 Tip, Way;
+    public CueKind Cue;
     /// <summary>Where the cue lies on the bridge, and where the fist is on it.</summary>
     public V3 Bridge, Grip;
     /// <summary>Metres that its line passes the middle of the cue ball, to the right and above. Only while planted.</summary>
@@ -127,9 +131,10 @@ internal struct CueStrike
     public CueKind Cue;
     /// <summary>Of the tip on the ball. It is played and sent with the shot.</summary>
     public double Friction;
-    public bool IsStrict;
+    /// <summary>See <see cref="CueScene.HasSecondTouch"/>.</summary>
+    public bool HasSecondTouch;
 
-    public readonly PoolStrike Round() => PoolStrike.Round(Way, Speed, Side, High, Cue, IsStrict, Friction);
+    public readonly PoolStrike Round() => PoolStrike.Round(Way, Speed, Side, High, Cue, HasSecondTouch, Friction);
 }
 
 /// <summary>The drawn cue at one moment.</summary>
@@ -181,13 +186,20 @@ internal sealed class PoolStroke
     private static double _apart = 1.10, _aside = 0.5, _nearest = 0.25, _sticky = 0.1; // When the cue lies in both hands.
     private static double _overPalm = 0.045, _held = 0.30;                             // The cue in the open hand, the fist from its end.
     private static double _shortest = 0.25, _fromEnd = 0.05, _back = 0.8;              // Where a fist can be, and m/s that it slides back with.
+    private static double _shows = 0.07;                                               // So much of the cue is always in front of the bridge hand.
     private static double _calm = 0.020, _lifts = 0.05;                                // The only filter of the direction, and of the clearance.
     private static double _glides = 0.01;                                              // What the fingers give when the tip glides on the cloth.
 
     // The bridge.
     private static double _plantTime = 0.10, _slideTime = 0.15;
     private static double _tipAt = 0.03;                               // Behind the ball when the bridge has just been planted.
-    private static double _nearBall = 0.10, _farBall = 0.40, _fromLine = 0.35, _away = 0.40, _highest = 0.25;
+    private static double _nearBall = 0.10, _farBall = 0.40, _fromLine = 0.35, _away = 0.40;
+    private static double _highest = 0.35, _byGrip = 0.02;             // Over the cloth with the grip, which counts from so many metres on.
+    // The bridge rises with a butt from so many degrees on, and when the cue points so many radii under the middle of the ball.
+    private static double _steepFrom = 8, _steepFull = 10, _lowFrom = 0.5, _lowFull = 1.0;
+    private static double _liftOver = 0.06, _liftStill = 0.10;         // Seconds, and m/s: in a stroke the bridge stands still.
+    private static double _takenBack = 0.08, _swings = 0.05;           // Metres behind the ball, and what an arm's swing makes there.
+    private static double _givesBack = 1.5, _creeps = 0.02;            // Of what it rises, once that is faster than so many m/s.
     private static double _rest = 0.22, _restHand = 0.23, _tooNear = 0.30; // The rest behind the ball, and the fist behind the rest and the ball.
 
     // The strike.
@@ -217,14 +229,18 @@ internal sealed class PoolStroke
 
     // The cue in the hands.
     private double _fist;                      // From the tip to the fist.
+    private CueKind _cue;
     private double _hold;                      // The same as the hand holds it when it isn't at the ball.
     private V3 _way, _lift;                    // Without the help and before it was lifted, and what that adds.
     private double _solid;
 
     // The bridge.
     private bool _isPlanted, _isRest, _mayPlant, _isPlacing, _isGripSliding;
-    private V3 _bridge, _plantedBy;
-    private double _rise, _gripAlong, _slidAt;
+    private V3 _bridge, _plantedBy;            // Where it was put, and the hand at that moment.
+    private V3 _over;                          // Where the cue lies: over that place, as high as it is now.
+    private double _raised, _rise, _gripAlong, _slidAt; // Risen with the butt, and over what is in the way.
+    private double _gives;                     // Metres that the cue may slide back in the hand while the bridge moves.
+    private bool _isHigh;                      // The grip said how high.
 
     // From one state to the next the cue slides.
     private V3 _slideTip, _slideWay;
@@ -276,6 +292,11 @@ internal sealed class PoolStroke
     /// <summary>One picture.</summary>
     public CueFeel Step(in CueInput input, CueScene scene, out CueView view)
     {
+        if (scene.Cue != _cue)
+        {
+            Restart(); // It is as long as another cue, so the hands are somewhere else on it.
+            _cue = scene.Cue;
+        }
         _hasStrike = _hasTouch = false;
         double seconds = input.Shown - _at;
         if (double.IsNaN(input.Shown) || (_hasView && Math.Abs(seconds) < 1e-4))
@@ -290,7 +311,7 @@ internal sealed class PoolStroke
         if (!_hasView)
         {
             step = 0;
-            _hold = _fist = scene.Table.CueLength - _held;
+            _hold = _fist = scene.Table.LengthOf(_cue) - _held;
         }
         bool isSeen = input.IsCueSeen && IsNumber(input.Grip) && IsNumber(input.Alone), hasHand = input.IsBridgeSeen && IsNumber(input.Bridge);
         CueFeel feel = Lean(input, scene, hasHand);
@@ -404,8 +425,10 @@ internal sealed class PoolStroke
         _isPlanted = _isPlacing = true;
         _isRest = isRest;
         _bridge = place;
+        _over = place;
         _plantedBy = input.Bridge;
-        _rise = 0;
+        _rise = _raised = 0;
+        _isHigh = false;
         _isArmed = _isGripSliding = _hasStruck = false; // A new shot. The tip is put less far behind the ball than a second strike needs.
         _path.Restart();
         _follow.Replanted();
@@ -476,14 +499,70 @@ internal sealed class PoolStroke
             x = Math.Max(-wide, Math.Min(wide, x));
             y = Math.Max(-deep, Math.Min(deep, y));
         }
-        place = new V3(x, y, BridgeHeight(input, scene, x, y, isRest));
+        place = new V3(x, y, CueClearance.BridgeHeight(scene, x, y));
         return new V3(place.x - input.Grip.x, place.y - input.Grip.y, 0).Len > 0.15;
     }
 
-    private static double BridgeHeight(in CueInput input, CueScene scene, double x, double y, bool isRest)
+    /// <summary>
+    /// The bridge rises with the butt, as on television. Lifting the butt over a bridge that stays low points the cue under
+    /// the middle of the ball, which is how to draw it, but soon so low that the tip slips, and then into the cloth. From
+    /// there on the bridge goes up, until the cue points at the middle of the ball. With the grip of the bridge hand it is
+    /// as high as that hand was when it was put down, and nothing else moves it: so a steep cue can point low, too.
+    /// </summary>
+    private void Raise(in CueInput input, CueScene scene, bool isFirst, double step)
     {
-        double height = CueClearance.BridgeHeight(scene, x, y);
-        return input.IsHighHeld && !isRest && IsNumber(input.Bridge) ? Math.Max(height, Math.Min(_highest, input.Bridge.z)) : height;
+        _gives = 0;
+        if (_isRest)
+        {
+            return;
+        }
+        double byHand = input.IsHighHeld && IsNumber(input.Bridge) ? Math.Min(_highest, input.Bridge.z) - _bridge.z : 0; // It may close a moment after the trigger.
+        _isHigh = _isPlacing ? byHand > _byGrip : _isHigh;
+        if (_isHigh && !_isPlacing)
+        {
+            return;
+        }
+        double before = _raised, off = (_isHigh ? byHand : ByButt(input.Grip, scene)) - _raised, follows = 1;
+        if (!isFirst && !_isPlacing)
+        {
+            // It follows while he aims. In a stroke it stands still, so that he hits what he aimed at, and a cue that is taken
+            // back is higher at the butt only because an arm swings like that.
+            double swings = _behind > _takenBack ? _swings : 0;
+            off = Math.Sign(off) * Math.Max(0, Math.Abs(off) - swings);
+            follows = (1 - Math.Exp(-step / _liftOver)) * Math.Max(0, Math.Min(1, 2 - Math.Abs(_path.Speed) / _liftStill));
+        }
+        _raised += off * follows;
+        if (_raised == before)
+        {
+            return;
+        }
+        // Only the bridge has moved, not the hand: that is no stroke.
+        V3 low = V3.Add(_bridge, new V3(0, 0, 1), before), high = V3.Add(_bridge, new V3(0, 0, 1), _raised);
+        double nearer = (low - input.Grip).Len - (high - input.Grip).Len;
+        _path.Shift(nearer, IsNumber(input.GripNow) ? (low - input.GripNow).Len - (high - input.GripNow).Len : nearer);
+        _gives = _isPlacing ? 0 : _givesBack * Math.Max(0, Math.Abs(_raised - before) - _creeps * step);
+    }
+
+    /// <summary>Metres that the bridge has to rise for a butt that is held so high.</summary>
+    private double ByButt(V3 grip, CueScene scene)
+    {
+        if (!TryResting(scene, out V3 ball))
+        {
+            return 0;
+        }
+        double back = new V3(_bridge.x - grip.x, _bridge.y - grip.y, 0).Len, ahead = new V3(ball.x - _bridge.x, ball.y - _bridge.y, 0).Len;
+        if (back < 0.05 || ahead > _farBall + 0.01)
+        {
+            return 0;
+        }
+        double slope = (grip.z - _bridge.z) / back, steep = Math.Atan(slope) * 180 / Math.PI;
+        double points = _bridge.z - slope * ahead, low = (ball.z - points) / scene.Table.Radius; // So high it is when it gets to the ball.
+        if (steep <= _steepFrom || low <= _lowFrom)
+        {
+            return 0;
+        }
+        points += Math.Min(1, (steep - _steepFrom) / (_steepFull - _steepFrom)) * Math.Min(1, (low - _lowFrom) / (_lowFull - _lowFrom)) * (ball.z - points);
+        return Math.Max(0, Math.Min(_highest, points + (grip.z - points) * ahead / (ahead + back)) - _bridge.z);
     }
 
     // ---------- Where the cue lies ----------
@@ -501,7 +580,7 @@ internal sealed class PoolStroke
             _follow.LetGo();
         }
         CueState state = _isPlanted ? _isRest ? CueState.OnRest : CueState.Planted
-            : hasHand && IsInBoth(input) ? CueState.InBothHands : CueState.InOneHand;
+            : hasHand && IsInBoth(input, scene.Table.LengthOf(_cue)) ? CueState.InBothHands : CueState.InOneHand;
         CueMoment target;
         if (_isPlanted)
         {
@@ -538,12 +617,12 @@ internal sealed class PoolStroke
         _now = target;
     }
 
-    private bool IsInBoth(in CueInput input)
+    private bool IsInBoth(in CueInput input, double length)
     {
         V3 between = input.Bridge - input.Grip;
         double apart = between.Len, more = _state == CueState.InBothHands ? _sticky : 0, along = V3.Dot(between, input.Alone);
-        double aside = Math.Sqrt(Math.Max(0, apart * apart - along * along));
-        return apart < _apart + more && apart > _nearest - 0.5 * more && along > 0 && aside < _aside + more;
+        double aside = Math.Sqrt(Math.Max(0, apart * apart - along * along)), most = Math.Min(_apart, length - _fromEnd - _shows - _sticky);
+        return apart < most + more && apart > _nearest - 0.5 * more && along > 0 && aside < _aside + more;
     }
 
     private CueMoment InHands(in CueInput input, CueScene scene, CueState state, bool isFirst, double step)
@@ -551,6 +630,7 @@ internal sealed class PoolStroke
         _path.Restart();
         _stillTime = 0;
         _taken = default;
+        double length = scene.Table.LengthOf(_cue), most = length - _fromEnd;
         V3 over = V3.Add(input.Bridge, new V3(0, 0, 1), _overPalm), way = input.Alone;
         double apart = 0;
         if (state == CueState.InBothHands)
@@ -565,15 +645,16 @@ internal sealed class PoolStroke
         if (isSliding)
         {
             _gripAlong = _isGripSliding ? _gripAlong : _fist - apart; // The hand slides, the cue stays on the other one.
-            _fist = _hold = Math.Max(_shortest, Math.Min(scene.Table.CueLength - _fromEnd, _gripAlong + apart));
+            _fist = _hold = Math.Max(_shortest, Math.Min(most, _gripAlong + apart));
         }
         _isGripSliding = isSliding;
-        _fist += Math.Max(-slides, Math.Min(slides, _hold - _fist));
+        double wished = Math.Max(_hold, Math.Min(most, apart > 0 ? apart + _shows : 0)); // A short cue slides through the fist, or it ends before the other hand.
+        _fist += Math.Max(-slides, Math.Min(slides, wished - _fist));
         way = _way;
         if (state == CueState.InBothHands)
         {
             bool isOver = Math.Abs(over.x) < 0.5 * scene.Table.OuterLength && Math.Abs(over.y) < 0.5 * scene.Table.OuterWidth && over.z > 0;
-            V3 lift = isOver ? CueClearance.Lift(scene, over, way, _fist - apart, scene.Table.CueLength - _fist + apart, true) - way : default;
+            V3 lift = isOver ? CueClearance.Lift(scene, over, way, _fist - apart, length - _fist + apart, true) - way : default;
             _lift = isFirst ? lift : V3.Add(_lift, lift - _lift, 1 - Math.Exp(-step / _lifts)); // It climbs onto a rail, it doesn't jump there.
             way += _lift;
             way *= 1 / way.Len;
@@ -596,11 +677,8 @@ internal sealed class PoolStroke
     /// <summary>The cue on the bridge that stands: through it and the fist, and along itself as the smoothed hand moves.</summary>
     private CueMoment OnBridge(in CueInput input, CueScene scene, bool isFirst, double step)
     {
-        if (_isPlacing && !_isRest)
-        {
-            _bridge.z = BridgeHeight(input, scene, _bridge.x, _bridge.y, false); // The grip may close a moment after the trigger.
-        }
-        V3 between = _bridge - input.Grip;
+        Raise(input, scene, isFirst, step);
+        V3 stand = V3.Add(_bridge, new V3(0, 0, 1), _raised), between = stand - input.Grip;
         double apart = between.Len;
         if (apart < 0.15 || new V3(between.x, between.y, 0).Len < 0.3 * apart || (!isFirst && V3.Dot(between, _way) < 0.5 * apart))
         {
@@ -612,11 +690,11 @@ internal sealed class PoolStroke
         V3 wayBefore = _way;
         Calm(between * (1 / apart), isFirst, step);
         bool isMeasured = input.Lead > 0 && IsNumber(input.GripNow);
-        _path.Add(input.Shown, -apart, isMeasured ? input.Lead : 0, isMeasured ? -(_bridge - input.GripNow).Len : 0);
-        V3 way = Steady(input, scene, wayBefore, isFirst, step), over = _bridge;
+        _path.Add(input.Shown, -apart, isMeasured ? input.Lead : 0, isMeasured ? -(stand - input.GripNow).Len : 0);
+        V3 way = Steady(input, scene, wayBefore, isFirst, step), over = stand;
         bool hasBall = TryResting(scene, out V3 ball); // While it rolls as well, or the cue would drop onto the table after a steep strike.
         double toBall = hasBall ? (ball.x - over.x) * way.x + (ball.y - over.y) * way.y : 0;
-        double level = Math.Sqrt(Math.Max(1e-6, way.x * way.x + way.y * way.y)), length = scene.Table.CueLength;
+        double level = Math.Sqrt(Math.Max(1e-6, way.x * way.x + way.y * way.y)), length = scene.Table.LengthOf(_cue);
         toBall = toBall / level - scene.Table.Radius;
         double rise = hasBall && toBall > 0 ? CueClearance.Rise(scene, over, ref way, toBall) : 0;
         rise += CueClearance.Raise(scene, V3.Add(over, new V3(0, 0, 1), rise), ref way, toBall, length - Math.Max(0, toBall));
@@ -634,6 +712,11 @@ internal sealed class PoolStroke
             // It slides in the hand by itself, until the tip is a little behind the ball.
             _fist = Math.Max(_shortest, Math.Min(most, _contact - _tipAt - _path.Place));
         }
+        else if (_gives > 0 && hasBall && scene.Rolls == null)
+        {
+            // Lifting the butt brings the tip nearer to the ball, or into it. That much the cue slides back.
+            _fist = Math.Max(_shortest, _fist - Math.Max(0, Math.Min(_gives, _fist + _path.Place + _tipAt - _contact)));
+        }
         if (input.IsGripHeld && !_isPlacing)
         {
             _gripAlong = _isGripSliding ? _gripAlong : _fist + _path.Place;
@@ -649,6 +732,7 @@ internal sealed class PoolStroke
             over.z += glides;
             along += (sinks - glides) / way.z;
         }
+        _over = over;
         return new CueMoment { Tip = V3.Add(over, way, along), Way = way };
     }
 
@@ -746,7 +830,7 @@ internal sealed class PoolStroke
         }
         if (_isPlanted && !_isPlacing && !_isGripSliding && _path.Count > 3)
         {
-            double along = _fist + _path.After(input.Shown - _seenAt), last = V3.Dot(_now.Tip - _bridge, _now.Way);
+            double along = _fist + _path.After(input.Shown - _seenAt), last = V3.Dot(_now.Tip - _over, _now.Way);
             if (_isArmed && along > _contact - 0.001)
             {
                 along = Math.Max(last, _contact - 0.001);
@@ -826,7 +910,7 @@ internal sealed class PoolStroke
     private void Strike(CueScene scene, ref CueFeel feel)
     {
         _hasStrike = _hasStruck = true;
-        _follow.Begin(_strike, scene.IsStrict);
+        _follow.Begin(_strike, scene);
         feel |= CueFeel.Struck;
     }
 
@@ -839,7 +923,7 @@ internal sealed class PoolStroke
             at = (at - 1 + Ways) % Ways;
         }
         double over = _now.Time - _wayTimes[at];
-        return over > 0 ? (_ways[_wayLast] - _ways[at]).Len * (_now.Tip - _bridge).Len / over : 0;
+        return over > 0 ? (_ways[_wayLast] - _ways[at]).Len * (_now.Tip - _over).Len / over : 0;
     }
 
     private bool Reaches(CueScene scene, V3 ball, double radius, double tipRadius, double before)
@@ -873,7 +957,7 @@ internal sealed class PoolStroke
         _strike = new CueStrike
         {
             At = touch.Time, Way = touch.Way, Speed = Math.Min(speed, PoolStrike.Fastest), Side = side, High = up, Cue = scene.Cue,
-            Friction = scene.Friction, IsStrict = scene.IsStrict,
+            Friction = scene.Friction, HasSecondTouch = scene.HasSecondTouch,
         };
         return true;
     }
@@ -904,7 +988,7 @@ internal sealed class PoolStroke
 
     private void Show(in CueInput input, CueScene scene, double step, ref CueFeel feel)
     {
-        double along = V3.Dot(_now.Tip - _bridge, _now.Way);
+        double along = V3.Dot(_now.Tip - _over, _now.Way);
         if (_isPlanted && !_isPlacing && !_isLost && Math.Abs(along - _slidAt) >= 0.02)
         {
             _slidAt = along;
@@ -914,6 +998,7 @@ internal sealed class PoolStroke
         double fade = step / _slideTime * 0.5;
         _solid = isHard ? Math.Min(1, _solid + fade) : Math.Max(0.5, _solid - fade);
         _view.State = _isLost || !_hasSeen ? CueState.Lost : _state;
+        _view.Cue = _cue;
         _view.Tip = _now.Tip;
         _view.Way = _now.Way;
         _view.Grip = V3.Add(_now.Tip, _now.Way, -_fist);

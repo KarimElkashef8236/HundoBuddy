@@ -23,6 +23,7 @@ internal static class PoolConductorTests
     {
         Settings();
         Guide();
+        OldFriend();
         Order();
         Ways();
     }
@@ -50,7 +51,7 @@ internal static class PoolConductorTests
                 }
             }
             int rows = readme.Count(line => line.StartsWith("| `Pool.", StringComparison.Ordinal));
-            Check("every setting is in the README as it is", wrong.Count == 0 && config.Count == 14 && rows == config.Count, $"{config.Count} settings, {rows} rows {string.Join(", ", wrong)}");
+            Check("every setting is in the README as it is", wrong.Count == 0 && config.Count == 15 && rows == config.Count, $"{config.Count} settings, {rows} rows {string.Join(", ", wrong)}");
             var titles = (KeyValuePair<string, string>[])typeof(OptionsPage).GetField("Titles", WiringTests.Any).GetValue(null);
             string[] vague = config.Keys.Where(key => config.Keys.Any(other => other.Key != key.Key && other.Section == PoolTable.Section
                 && config[key].Description.Description.Contains(other.Key))).Select(key => key.Key).ToArray();
@@ -62,6 +63,29 @@ internal static class PoolConductorTests
             typeof(PoolTable).GetFields(WiringTests.Any).Where(field => typeof(ConfigEntryBase).IsAssignableFrom(field.FieldType)).ToList().ForEach(field => field.SetValue(null, null));
             File.Delete(path);
         }
+    }
+
+    /// <summary>
+    /// What is said about a friend with whom there is no pool. 0.8.0 says the same about somebody with this version, by the
+    /// same line of code, because his messages have another version.
+    /// </summary>
+    private static void OldFriend()
+    {
+        var talk = (PoolTalk)typeof(PoolTable).GetProperty("Talk", WiringTests.Any).GetValue(null);
+        string Why(ushort id, ModVersion mod, byte version)
+        {
+            PeerCheck.Heard(id, mod, true);
+            talk.Hear(id, new PoolTableMessage { Word = version == PoolCodec.Version ? PoolTableWord.Gone : PoolTableWord.Hello, Version = version }, true, 100);
+            string why = (string)WiringTests.Of(typeof(PoolTable), "WhyNoPool").Invoke(null, new object[] { id });
+            PeerCheck.Forget(id);
+            talk.Keep(new List<ushort>());
+            return why;
+        }
+        const string Needs = "Your friend needs the newest HundoBuddy for pool";
+        string old = Why(41, new ModVersion(0, 8, 0), 1), silent = Why(42, new ModVersion(0, 7, 0), PoolCodec.Version), newer = Why(43, new ModVersion(0, 9, 1), 3),
+            off = Why(44, new ModVersion(0, 9, 0), PoolCodec.Version);
+        Check("a friend with 0.8.0 needs the newest HundoBuddy, one who has it has the table switched off", old == Needs && silent == Needs && newer == Needs
+            && off == "Your friend has the pool table switched off", $"{old}, {off}");
     }
 
     /// <summary>What GUIDE.md puts in quotation marks about pool is on a button, word for word.</summary>

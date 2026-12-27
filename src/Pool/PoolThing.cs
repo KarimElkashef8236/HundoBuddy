@@ -10,11 +10,18 @@ namespace HundoBuddy.Pool;
 /// </summary>
 internal sealed class PoolThing
 {
+    /// <summary>
+    /// When something see-through is drawn: after the walls of the hall. Before them, it would show what they hide, the
+    /// ship and your own arms, as if it were a hole in the room.
+    /// </summary>
+    internal const int SeeThroughOrder = 2992;
+
     private static readonly int Tint = Shader.PropertyToID("_Color");
 
     private readonly GameObject _whole, _plain;
     private readonly Material _look;
     private readonly Func<Transform, GameObject> _maker;
+    private readonly int _order;
     private GameObject _model;
     private bool _isShown = true;
     private float _solid = 1f;
@@ -26,6 +33,7 @@ internal sealed class PoolThing
         _whole = made.Thing("Pool" + name, parent);
         Place = _whole.transform;
         _maker = maker;
+        _order = order;
         if (plain != null)
         {
             _plain = made.Thing("Pool" + name + "Plain", Place);
@@ -84,6 +92,7 @@ internal sealed class PoolThing
         }
         _solid = share;
         _look.SetColor(Tint, new Color(1f, 1f, 1f, share));
+        _look.renderQueue = share < 1f ? SeeThroughOrder : _order;
         Dress();
     }
 

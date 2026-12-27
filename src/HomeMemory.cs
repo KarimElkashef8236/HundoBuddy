@@ -12,7 +12,7 @@ namespace HundoBuddy;
 /// What HundoBuddy remembers about your home on this PC, because Nitrox's server doesn't: the ships and bases you were
 /// in, when each medical cabinet is ready again, the pictures in your frames, the air in each tank, which crates and
 /// databoxes are open, whom each cuddlefish follows, what lockers were called before they became machines, whose bunk is
-/// whose, and which vehicles are parked on the hull.
+/// whose, which vehicles are parked on the hull, and what stays in your bag when you put it away.
 ///
 /// Everything is listed under Nitrox's ids. Those are never the same twice, so one file does for every server. It is
 /// written a few seconds after something changed, away from the game's own thread, and never into Nitrox's saves. What
@@ -144,6 +144,9 @@ internal sealed class HomeMemory
     /// <summary>Which vehicle is parked at which place on the outside of which ship. See HullParking.</summary>
     public readonly Shelf Parked = new(20);
 
+    /// <summary>The kinds of things that stay in your bag when it is put away. See StoreNet.Keep.</summary>
+    public readonly Shelf Kept = new(200);
+
     internal string Write()
     {
         var text = new StringBuilder("{\n");
@@ -164,6 +167,8 @@ internal sealed class HomeMemory
         Bunks.Write(text, "bunks");
         text.Append(",\n");
         Parked.Write(text, "parked");
+        text.Append(",\n");
+        Kept.Write(text, "kept");
         return text.Append("\n}\n").ToString();
     }
 
@@ -180,6 +185,7 @@ internal sealed class HomeMemory
         memory.Lockers.Read(text, "lockers");
         memory.Bunks.Read(text, "bunks");
         memory.Parked.Read(text, "parked");
+        memory.Kept.Read(text, "kept");
         return memory;
     }
 

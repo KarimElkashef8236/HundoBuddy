@@ -76,7 +76,7 @@ internal static class MyCueTests
             Hands.Scene.MayStrike = false; // The hands have a stroke of their own, for other tests.
             Evening = new PoolEvening(seed, () => null, _ => "Friend") { Wants = wants };
             _head = new PoolRobot(PoolLevel.Hard, seed + 1);
-            Habits = new CueHabits { Line = LineHelp.Path, MayJump = true, IsOneHanded = isOneHanded };
+            Habits = new CueHabits { Line = LineHelp.Path, MayJump = true, HasSecondTouch = true, IsOneHanded = isOneHanded };
             Evening.Take(Hands.Now);
         }
 

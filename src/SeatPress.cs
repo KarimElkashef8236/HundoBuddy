@@ -12,7 +12,39 @@ internal sealed class SeatPress
     private const float GripFollows = 0.2f; // Seconds from the trigger to the grip, when a hand closes around the wheel.
 
     private int _lateHand = -1;
-    private float _lateAt;
+    private float _lateAt, _rigAt;
+    private bool _hasRig;
+
+    /// <summary>
+    /// Whether a press can be meant for something of ours that hangs beside whoever steers this ship. At the wheel the game
+    /// looks for nothing you could use, so such a thing has to find the laser or the crosshair itself. On foot the game does
+    /// all this.
+    /// </summary>
+    /// <param name="hasRig">There are real hands, with a laser out of the right one.</param>
+    public static bool MayPoint(SubRoot ship, bool hasRig)
+    {
+        Player player = Player.main;
+        if (!ReferenceEquals(HelmControls.Steering(), ship) || player.IsFreeToInteract() || !player.liveMixin.IsAlive())
+        {
+            return false;
+        }
+        // The laser comes out of the right hand, also when that hand is steering and points wherever the wheel takes it.
+        bool steers = hasRig && HelmWheel.IsHolding(left: false);
+        return !steers && HelmControls.HandsFree() && !HelmControls.Typing() && !HelmSeat.Shifting && !HelmCameras.Open
+               && !CameraStand.Open && !HelmButtons.OnButton && !SeaMapPointing.OnButton && !FriendScreen.TakesPress
+               && !player.GetPDA().isInUse;
+    }
+
+    /// <summary>Whether there are real hands with a laser. Asks again every second.</summary>
+    public bool HasRig(float now)
+    {
+        if (now >= _rigAt)
+        {
+            _rigAt = now + 1f;
+            _hasRig = Hooks.SubmersedVr && HandSync.LocalHands(out _, out _) && PointerInput.Resolve();
+        }
+        return _hasRig;
+    }
 
     /// <summary>Ask every frame while something is pointed at.</summary>
     /// <param name="hasRig">There are real hands, with a laser out of the right one.</param>

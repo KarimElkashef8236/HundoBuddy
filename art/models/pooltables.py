@@ -756,12 +756,12 @@ class Table:
             row = [(d, z) if d <= most else (most, height(over, most) - (0.0 if most > self.b - 0.003 else 0.0)) for d,
                 z in upper]
             row += [(d, z) if d <= most else (most, height(under, most) if most < 0.02 else 0.0) for d, z in lower[1:]]
-            rows.append([(*(p + n * d), z) for d, z in row][2:-1])
+            rows.append([(*(p + n * d), z) for d, z in row][:-1])  # From the groove at the wood, or one looks in under the cloth there.
         n, verts = len(rows[0]), [q for row in rows for q in row]
         faces = [(j * n + k, (j + 1) * n + k, (j + 1) * n + k + 1,
             j * n + k + 1) for j in range(len(rows) - 1) for k in range(n - 1)]
         o = from_mesh(c["id"], verts, faces, self.mats["cloth"], smooth=None)
-        along, down = far([p for p, _ in kept]), roomy((upper + lower[1:])[2:-1], self.fine)
+        along, down = far([p for p, _ in kept]), roomy((upper + lower[1:])[:-1], self.fine)
         as_strip(o, lambda p, v: (along[v // n], down[v % n]))  # See unroll().
         return clean(o, 60)
 
@@ -1660,7 +1660,7 @@ def lamp3():
     cap = [(0.0445, 0.1575), (0.0470, 0.1600), (0.0470, 0.1660), (0.0430, 0.1700), (0.0400, 0.1860), (0.0330, 0.1940),
         (0.0200, 0.1985),
         (0.0130, 0.2060), (0.0110, 0.2150), (0.0110, 0.2900), (0.0150, 0.2930), (0.0165, 0.2990)]
-    put("Shade", lathe("cap", [(r, z + h) for r, h in cap], brass, sides=28, smooth=45), 1.0)
+    put("Shade", look_out(lathe("cap", [(r, z + h) for r, h in cap], brass, sides=28, smooth=45)), 1.0)
     round_ = [(0.0440 * math.cos(math.radians(a)), z + 0.0930 + 0.0440 * math.sin(math.radians(a))) for a in (-70, -50,
         -30, -10, 10, 30, 44)]
     glass = lathe("bulb", [(0.0, z + 0.0490)] + round_ + [(0.0262, z + 0.1300), (0.0215, z + 0.1365),

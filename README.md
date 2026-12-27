@@ -5,12 +5,77 @@ Play Subnautica multiplayer in VR, with motion controls. HundoBuddy is a BepInEx
 [SubmersedVR](https://github.com/Okabintaro/SubmersedVR) run together.
 
 > **Status:** 0.1.3 has been played for over an hour by two players in VR. What's new since then has passed its
-> automated tests, and 0.8.0 was also tried in the real game with two players, one of them in a simulated headset. It
+> automated tests, and 0.9.0 was also tried in the real game with two players, one of them in a simulated headset. It
 > hasn't been tried in a real headset yet. Back up your saves.
 
 **Already have HundoBuddy?** Download
 [HundoBuddy-Updater.zip](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest/download/HundoBuddy-Updater.zip),
 extract it and double-click `Update HundoBuddy.bat`. You only need to do that once; see [Updating](#updating).
+
+## Changes in 0.9.0
+
+Everyone should have 0.9.0. You both need it to play pool together, and to hear YouTube on the ship's radio.
+
+**Pool, closer to the real thing**
+
+[How to play the shots](GUIDE.md#how-to-play-the-shots) says how to do each of them in VR.
+
+- **Three cues.** A playing cue, a short jump cue and a black break cue. Press Y or B of the hand with the cue to change it.
+  Your friend sees which one you hold.
+- **Lift the cue as steeply as you like.** Your bridge hand rises onto its fingertips by itself, so curves round a ball and
+  jumps over one work. Before, a lifted cue often struck nothing.
+- **Cushions like those of real tables,** checked against films. With side spin the ball comes back further along the rail.
+- **Soft shots.** A slow hand pushes the ball along, instead of going through it.
+- **Second touch.** When another ball stops the cue ball right in front of your cue, a cue that goes on hits it again, as on
+  a real table. A setting turns that off.
+- **A practice swing** that stops just before the ball no longer strikes it.
+
+**All lockers of the Cyclops in one place**
+
+Three terminals hang aboard: on the lower deck, on the bridge behind the pilot, and in the room behind the bridge. They take
+the place of the list on the lower deck. [How to use them](GUIDE.md#the-terminals-of-the-lockers)
+
+- **See what you have.** A picture and a number for each thing in every locker, sorted by kind, with a warning for what is
+  running low and when the lockers are nearly full.
+- **Take it out right there.** Touch a thing, and it turns in a lit alcove beside the screen. Close your grip on it, and
+  it is in your hand. Or press "Take 1" or "Take 5", and it goes into your bag.
+- **Put it away right there.** Let go of a thing in the alcove, and it goes to the locker that suits it best.
+- **One button puts the whole bag away.** Your tools, what you hold or have in a quick slot, first aid kits and a little
+  water, food and power stay with you. "Undo" takes it all back.
+- **"Get parts"** takes what your bag lacks for the recipes you have pinned.
+- **Craft and build with what is in the lockers.** Aboard, fabricators, the workbench and the builder tool use your bag first
+  and then the lockers. The recipe says how many come from there.
+- **Your labels count.** "COPPER" or "FOOD" on a wall locker decides what is put there. What is in a locker labelled Private
+  or Mail isn't shown and isn't touched.
+- **Works on a monitor as well,** with the crosshair, and when your friend doesn't have HundoBuddy.
+
+**The ship's radio plays Spotify and YouTube**
+
+[How to use it](GUIDE.md#the-ships-radio)
+
+- **Your own Spotify,** or what plays in your browser, with the keys and the knob of the radio. Only you hear it. It gets
+  quieter as you walk away, behind bulkheads, in alarms and when somebody speaks.
+- **YouTube for everybody aboard:** the same second of the same video for both of you. Choose from the list, or copy a link
+  and press "Paste a link". The radio [asks you first](#youtube-on-the-ships-radio).
+
+**Screens for the videos**
+
+- **At the helm,** on a swing arm left of the pilot. In VR, take it by a bar at its side and pull it where you want it. It
+  folds away when nothing plays.
+- **A larger one on a wall,** and one at each end of the dark hall and the games room while you play there.
+
+**Mended**
+
+- **The pool cues are no longer hollow.** You looked through the near side into the inside. The same was wrong with the
+  cues on the wall, the rests, the lamps over the pool table, the wheels of the table tennis table, some furniture of the
+  games room, the speed lever's slot, a clamp on the hull and the reading lamps on the bunks.
+- **No more holes in the room.** The drone's cue, the triangle that is lifted off and a cue whose controller is lost showed the
+  world behind the games room while they faded.
+- **The clamp on the switch box of the Prawn Suit** sits in the middle of its arm.
+- **A ball right behind the cue ball** no longer makes the cue stand nearly upright.
+- **Balls no longer hop at the rail,** and one that hangs over a pocket between two others falls in. Before, such a shot could
+  last a minute.
+- **When you both take the same thing at the same moment,** it is no longer lost, also when only one of you has HundoBuddy.
 
 ## Changes in 0.8.0
 
@@ -460,6 +525,7 @@ Everyone should have 0.3.0 for the new things. It still works together with 0.1.
 | A thrown light stick or locker lies somewhere else for your friend | Nitrox reads its place wrongly, or never sends where it drifts to | Sends the right place, until it lies still |
 | An opened crate or databox is closed again | Nitrox doesn't share or save that somebody opened it | Whoever opens it says so, and every game remembers it |
 | A tank from a friend has no air in it | Nitrox shares the tank, but not what is in it | Shares and remembers how much is left when a tank comes off |
+| Both of you take the same thing, and nobody has it | Each game believes the other one's message, so each shows it in the friend's bag until you join again. Any two moves that cross on the way do that | Waits two seconds until it is quiet, then says once more where the thing is, so both games agree. It works for every locker, bag and aquarium, also when only one of you has HundoBuddy |
 | The game crashes after Discord closes | Nitrox calls into the connection it has already freed | Skips those calls until it has reconnected |
 
 If Nitrox isn't loaded, HundoBuddy patches nothing, so single-player VR is unaffected.
@@ -481,6 +547,12 @@ If Nitrox isn't loaded, HundoBuddy patches nothing, so single-player VR is unaff
 - **The Nitrox server log gets up to three warnings per player per server run** saying a player updated an object
   they don't own. That's the hand and finger stream; it's harmless.
 
+## YouTube on the ship's radio
+
+The radio asks on each PC before the first video. Without your OK nothing of YouTube is opened or loaded. It is YouTube's own
+player with its adverts, in a small window of its own, and it needs Edge or Chrome. Nothing is downloaded or recorded.
+[What you agree to, and what is stored](GUIDE.md#what-you-agree-to)
+
 ## Requirements
 
 Everyone playing needs:
@@ -495,7 +567,7 @@ Everyone playing needs:
 
 1. Back up your saves.
 2. Remove `BepInEx/plugins/NitroxVrCompat` if you have it. Don't run both.
-3. Extract `HundoBuddy-0.8.0.zip` from the
+3. Extract `HundoBuddy-0.9.0.zip` from the
    [latest release](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest) into the folder containing
    `Subnautica.exe`.
 4. In the Nitrox launcher's options, replace the Subnautica launch arguments (`-vrmode none`) with
@@ -524,7 +596,7 @@ shortcut. It checks for a new version, installs it, then opens Nitrox, so everyo
 
 Work through these in order. `BepInEx/LogOutput.log` has the details if one fails.
 
-1. **Log:** lines starting `Hooked`, ending at `(354/354)`. Without SubmersedVR there are 221.
+1. **Log:** lines starting `Hooked`, ending at `(361/361)`. Without SubmersedVR there are 228.
 2. **Menu:** you get past the warning screen, and the controllers work in the main menu.
 3. **Solo join:** you can join a server and move around.
 4. **Friend visible:** your friend appears with a body and name, and animates.
@@ -571,7 +643,8 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
     and the match pauses while the ship is in trouble.
 39. **Pool:** close your hand on a cue at the games wall, and let your friend take the other one. Choose 8-ball on the
     panel, press "With my friend" and "Start". Break: both of you see the balls lie in the same places, and the board
-    says the same. Then one of you presses "Leave" and stays at the table: he still sees the balls and the other cue.
+    says the same. Give Y or B of the cue hand a short press: you hold the short jump cue, and your friend sees it. Then
+    one of you presses "Leave" and stays at the table. They still see the balls and the other cue.
 40. **Surroundings:** press the button right below the panel three times. The dark hall, the Cyclops and the games room
     follow each other, and your friend sees nothing of it.
 41. **Speed lever:** left of the helm, push it to Slow. The ship keeps that speed, and your friend can move it too.
@@ -585,6 +658,14 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 49. **Moon:** at night, look up in VR. It is a small disc far away, not something in front of your face.
 50. **Settings:** the options menu has a HundoBuddy page, and a switch there works at once.
 51. **Single-player:** launching through Steam shows `nothing is patched` and plays normally.
+52. **Terminals:** on the lower deck, touch a thing on the screen across from the lockers and take it out of the alcove. It
+    is in your hand, and one less is in the locker in both games. Let go of it in the alcove, and it is back.
+53. **Crafting:** aboard, craft something whose parts only lie in the lockers. The recipe says "from lockers", and the parts
+    are gone from there in both games.
+54. **Spotify:** start a song in Spotify and press "Music on this PC (Spotify)" on the radio. Only you hear it, and it gets
+    quieter as you walk away from the helm.
+55. **YouTube:** press "YouTube" on the radio, then a song, and "OK" on both PCs. You both see and hear the same second, on the
+    screen left of the pilot.
 
 ## Config
 
@@ -604,7 +685,7 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Cyclops.HelmPad` | `true` | In VR, show small copies of the helm's buttons beside the Cyclops's wheel, which you press with a fingertip. The big ones keep working |
 | `Cyclops.SeatForward` | `0` | In VR, moves you forward (metres) in the Cyclops's pilot seat, or back below 0. At the helm you can also hold X and push the right stick right or left |
 | `Cyclops.SeatHeight` | `0` | In VR, moves you up (metres) in the Cyclops's pilot seat, or down below 0. At the helm you can also hold X and push the right stick up or down |
-| `Cyclops.CruiseControl` | `true` | At the helm, push the stick forward and click it (keyboard: hold W and press X, gamepad: stick and jump) to keep the Cyclops sailing while you walk around. It stops before it hits something. Not at flank speed, which would overheat the engine |
+| `Cyclops.CruiseControl` | `true` | At the helm, push the stick forward and click it (keyboard: hold W and press X, gamepad: stick and jump) to keep the Cyclops sailing while you walk around. It stops before it hits something. Flank speed overheats the engine, so it only works with the speed lever, while somebody sits at the helm |
 | `Cyclops.VehicleUpgradesAboard` | `true` | Make Seamoth and Prawn Suit upgrades at the Cyclops's own fabricator, without building a moonpool |
 | `Cyclops.LaunchBayTerminal` | `true` | Switch on the terminal in the Cyclops's launch bay, where you name and paint the docked Seamoth or Prawn Suit |
 | `Cyclops.LightMoods` | `true` | Hold the Cyclops's inside light switch for half a second to change the mood: normal, evening, deep blue, red night watch. You both see it |
@@ -653,14 +734,18 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Cyclops.FineHatchWheel` | `true` | Show a finer wheel on the Cyclops's lower dive hatch, with rubber grips. Off: the game's own |
 | `Cyclops.HullRails` | `true` | Show a yellow rail on the outside of the Cyclops on either side of its dive hatch. In VR, close your empty hand on one to hold on to it, also while nobody is aboard. Needs the setting Hold on to hull |
 | `Cyclops.TowEye` | `true` | Show a tow eye at the stern of the Cyclops, where a Prawn Suit's hook holds well for water skiing. The hook still holds anywhere on the ship |
-| `Cyclops.LockerList` | `true` | Show a list of everything in the Cyclops's lockers on the wall beside them. Touch or click a thing, and the lockers that hold it light up for 15 seconds |
+| `Cyclops.CraftFromLockers` | `true` | In the Cyclops, fabricators, the workbench and the builder tool also use what lies in the ship's lockers, once your bag has no more of it. Lockers whose label begins with Private or Mail are left alone |
+| `Cyclops.LockerList` | `true` | Show terminals for the Cyclops's lockers on three of its walls, with a list of everything in them. Touch or click a thing to take it out, to put it away, or to light up the lockers that hold it for 15 seconds. Wall lockers whose label begins with Private or Mail are left out |
 | `Cyclops.OwnBunk` | `true` | Beds in the Cyclops have a name plate. Touch or click it to make the bunk yours. You then join beside it when you left aboard that ship, and wake up there after dying |
 | `Cyclops.WelcomeAboard` | `true` | When a friend joins, the Cyclops rings a bell, lights up warmly for a moment and says welcome aboard. Not after a short dropout, and not while the ship is in trouble |
 | `Cyclops.GoodNight` | `true` | Rest both open hands on the Cyclops's wheel for three seconds, or sleep together, to end the evening: when all of you agree, the ship stops, the lights go down and you read how it was. The game stays open |
 | `Cyclops.FriendScreen` | `true` | At the Cyclops's helm, show what a friend outside sees on a small screen. Off also means that friends can't look through your eyes |
-| `Cyclops.ShipRadio` | `true` | A radio set to the left of the Cyclops's pilot seat plays the game's music for everyone aboard, or your own ogg, mp3 and wav files from BepInEx/config/HundoBuddy-Music. If you stream or record, your own songs can get you into trouble over copyright |
+| `Cyclops.ShipRadio` | `true` | A radio set to the left of the Cyclops's pilot seat plays for everyone aboard: the game's music, YouTube, or your own ogg, mp3 and wav files from BepInEx/config/HundoBuddy-Music. It also plays your Spotify or browser, only for you. If you stream or record, songs that aren't the game's can get you into trouble over copyright |
 | `Cyclops.RadioVolume` | `0.6` | How loud the ship's radio is, only for you. The left knob of the set changes it too |
 | `Cyclops.RadioFillsIn` | `true` | When a friend plays a file on the ship's radio that you don't have, you hear the game's music instead. Off: you hear nothing |
+| `Cyclops.YouTubeAgreed` | `false` | You have pressed OK when the ship's radio asked about YouTube, so you agree to its terms (youtube.com/t/terms), and Google's privacy policy applies (policies.google.com/privacy). Off: YouTube is closed, nothing of it is loaded, and the radio asks again |
+| `Cyclops.RadioTurnsPrograms` | `true` | While the ship's radio plays the music of a program on this PC, such as Spotify or your browser, it also turns that program louder and quieter: with the knob, the way to the set, alarms and voices. Never below a quarter, and afterwards it is as before. Off: it only presses play, stop and next |
+| `Cyclops.VideoScreens` | `true` | Screens for the videos of the Cyclops's radio: one on a swing arm left of the pilot's seat, a larger one on a wall, and one at each end of the hall while you play table tennis or pool. In VR, take the one at the helm by a bar at its side. Off: the radio doesn't offer YouTube either, because its rules want its player to be seen |
 | `Cyclops.WarnBeforeHullVehiclesCrush` | `true` | Aboard the Cyclops, warn 50 and 10 metres before a vehicle parked on its hull gets crushed by the depth |
 | `Cyclops.HullVehiclesOnHologram` | `true` | Show vehicles that are parked on the hull in the hologram of the Cyclops next to the helm |
 | `Cyclops.EggsInTheAquarium` | `true` | Eggs hatch in an aquarium in the Cyclops, as fast as in alien containment. Point at the aquarium to see how long it takes. Set it the same in both games |
@@ -771,6 +856,7 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 | `Pool.Steady` | `Off` | Half: a shaking hand moves the line only half as much. Lock: holds the line while you pull the trigger of the cue hand |
 | `Pool.ShowMyLine` | `true` | Your friend may see your line |
 | `Pool.JumpShots` | `true` | A cue that is lifted high can make the ball jump. Off: such a cue doesn't strike |
+| `Pool.SecondTouch` | `true` | A cue that goes on hits the cue ball again when another ball right in front has stopped it, as on a real table. Each of you has their own |
 | `Pool.DoubleHits` | `false` | Touching the ball twice is a foul, as on a real table. Counts from the next game on, for both of you when you begin it |
 | `Pool.Calls` | `true` | A ball only counts if it was meant. Straight pots need no word. Counts from the next game on, for both of you when you begin it |
 | `Pool.Length` | `Normal` | How long a match is: Short, Normal or Long. Counts from the next game on, for both of you when you begin it |

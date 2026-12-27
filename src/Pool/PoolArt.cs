@@ -220,8 +220,11 @@ internal static class PoolArt
             yield return (Balls, RackOf(plan, PoolGame.EightBall), null, "");
             yield return (Balls, RackOf(plan, PoolGame.NineBall), null, "");
         }
-        yield return (Cues, CueOf(table, false), null, "");
-        yield return (Cues, CueOf(table, true), null, "");
+        foreach (CueKind cue in Held)
+        {
+            yield return (Cues, CueOf(table, cue, false), null, "");
+            yield return (Cues, CueOf(table, cue, true), null, "");
+        }
         yield return (Cues, "RestCross", null, "");
         yield return (Cues, "RestSpider", null, "");
         yield return (Cues, "Chalk", null, "");
@@ -243,14 +246,25 @@ internal static class PoolArt
 
     internal static string LampOf(TableSize table) => TablePlan.Of(table).Balls == BallSet.Snooker ? "LampLong" : "Lamp3";
 
-    internal static string CueOf(TableSize table, bool isFriends) =>
-        (TablePlan.Of(table).Balls is BallSet.Snooker or BallSet.Blackball ? "CueSnooker" : "CuePool") + (isFriends ? "Friend" : "");
+    /// <summary>The cues that a hand can hold, in the order in which one goes from one to the next.</summary>
+    internal static readonly CueKind[] Held = { CueKind.Usual, CueKind.Jump, CueKind.Break };
+
+    internal static string CueOf(TableSize table, CueKind cue, bool isFriends) => (cue switch
+    {
+        CueKind.Jump => "CueJump",
+        CueKind.Break => "CueBreak",
+        _ => IsThin(TablePlan.Of(table), cue) ? "CueSnooker" : "CuePool",
+    }) + (isFriends ? "Friend" : "");
+
+    /// <summary>The ash cue for the small balls. The ones for breaks and jumps are those for pool on every table.</summary>
+    internal static bool IsThin(TablePlan table, CueKind cue) =>
+        table.Balls is BallSet.Snooker or BallSet.Blackball && cue is not (CueKind.Jump or CueKind.Break);
 
     /// <summary>How much longer than its model a cue is. For carom one plays with the cue for pool, but with a shorter one.</summary>
-    internal static float CueStretch(TableSize table)
+    internal static float CueStretch(TableSize table, CueKind cue)
     {
-        TableSize made = TablePlan.Of(table).Balls is BallSet.Snooker or BallSet.Blackball ? TableSize.Snooker12 : TableSize.Pool9;
-        return (float)(TablePlan.Of(table).CueLength / TablePlan.Of(made).CueLength);
+        TablePlan plan = TablePlan.Of(table);
+        return (float)(plan.LengthOf(cue) / TablePlan.Of(IsThin(plan, cue) ? TableSize.Snooker12 : TableSize.Pool9).LengthOf(cue));
     }
 
     /// <summary>The wooden frame that a rack is set up in.</summary>

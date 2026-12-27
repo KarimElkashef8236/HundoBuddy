@@ -8,7 +8,7 @@ namespace HundoBuddy;
 /// </summary>
 internal static class Playtime
 {
-    internal static ConfigEntry<bool> ShoveFriends, SprayFriends, ShowMyPda, ScanNews, PlayMusic, RadioFillsIn;
+    internal static ConfigEntry<bool> ShoveFriends, SprayFriends, ShowMyPda, ScanNews, PlayMusic, RadioFillsIn, RadioTurnsPrograms, YouTubeAgreed;
     internal static ConfigEntry<float> RadioVolume;
 
     private static readonly Feature[] Parts =
@@ -16,7 +16,8 @@ internal static class Playtime
         new("FriendShove", FriendShove.Tick, FriendShove.Reset),
         new("FoamFight", FoamFight.Tick, FoamFight.Reset),
         new("PdaCard", PdaCard.Tick, PdaCard.Reset),
-        new("ShipRadio", ShipRadio.Tick, ShipRadio.Reset),
+        new("ShipRadio", ShipRadio.Tick, ShipRadio.Reset, RadioSources.TurnedOff),
+        new("VideoScreens", VideoScreens.Tick, VideoScreens.Reset, VideoScreens.TurnedOff), // After the radio, which has the picture.
     };
 
     /// <summary>Makes the settings. Called once, when the plugin starts.</summary>
@@ -34,15 +35,24 @@ internal static class Playtime
         ScanNews = config.Bind("Together", "ScanNews", true,
             "One line when a friend has scanned something new, such as \"scanned Seamoth Fragment: 2 of 3\".");
         PlayMusic = config.Bind("Cyclops", "ShipRadio", true,
-            "A radio set to the left of the Cyclops's pilot seat plays the game's music for everyone aboard, or your own ogg, "
-            + "mp3 and wav files from BepInEx/config/HundoBuddy-Music. If you stream or record, your own songs can get you into "
-            + "trouble over copyright.");
+            "A radio set to the left of the Cyclops's pilot seat plays for everyone aboard: the game's music, YouTube, or your own ogg, "
+            + "mp3 and wav files from BepInEx/config/HundoBuddy-Music. It also plays your Spotify or browser, only for you. If you "
+            + "stream or record, songs that aren't the game's can get you into trouble over copyright.");
         RadioVolume = config.Bind("Cyclops", "RadioVolume", 0.6f, new ConfigDescription(
             "How loud the ship's radio is, only for you. The left knob of the set changes it too.",
             new AcceptableValueRange<float>(0f, 1f)));
+        VideoScreens.Bind(config);
         RadioFillsIn = config.Bind("Cyclops", "RadioFillsIn", true,
             "When a friend plays a file on the ship's radio that you don't have, you hear the game's music instead. Off: you hear "
             + "nothing.");
+        RadioTurnsPrograms = config.Bind("Cyclops", "RadioTurnsPrograms", true,
+            "While the ship's radio plays the music of a program on this PC, such as Spotify or your browser, it also turns that "
+            + "program louder and quieter: with the knob, the way to the set, alarms and voices. Never below a quarter, and "
+            + "afterwards it is as before. Off: it only presses play, stop and next.");
+        YouTubeAgreed = config.Bind("Cyclops", "YouTubeAgreed", false,
+            "You have pressed OK when the ship's radio asked about YouTube, so you agree to its terms (youtube.com/t/terms), and "
+            + "Google's privacy policy applies (policies.google.com/privacy). Off: YouTube is closed, nothing of it is loaded, and "
+            + "the radio asks again.");
     }
 
     /// <summary>Queues the hooks and starts listening. Called once, from Hooks.Initialize.</summary>
@@ -53,6 +63,7 @@ internal static class Playtime
         PdaCard.Register();
         FriendScans.Register();
         ShipRadio.Register();
+        VideoScreens.Register();
     }
 
     /// <summary>Called every frame, once Nitrox has loaded.</summary>

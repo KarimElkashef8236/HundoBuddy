@@ -11,9 +11,10 @@ internal static class PoolTests
     /// <summary>Each of them stands alone.</summary>
     public static Action[] Parts => new Action[]
     {
-        PoolPhysicsTests.Run, PoolCueTests.Run, PoolFaultTests.Run, PoolRunTests.Run, PoolTouchTests.Run, PoolTableTests.Run, PoolRefereeTests.Run,
+        PoolPhysicsTests.Run, PoolCueTests.Run, PoolFaultTests.Run, PoolCushionTests.Run, PoolRunTests.Run, PoolTouchTests.Run, PoolTableTests.Run, PoolRefereeTests.Run,
         PoolPracticeTests.Run, ShotLogTests.Run,
-        PoolSightTests.Run, PoolStrokeTests.Run, PoolAidsTests.Run, PoolRobotTests.Run, PoolMatchTests.Run, PoolCodecTests.Run,
+        PoolSightTests.Run, PoolStrokeTests.Run, PoolButtTests.Run, PoolPushTests.Run, CueChoiceTests.Run, PoolAcceptanceTests.Run, PoolAidsTests.Run, PoolRobotTests.Run,
+        PoolMatchTests.Run, PoolCodecTests.Run,
         PoolTalkTests.Run, PoolTwoPlayers.Run, PoolLookTests.Run, PoolGloveTests.Run, PoolDroneTests.Run, PoolPagesTests.Run, PoolWordsTests.Run, PoolHearingTests.Run,
         PoolEveningTests.Run, PoolOnlookTests.Run, MyCueTests.Run, PoolConductorTests.Run, PoolWiringTests.Run, HallRulesTests.Run, PoolStandTests.Run,
     };

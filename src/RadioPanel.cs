@@ -12,7 +12,8 @@ namespace HundoBuddy;
 
 /// <summary>
 /// The front of the ship's radio: what plays, a list to choose from, keys for stop, next and more, and two knobs for how
-/// loud it is and for tuning through everything there is.
+/// loud it is and for tuning through everything there is. When a source has to ask something first, that lies over the list
+/// as a page of its own.
 ///
 /// It stands to the left of the pilot, within reach from the seat, and turns towards you when you come near, so whoever
 /// stands there can use it as well. Everybody sees their own, but the radio is the same one. In VR you press a key with a
@@ -23,6 +24,7 @@ namespace HundoBuddy;
 /// </summary>
 internal static class RadioPanel
 {
+    internal const string WayBack = "Other music";                  // In a source's own list.
     private const float LookEvery = 0.5f, ReadFilesEvery = 20f;     // Seconds.
     private const float Reach = 2f;                                 // Metres, like everything else you use.
 
@@ -39,9 +41,14 @@ internal static class RadioPanel
     private static float _tunesIn = 0.6f;                           // Seconds of rest before it plays what it is tuned to.
     private static float _saysVolumeFor = 2f, _spin = 400f;         // Seconds, and degrees a second when a knob turns by itself.
 
+    // The letters of a row, the smallest they get when a line is long, and how much of the row is free for them. Units.
+    internal const float Letters = 40f, LeastLetters = 30f, RowWidth = 206f / 0.4f - RowLeft - RowRight;
+    private const float RowLeft = 20f, RowRight = 14f;
+
     private static readonly Color Paper = new(0.01f, 0.05f, 0.08f, 0.9f), Line = new(0.3f, 0.8f, 1f, 0.9f);
     private static readonly Color Ink = new(0.88f, 0.94f, 0.96f), Card = new(0.05f, 0.17f, 0.22f, 0.95f), Lit = new(0.13f, 0.42f, 0.52f, 1f);
-    private static readonly Color Chosen = new(0.08f, 0.3f, 0.38f, 0.95f), Needle = new(1f, 0.45f, 0.1f);
+    private static readonly Color Chosen = new(0.08f, 0.3f, 0.38f, 0.95f), Needle = new(1f, 0.45f, 0.1f), Page = new(0.01f, 0.05f, 0.08f);
+    private const float SettlesIn = 0.7f;                           // Seconds.
 
     private sealed class Button
     {
@@ -68,7 +75,9 @@ internal static class RadioPanel
     private static RadioSet _set;                                   // Null without the model.
     private static FingerPanel _panel;                              // Null until there is something to read for the first time.
     private static GameObject _touch;                               // Everything in it that can be pressed.
-    private static TextMeshProUGUI _title, _state;
+    private static TextMeshProUGUI _title, _state, _heading, _details;
+    private static GameObject _asks;                                // The page with a question.
+    private static readonly Button[] Answers = new Button[RadioFace.Answers.Length];
     private static RectTransform _needle;
     private static Button _play;
     private static int _page;
@@ -76,10 +85,15 @@ internal static class RadioPanel
     private static Vector3 _at;                                     // What it turns around.
     private static float _size, _turn, _lean;
     private static bool _isNear, _turns, _hasRig;
-    private static float _rigAt;
+    private static int _pointedAt = -100;                           // The frame.
     private static int _tuned = -1, _tuneNotch;                     // Where the needle was turned to and doesn't play yet, or -1.
     private static bool _tunedWhileOn;
     private static float _tunedAt, _volumeSeen = -1f, _volumeUntil;
+    private static RadioSource _source;                             // What it stood at when it was last written.
+    private static int _sourceRows, _sourcePages;                   // Its own list comes first.
+
+    /// <summary>You are so near that you can read and press everything on it.</summary>
+    internal static bool IsNear => _isNear;
 
     /// <summary>The knobs can be taken by a hand. Called once, before the hooks are made.</summary>
     public static void Register()
@@ -117,7 +131,7 @@ internal static class RadioPanel
             {
                 Rest();
             }
-            _set?.Light(ShipRadio.Now != null);
+            _set?.Light(ShipRadio.IsOn);
             if (now >= _lookAt && HandReticle.main)
             {
                 _lookAt = now + LookEvery;
@@ -130,7 +144,7 @@ internal static class RadioPanel
             _isNear = true;
             _turns = false;
             _lookAt = 0f;
-            Open(RadioFace.WindowOf(isNear: true, plays: ShipRadio.Now != null));
+            Open(RadioFace.WindowOf(isNear: true, plays: ShipRadio.IsOn));
         }
         Turn(eyes);
         if (Playtime.RadioVolume.Value != _volumeSeen)
@@ -183,7 +197,7 @@ internal static class RadioPanel
     /// <summary>What plays can still be read from the other end of the room. While nothing does, the window is dark.</summary>
     private static void ReadFromAfar(float now)
     {
-        bool plays = ShipRadio.Now != null, isNew = _panel == null;
+        bool plays = ShipRadio.IsOn, isNew = _panel == null;
         Open(RadioFace.WindowOf(isNear: false, plays));
         if (plays)
         {
@@ -216,7 +230,8 @@ internal static class RadioPanel
         _lookAt = 0f;
         Pad.Lost();
         FromSeat.Lost();
-        Open(RadioFace.WindowOf(isNear: false, plays: ShipRadio.Now != null));
+        ShipRadio.Close();
+        Open(RadioFace.WindowOf(isNear: false, plays: ShipRadio.IsOn));
         foreach (Button button in All)
         {
             if (button.Key != null)
@@ -237,6 +252,7 @@ internal static class RadioPanel
             FromSeat.Lost();
             return;
         }
+        _pointedAt = Time.frameCount;
         if (_hasRig)
         {
             HelmButtons.OnSomethingElse(); // The right trigger is also the switch for the ship's lights.
@@ -250,22 +266,12 @@ internal static class RadioPanel
 
     private static bool MayPoint(float now)
     {
-        Player player = Player.main;
-        if (!ReferenceEquals(HelmControls.Steering(), _ship) || player.IsFreeToInteract() || !player.liveMixin.IsAlive())
-        {
-            return false; // On foot the game does all this.
-        }
-        if (now >= _rigAt)
-        {
-            _rigAt = now + 1f;
-            _hasRig = Hooks.SubmersedVr && HandSync.LocalHands(out _, out _) && PointerInput.Resolve();
-        }
-        // The laser comes out of the right hand, also when that hand is steering and points wherever the wheel takes it.
-        bool steers = _hasRig && HelmWheel.IsHolding(left: false);
-        return !steers && !IsTurning && HelmControls.HandsFree() && !HelmControls.Typing() && !HelmSeat.Shifting && !HelmCameras.Open
-               && !CameraStand.Open && !HelmButtons.OnButton && !SeaMapPointing.OnButton && !FriendScreen.TakesPress
-               && !player.GetPDA().isInUse;
+        _hasRig = FromSeat.HasRig(now);
+        return !IsTurning && SeatPress.MayPoint(_ship, _hasRig);
     }
+
+    /// <summary>From the seat the laser or the crosshair is on one of its buttons, so nothing else takes the press.</summary>
+    internal static bool OnButton => Time.frameCount - _pointedAt <= 1;
 
     private static Button PointedAt()
     {
@@ -301,7 +307,7 @@ internal static class RadioPanel
         _set = null;
         _ship = null;
         _panel = null;
-        _touch = null;
+        _touch = _asks = null;
         _isNear = false;
         _tuned = -1;
     }
@@ -492,8 +498,8 @@ internal static class RadioPanel
     {
         _tuneNotch += pieces;
         _tuned = RadioFace.Further(_tuned >= 0 ? _tuned : Playing(), pieces, Count);
-        _page = Mathf.Max(_tuned, 0) / RadioFace.Rows;
-        _tunedWhileOn = ShipRadio.Now != null;
+        _page = _sourcePages + Mathf.Max(_tuned, 0) / RadioFace.Rows;
+        _tunedWhileOn = ShipRadio.IsOn;
         _tunedAt = Time.unscaledTime;
         _lookAt = 0f;
     }
@@ -504,7 +510,7 @@ internal static class RadioPanel
         {
             return;
         }
-        bool isOn = ShipRadio.Now != null;
+        bool isOn = ShipRadio.IsOn;
         if (isOn != _tunedWhileOn)
         {
             _tuned = -1; // Somebody has pressed Play or Stop since. That is the later wish.
@@ -516,47 +522,68 @@ internal static class RadioPanel
         }
     }
 
-    private static void PlayTuned()
+    /// <param name="withKey">You pressed Play for it.</param>
+    private static void PlayTuned(bool withKey = false)
     {
         int at = _tuned;
         _tuned = -1;
         _lookAt = 0f;
-        if (ShipRadio.Now == null || at != Playing())
+        if (!ShipRadio.IsOn || at != Playing())
         {
-            Choose(at);
+            Choose(at, withKey);
         }
     }
 
     // ---------- What it says ----------
 
-    private static int Count => RadioRules.Pieces.Length + RadioFiles.Yours.Count;
+    // The whole list: the sources, the game's pieces, and your own files.
+    private static int Sources => RadioSources.Dial.Length;
+    private static int Count => Sources + RadioRules.Pieces.Length + RadioFiles.Yours.Count;
 
     /// <summary>Where in the whole list the one is that plays. -1 when nothing does, or something that isn't in yours.</summary>
     private static int Playing()
     {
-        if (ShipRadio.Now == null)
+        if (ShipRadio.Source is RadioSource source)
+        {
+            return Array.IndexOf(RadioSources.Dial, source);
+        }
+        if (!ShipRadio.IsOn)
         {
             return -1;
         }
         RadioFiles.Own file = ShipRadio.File;
-        int own = file != null ? RadioFiles.Yours.IndexOf(file) : -1;
-        return file == null ? ShipRadio.Piece : own >= 0 ? RadioRules.Pieces.Length + own : -1;
+        int own = file != null ? RadioFiles.Yours.IndexOf(file) : -1, piece = file == null ? ShipRadio.Piece : own >= 0 ? RadioRules.Pieces.Length + own : -1;
+        return piece >= 0 ? Sources + piece : -1;
     }
 
     private static string NameOf(int at)
     {
+        if (at < Sources)
+        {
+            return at < 0 ? "" : RadioSources.Dial[at].OnDial;
+        }
+        at -= Sources;
         int own = at - RadioRules.Pieces.Length;
         List<RadioFiles.Own> yours = RadioFiles.Yours;
-        return at < 0 ? "" : own < 0 ? RadioRules.Pieces[at].Title : own < yours.Count ? "Mine: " + yours[own].Title : "";
+        return own < 0 ? RadioRules.Pieces[at].Title : own < yours.Count ? "Mine: " + yours[own].Title : "";
     }
 
     private static void Write(float time)
     {
+        RadioSource source = ShipRadio.Source;
+        if (!ReferenceEquals(source, _source))
+        {
+            _source = source;
+            _page = 0;
+        }
+        _sourceRows = source != null ? RadioSources.Ask(source, one => one.Rows, 0) : 0;
+        _sourcePages = RadioFace.Pages(_sourceRows);
         ShipRadio.Set now = ShipRadio.Now;
+        bool isOn = ShipRadio.IsOn;
         int piece = ShipRadio.Piece, count = Count;
         RadioFiles.Own file = ShipRadio.File;
         _tuned = _tuned < count ? _tuned : -1; // You have taken files of yours away.
-        string title = _tuned >= 0 ? NameOf(_tuned) : now == null ? "Ship's radio"
+        string title = _tuned >= 0 ? NameOf(_tuned) : source != null ? RadioSources.Ask(source, one => one.Title, source.Name) : now == null ? "Ship's radio"
             : file != null ? file.Title : piece >= 0 ? RadioRules.Pieces[piece].Title : "Your friend's own music";
         string state;
         if (time < _volumeUntil)
@@ -565,17 +592,21 @@ internal static class RadioPanel
         }
         else if (_tuned >= 0)
         {
-            state = now == null ? "Press Play to hear it." : "Tuning in.";
+            state = !isOn ? "Press Play to hear it." : "Tuning in.";
+        }
+        else if (source != null)
+        {
+            state = RadioSources.Ask(source, one => one.State, "");
         }
         else if (now == null)
         {
-            state = "Off. Everybody aboard hears it.";
+            state = ShipRadio.Listener() is string friend ? $"{friend} listens to their own music" : "Off. Everybody aboard hears it.";
         }
         else if (now.Note.What == RadioNote.Says.File && (file == null || file.IsBroken))
         {
             state = piece >= 0 ? "Only your friend can hear this file." : "You can't hear this file.";
         }
-        else if (RadioSpeaker.State == RadioSpeaker.Doing.Broken)
+        else if (RadioSpeaker.State == RadioSpeaker.Doing.Broken || now.Note.What == RadioNote.Says.Source)
         {
             state = "This one can't be played here.";
         }
@@ -588,10 +619,10 @@ internal static class RadioPanel
         Set(_state, state);
         if (_play.Label)
         {
-            Set(_play.Label, now == null ? "Play" : "Stop");
+            Set(_play.Label, !isOn ? "Play" : "Stop");
         }
-        _play.Target.Hint = now == null ? "Play the ship's radio" : "Stop the ship's radio";
-        _set?.Light(now != null);
+        _play.Target.Hint = !isOn ? "Play the ship's radio" : "Stop the ship's radio";
+        _set?.Light(isOn);
 
         int shown = _tuned >= 0 ? _tuned : Playing();
         _needle.gameObject.SetActive(shown >= 0);
@@ -599,17 +630,67 @@ internal static class RadioPanel
         {
             _needle.anchoredPosition = new Vector2(RadioFace.Spot(RadioFace.NeedleX(shown, count), 0f, 0f, 0f).X, _needle.anchoredPosition.y);
         }
-        _page = _page * RadioFace.Rows >= count ? 0 : _page;
+        _page = (_page - _sourcePages) * RadioFace.Rows >= count ? 0 : _page;
+        string[] question = _isNear && source != null ? RadioSources.Ask(source, one => one.Question, null) : null;
+        Lay(question, time);
         for (int i = 0; i < RadioFace.Rows; i++)
         {
-            int at = _page * RadioFace.Rows + i;
             Button row = List[i];
+            if (question != null)
+            {
+                Show(row, "", "", false);
+                continue;
+            }
+            if (_page < _sourcePages)
+            {
+                int which = RadioFace.LineAt(_page, i, _sourceRows);
+                if (which == RadioFace.WayBack)
+                {
+                    Show(row, WayBack, "Everything else on the radio", false);
+                    continue;
+                }
+                RadioRow line = RadioSources.Ask(source, one => one.RowAt(which), null);
+                Show(row, line?.Text ?? "", line?.Hint ?? "", line is { IsChosen: true });
+                continue;
+            }
+            int at = (_page - _sourcePages) * RadioFace.Rows + i;
             string name = NameOf(at);
-            Set(row.Label, name);
-            row.Target.Hint = "Play " + name;
-            row.Target.gameObject.SetActive(name.Length > 0);
-            row.IsChosen = at == shown;
+            Show(row, name, "Play " + name, at == shown);
         }
+    }
+
+    /// <summary>Lays the page with a question over the list, or takes it away.</summary>
+    private static void Lay(string[] question, float now)
+    {
+        bool asks = question != null;
+        if (asks)
+        {
+            Set(_heading, question[0]);
+            Set(_details, string.Join("\n", question, 1, question.Length - 1));
+        }
+        if (asks == _asks.activeSelf)
+        {
+            return;
+        }
+        _asks.SetActive(asks);
+        foreach (Button button in asks ? List : Answers)
+        {
+            _panel.Plates.Remove(button.Plate); // A finger only looks for the first one where it is.
+        }
+        foreach (Button button in asks ? Answers : List)
+        {
+            // A second press of what was there a moment ago would be an answer that nobody has thought about.
+            button.Plate.BlockedUntil = now + SettlesIn;
+            _panel.Plates.Add(button.Plate);
+        }
+    }
+
+    private static void Show(Button row, string text, string hint, bool isChosen)
+    {
+        Set(row.Label, text);
+        row.Target.Hint = hint;
+        row.Target.gameObject.SetActive(text.Length > 0);
+        row.IsChosen = isChosen;
     }
 
     /// <summary>TextMeshPro lays a text out anew each time it is set, also when it is the same.</summary>
@@ -623,8 +704,15 @@ internal static class RadioPanel
 
     // ---------- What the buttons do ----------
 
-    private static void Choose(int at)
+    private static void Choose(int at, bool withKey = false)
     {
+        if (at < Sources)
+        {
+            _page = 0; // Its own list, also when the radio stands there already.
+            ShipRadio.Choose(RadioSources.Dial[at], withKey);
+            return;
+        }
+        at -= Sources;
         int own = at - RadioRules.Pieces.Length;
         List<RadioFiles.Own> yours = RadioFiles.Yours;
         if (own < 0)
@@ -641,14 +729,27 @@ internal static class RadioPanel
     private static void ChooseRow(int row)
     {
         _tuned = -1;
-        Choose(_page * RadioFace.Rows + row);
+        if (_page >= _sourcePages)
+        {
+            Choose((_page - _sourcePages) * RadioFace.Rows + row);
+        }
+        else if (ShipRadio.Source is RadioSource source)
+        {
+            int which = RadioFace.LineAt(_page, row, _sourceRows);
+            if (which == RadioFace.WayBack)
+            {
+                _page = _sourcePages;
+                return;
+            }
+            RadioSources.Do(source, one => one.RowAt(which)?.Pressed?.Invoke());
+        }
     }
 
     private static void PlayOrStop()
     {
-        if (_tuned >= 0 && ShipRadio.Now == null)
+        if (_tuned >= 0 && !ShipRadio.IsOn)
         {
-            PlayTuned();
+            PlayTuned(withKey: true);
             return;
         }
         _tuned = -1;
@@ -661,9 +762,17 @@ internal static class RadioPanel
         ShipRadio.Next();
     }
 
+    private static void Answer(bool isYes)
+    {
+        if (ShipRadio.Source is RadioSource source)
+        {
+            RadioSources.Do(source, one => one.Answer(isYes));
+        }
+    }
+
     private static void TurnPage()
     {
-        _page++; // Write goes back to the first one after the last.
+        _page += _asks.activeSelf ? 0 : 1; // Write goes back to the first one after the last.
     }
 
     // ---------- Building ----------
@@ -703,16 +812,19 @@ internal static class RadioPanel
         _title = Write(_panel.Root, RadioFace.Spot(-6f, 98.5f, 204f, 26f), 52f, TextAlignmentOptions.MidlineLeft);
         _title.color = Line;
         _state = Write(_panel.Root, RadioFace.Spot(-6f, 80.5f, 204f, 15f), 32f, TextAlignmentOptions.MidlineLeft);
+        Fit(_title, 34f); // Titles of songs are longer than the game's.
+        Fit(_state, 26f);
         _touch = Place(_panel.Root, "Touch", default);
         for (int i = 0; i < RadioFace.Rows; i++)
         {
             int row = i;
             HelmPadLayout.Spot card = RadioFace.Spot(-8f, RadioFace.RowY[i], 206f, 27f);
-            List[i] = Add("Row" + i, RadioFace.Row(i), card, "", 40f, () => ChooseRow(row), 0f);
+            List[i] = Add("Row" + i, RadioFace.Row(i), card, "", Letters, () => ChooseRow(row), 0f);
             List[i].Plate.Copy.enabled = true;
-            TextMeshProUGUI label = List[i].Label = Write(List[i].Target.transform, new HelmPadLayout.Spot(0f, 0f, card.Width, card.Height), 40f,
+            TextMeshProUGUI label = List[i].Label = Write(List[i].Target.transform, new HelmPadLayout.Spot(0f, 0f, card.Width, card.Height), Letters,
                 TextAlignmentOptions.MidlineLeft);
-            label.margin = new Vector4(20f, 0f, 14f, 0f);
+            label.margin = new Vector4(RowLeft, 0f, RowRight, 0f);
+            Fit(label, LeastLetters);
         }
         _play = Key("Play", -RadioFace.KeysApart, PlayOrStop);
         Key("Next", 0f, Next).Target.Hint = "Next piece";
@@ -721,9 +833,38 @@ internal static class RadioPanel
         Half(-RadioFace.KnobsX, 1, "+", "Louder, only for you", () => ShipRadio.Louder(1));
         Half(RadioFace.KnobsX, -1, "<", "Tune to the one before", () => TuneBy(-1));
         Half(RadioFace.KnobsX, 1, ">", "Tune to the one after", () => TuneBy(1));
+        BuildPage(); // Last, so that it is drawn over everything else.
         _lookAt = _filesAt = 0f;
         _volumeSeen = -1f;
         _turns = false;
+    }
+
+    private static void BuildPage()
+    {
+        Image page = Put(_touch.transform, "Page", RadioFace.Page);
+        page.color = Page;
+        _asks = page.gameObject;
+        page.transform.localPosition += new Vector3(0f, 0f, -RadioFace.PageStandsOut / HelmPadLayout.UnitSize);
+        HelmPadLayout.Spot On(HelmPadLayout.Spot spot) => new(spot.X - RadioFace.Page.X, spot.Y - RadioFace.Page.Y, spot.Width, spot.Height);
+        Put(page.transform, "Line", new HelmPadLayout.Spot(0f, RadioFace.Page.Height * 0.5f, RadioFace.Page.Width, 3f)).color = Line;
+        _heading = Write(page.transform, On(RadioFace.Heading), 48f, TextAlignmentOptions.Midline);
+        _heading.color = Line;
+        Fit(_heading, 30f); // A friend's name can be long.
+        _details = Write(page.transform, On(RadioFace.Details), 30f, TextAlignmentOptions.TopLeft);
+        _details.enableWordWrapping = true;
+        Fit(_details, 22f);
+        for (int i = 0; i < Answers.Length; i++)
+        {
+            bool isYes = i == 0;
+            HelmPadLayout.Spot spot = RadioFace.Answers[i];
+            Button button = Answers[i] = Add(null, spot, On(spot), "", 0f, () => Answer(isYes), 0f, page.transform);
+            button.Target.Hint = isYes ? "OK" : "No";
+            button.Plate.Copy.enabled = true;
+            button.Label = Write(button.Target.transform, new HelmPadLayout.Spot(0f, 0f, spot.Width, spot.Height), 72f, TextAlignmentOptions.Midline);
+            button.Label.text = button.Target.Hint;
+            _panel.Plates.Remove(button.Plate); // Until there is something to ask.
+        }
+        _asks.SetActive(false);
     }
 
     private static Button Key(string name, float x, UnityAction pressed)
@@ -748,17 +889,18 @@ internal static class RadioPanel
     /// <param name="key">The name of its key on the set. Null when it has none.</param>
     /// <param name="spot">What can be pressed, which may be more than what is drawn.</param>
     /// <param name="standsOut">How far it stands out of the plane with the words, in metres.</param>
+    /// <param name="on">What it is drawn on, when that isn't the panel itself.</param>
     private static Button Add(string key, HelmPadLayout.Spot spot, HelmPadLayout.Spot drawn, string text, float size,
-        UnityAction pressed, float standsOut)
+        UnityAction pressed, float standsOut, Transform on = null)
     {
-        Image card = Put(_touch.transform, "Button", drawn);
+        Image card = Put(on ? on : _touch.transform, "Button", drawn);
         card.enabled = _set == null;
         // Its own object is what the laser and the crosshair find. It is a trigger, so nobody bumps into it.
         card.gameObject.layer = LayerID.Useable;
         BoxCollider box = card.gameObject.AddComponent<BoxCollider>();
         box.isTrigger = true;
         float high = standsOut / HelmPadLayout.UnitSize;
-        box.center = new Vector3(spot.X - drawn.X, spot.Y - drawn.Y, high * -0.5f);
+        box.center = on ? Vector3.zero : new Vector3(spot.X - drawn.X, spot.Y - drawn.Y, high * -0.5f);
         box.size = new Vector3(spot.Width, spot.Height, high + 10f);
         RadioButton target = card.gameObject.AddComponent<RadioButton>();
         var click = new UnityEvent();
@@ -804,7 +946,16 @@ internal static class RadioPanel
         text.enableWordWrapping = false;
         text.overflowMode = TextOverflowModes.Ellipsis;
         text.raycastTarget = false;
+        text.richText = text.parseCtrlCharacters = false; // The name of a song or a file can have anything in it.
         return text;
+    }
+
+    /// <summary>What is too long gets smaller letters first, and only then an end that is cut off.</summary>
+    private static void Fit(TextMeshProUGUI label, float least)
+    {
+        label.fontSizeMax = label.fontSize;
+        label.fontSizeMin = least;
+        label.enableAutoSizing = true;
     }
 
     private static GameObject Place(Transform parent, string name, HelmPadLayout.Spot spot)
@@ -820,6 +971,10 @@ internal static class RadioPanel
     /// <summary>A click with the laser or the mouse. A fingertip makes its own.</summary>
     internal static void Clicked(FingerPlate plate)
     {
+        if (Time.unscaledTime < plate.BlockedUntil)
+        {
+            return;
+        }
         plate.LitUntil = Time.unscaledTime + 0.15f;
         Button button = All.Find(one => ReferenceEquals(one.Plate, plate));
         Sound(plate.Copy.transform.position, isNotch: button is { IsKnob: true });

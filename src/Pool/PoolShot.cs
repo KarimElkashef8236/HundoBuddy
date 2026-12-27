@@ -136,12 +136,12 @@ internal sealed class PoolShot
 
     /// <summary>
     /// Once the tip has let go of the ball, the stick goes through everything, or it would be hit a second time by a
-    /// stroke that only goes on. With <see cref="PoolStrike.IsStrict"/> that of the strike stays solid to its end.
+    /// stroke that only goes on. With <see cref="PoolStrike.HasSecondTouch"/> that of the strike stays solid to its end.
     /// </summary>
     private void LetGo()
     {
         bool hasMet = _stick.First >= 0 && !_stick.Touch, isOver = Time >= _stick.End;
-        if (Sim.Stick != null && (isOver || (hasMet && !(_isStrike && _strike.IsStrict))))
+        if (Sim.Stick != null && (isOver || (hasMet && !(_isStrike && _strike.HasSecondTouch))))
         {
             LetGoOfStrike();
             Sim.Stick = null;

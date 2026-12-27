@@ -15,9 +15,7 @@ internal static class HomeComfortsTests
     {
         HatchReach();
         HatchTurning();
-        StoreList();
-        StoreWords();
-        StorePlaces();
+        Models();
         Glow();
         Bunks();
         BunkMemory();
@@ -117,79 +115,16 @@ internal static class HomeComfortsTests
         Check("hatch: a hand without hold moves nothing", new HatchTurn().Move(0, start) == HatchTurn.Feel.Nothing);
     }
 
-    // ---------- The lockers ----------
+    // ---------- The models at home ----------
 
-    private static void StoreList()
+    private static void Models()
     {
-        StoreGroup Of(TechType type, TechGroup group, bool wearable = false, bool eatable = false) => StoreRules.GroupOf(type, group, wearable, eatable);
-        Check("lockers: titanium is raw, though it can be made too", Of(TechType.Titanium, TechGroup.Resources) == StoreGroup.Raw);
-        Check("lockers: a creepvine sample can be eaten, but is raw", Of(TechType.CreepvinePiece, TechGroup.Uncategorized, eatable: true) == StoreGroup.Raw);
-        Check("lockers: wiring kits and batteries are parts", Of(TechType.WiringKit, TechGroup.Resources) == StoreGroup.Parts
-            && Of(TechType.Battery, TechGroup.Resources, wearable: true) == StoreGroup.Parts);
-        Check("lockers: fish and water are food", Of(TechType.Peeper, TechGroup.Uncategorized, eatable: true) == StoreGroup.Food
-            && Of(TechType.FilteredWater, TechGroup.Survival, eatable: true) == StoreGroup.Food);
-        Check("lockers: tools and modules are gear", Of(TechType.Knife, TechGroup.Personal, wearable: true) == StoreGroup.Gear
-            && Of(TechType.CyclopsShieldModule, TechGroup.Cyclops) == StoreGroup.Gear && Of(TechType.HeatBlade, TechGroup.Workbench) == StoreGroup.Gear);
-        Check("lockers: an egg is something else", Of(TechType.StalkerEgg, TechGroup.Miscellaneous) == StoreGroup.Other);
-
-        var rows = new List<StoreRow>
-        {
-            new() { Type = TechType.Titanium, Name = "Titanium" }, new() { Type = TechType.Copper, Name = "copper ore" },
-            new() { Type = TechType.Lead, Name = "Lead" }, new() { Type = TechType.Diamond, Name = "Diamond" },
-        };
-        rows.Sort(StoreRules.Compare);
-        Check("lockers: the list goes by name", string.Join(",", rows.Select(r => r.Name)) == "copper ore,Diamond,Lead,Titanium");
-        Check("lockers: pages", StoreRules.Pages(0, 10) == 1 && StoreRules.Pages(10, 10) == 1 && StoreRules.Pages(11, 10) == 2);
-        Check("lockers: turning pages goes round", StoreRules.Turn(2, 1, 3) == 0 && StoreRules.Turn(0, -1, 3) == 2 && StoreRules.Turn(0, 1, 1) == 0);
-    }
-
-    private static void StoreWords()
-    {
-        Check("lockers: says how many, where and how far", StoreRules.Found("Titanium", 43, 3, 4.2f, 0.3f, null) == "Titanium: 43 in 3 places\nNearest: 4 m");
-        Check("lockers: and on which deck, with the locker's label",
-            StoreRules.Found("Lead", 2, 1, 7.6f, 5.2f, "Metal") == "Lead: 2 in 1 place\nThere: \"Metal\", 8 m, one deck up"
-            && StoreRules.Found("Lead", 2, 1, 0.2f, -5.2f, "").EndsWith("There: 1 m, one deck down"));
-        Check("lockers: one on this deck is nearer than one right below the floor", StoreRules.Walk(7f, 0.5f) < StoreRules.Walk(5f, -5f));
-    }
-
-    /// <summary>
-    /// The walls you walk against in the corridor of the lower deck, as measured in the game. Whatever hangs behind them
-    /// can be seen, but neither the laser nor the crosshair gets there.
-    /// </summary>
-    private static float WallAt(bool port, float y) => port ? 1.200f + (y + 4.65f) * 0.151f : -1.297f - (y + 4.65f) * 0.156f;
-
-    private static void StorePlaces()
-    {
-        // The walls lean like the list does, so its upper and its lower edge are what comes nearest.
-        double lean = Math.Atan(LockerList.Lean);
-        foreach (Vector3 place in LockerList.Places)
-        {
-            bool port = place.x > 0f;
-            double[] gaps = new[] { -LockerList.Half.y, 0f, LockerList.Half.y }.Select(up =>
-            {
-                double x = place.x + (port ? 1 : -1) * up * Math.Sin(lean), wall = WallAt(port, (float)(place.y + up * Math.Cos(lean)));
-                return port ? wall - x : x - wall;
-            }).ToArray();
-            Check($"lockers: the list at {place.x:F2}, {place.z:F1} hangs just in front of the wall", gaps.All(gap => gap > 0.03 && gap < 0.12),
-                string.Join(" ", gaps.Select(gap => gap.ToString("F3"))));
-        }
-        Check("lockers: something built on the wall takes its place", LockerList.Places.All(place =>
-            Math.Abs(WallAt(place.x > 0f, place.y) - place.x) < LockerList.Half.z));
         Housing();
+        Alcove();
+        Screws();
         BunkFrame();
         Mug();
-        Room();
         Hung();
-    }
-
-    /// <summary>Where there is only room for the panel, it stays there without its housing, and doesn't go to the other wall.</summary>
-    private static void Room()
-    {
-        int Place(string free, out bool hasRoom) => LockerList.FreePlace((place, withHousing) => free[place] == 'h' || (free[place] == 'p' && !withHousing), out hasRoom);
-        Check("lockers: the list hangs in its housing at the first place", Place("hhhhh", out bool isHoused) == 0 && isHoused);
-        Check("lockers: with a locker close beside it, it stays there without one", Place("phhhh", out isHoused) == 0 && !isHoused);
-        Check("lockers: with one in front of it, it goes on to the next place", Place("-hhhh", out isHoused) == 1 && isHoused && Place("--p-h", out isHoused) == 2 && !isHoused);
-        Check("lockers: and there is none where everything is taken", Place("-----", out isHoused) == -1 && !isHoused);
     }
 
     /// <summary>What hangs on the ship or on nothing has to be told what its bed or its friend is in.</summary>
@@ -234,20 +169,33 @@ internal static class HomeComfortsTests
 
     private static ModelFile.Shape ShapeOf(ModelFile file, string name) => file.Shapes[file.Nodes.Single(node => node.Name == name).Shape];
 
-    /// <summary>The wall that you see, straight behind the panel: 3 cm on the near side of the corridor, 35 cm on the far one.</summary>
     private static void Housing()
     {
-        const float Near = 0.0297f, Far = 0.3465f, Unit = 0.0004f;
-        ModelFile file = ModelFile.Read(ModelStock.Load(LockerList.Model));
-        ModelFile.Shape frame = ShapeOf(file, "Frame"), arms = ShapeOf(file, "Arms");
-        Vector3 low = frame.Low - LockerList.HousingMiddle, high = frame.Low + frame.Size - LockerList.HousingMiddle, half = LockerList.HousingHalf;
-        Check("lockers: the housing doesn't go into the near wall", high.z < Near && high.z > Near - 0.01f, high.z.ToString("F4"));
-        Check("lockers: its arms end at the far wall", Mathf.Abs(arms.Low.z + arms.Size.z - Far) < 0.012f && arms.Low.z < high.z,
-            $"{arms.Low.z:F3} to {arms.Low.z + arms.Size.z:F3}");
-        Check("lockers: only the far wall needs them", LockerList.Places.All(place => LockerList.HasArms(place) == place.x < 0f));
-        Check("lockers: the room that is looked for is as large as the housing", low.x > -half.x && low.y > -half.y && high.x < half.x && high.y < half.y
-            && low.x < -half.x + 0.02f && low.y < -half.y + 0.02f && high.y > half.y - 0.02f, $"{low.x:F3} {low.y:F3} {high.x:F3} {high.y:F3}");
-        Check("lockers: the last locker's door is clear of it", LockerList.Places.Where(place => place.x > 0f).All(place => place.z - half.x > -13.58f + 0.1f));
+        const float Unit = 0.0004f, FeetX = 0.270f, Farthest = 0.349f;
+        ModelFile file = ModelFile.Read(ModelStock.Load(StoreTerminal.Model));
+        ModelFile.Shape frame = ShapeOf(file, "Frame");
+        Vector3 low = frame.Low - TerminalRules.HalfMiddle, high = frame.Low + frame.Size - TerminalRules.HalfMiddle, half = TerminalRules.Half;
+        Check("lockers: the room that is looked for is as large as the housing", low.x > -half.x - 0.005f && low.y > -half.y && low.z > -half.z && high.x < half.x + 0.005f
+            && high.y < half.y && high.z < half.z && low.x < -half.x + 0.02f && low.y < -half.y + 0.02f && high.x > half.x - 0.02f && high.y > half.y - 0.02f,
+            $"{low} {high}");
+        Check("lockers: the housing keeps to its share of the graphics card", file.Shapes.Sum(shape => shape.Parts.Sum(part => part.Length)) / 3 <= 12000
+            && file.Data.Length <= 700 * 1024, $"{file.Shapes.Sum(shape => shape.Parts.Sum(part => part.Length)) / 3} triangles, {file.Data.Length / 1024} KB");
+
+        // Its feet slide into each other. On every wall they stand on it, hold on to each other, and don't come out through the panel.
+        ModelFile.Node foot = file.Nodes.Single(node => node.Name == "Foot"), middle = file.Nodes.Single(node => node.Name == "Middle"), cable = file.Nodes.Single(node => node.Name == "Cable");
+        ModelFile.Shape feet = ShapeOf(file, "Foot"), between = ShapeOf(file, "Middle"), wire = ShapeOf(file, "Cable");
+        float back = ShapeOf(file, "Back").Low.z + ShapeOf(file, "Back").Size.z;
+        float sleeve = frame.Places.Where(at => Math.Abs(Math.Abs(at.x) - FeetX) < 0.02f && at.y is > 0.11f and < 0.17f).Max(at => at.z);
+        Check("lockers: as it comes, its feet are on the farthest wall", Mathf.Abs(foot.Place.z - Farthest) < 1e-4f && Mathf.Abs(middle.Place.z - Farthest / 2f) < 1e-4f
+            && Mathf.Abs(cable.Place.z - back) < 1e-3f, $"{foot.Place.z:F4} {middle.Place.z:F4} {cable.Place.z:F4}");
+        foreach (float wall in TerminalRules.Places.SelectMany(places => places).Select(place => place.Gap).Distinct())
+        {
+            float footEnd = wall + feet.Low.z, middleLow = wall / 2f + between.Low.z, middleEnd = middleLow + between.Size.z;
+            float wireEnd = cable.Place.z + (wire.Low.z + wire.Size.z) * (wall - cable.Place.z) / (Farthest - cable.Place.z);
+            Check($"lockers: its feet reach a wall {wall * 100f:F1} cm away", Mathf.Abs(feet.Low.z + feet.Size.z) < 1e-4f && footEnd < middleEnd - 0.01f && middleLow < sleeve - 0.01f
+                && footEnd > back && middleLow > back && sleeve < wall && middleEnd < wall && wireEnd - wall is > 0f and < 0.01f,
+                $"foot from {footEnd:F3}, middle {middleLow:F3} to {middleEnd:F3}, sleeve to {sleeve:F3}, wire to {wireEnd:F3}");
+        }
 
         // The words have to be seen: nothing of the housing may be in front of the panel, but for its rim over the blue line.
         float over = 0f;
@@ -256,6 +204,10 @@ internal static class HomeComfortsTests
             for (int i = 0; i < part.Length; i += 3)
             {
                 Vector3 a = frame.Places[part[i]], b = frame.Places[part[i + 1]], c = frame.Places[part[i + 2]];
+                if (Mathf.Min(a.x, Mathf.Min(b.x, c.x)) > 0.43f)
+                {
+                    continue; // The side with the alcove. A long triangle there would have its middle nowhere near the panel, but be counted.
+                }
                 foreach (Vector3 at in new[] { a, b, c, (a + b) / 2f, (b + c) / 2f, (c + a) / 2f, (a + b + c) / 3f })
                 {
                     if (at.z < 0f)
@@ -266,6 +218,132 @@ internal static class HomeComfortsTests
             }
         }
         Check("lockers: nothing of it covers a button, which start 10 mm from the edge", over < 0.009f, $"{over * 1000f:F1} mm");
+    }
+
+    /// <summary>The things of the alcove move: nothing may be in their way, and the panel's code counts on where they are.</summary>
+    private static void Alcove()
+    {
+        const float Travel = 0.132f, Press = 0.008f;
+        ModelFile file = ModelFile.Read(ModelStock.Load(StoreTerminal.Model));
+        var places = new Dictionary<string, Vector3>
+        {
+            ["Frame"] = Vector3.zero, ["Back"] = Vector3.zero, ["Alcove"] = Vector3.zero, ["Glow"] = Vector3.zero, ["Ring"] = Vector3.zero, ["Slot"] = Vector3.zero,
+            ["Plate"] = new(0.575f, -0.098f, 0.0735f), ["Button"] = new(0.575f, -0.340f, -0.028f), ["ShutterUp"] = new(0.575f, 0.0765f, 0.004f),
+            ["ShutterDown"] = new(0.575f, -0.0565f, 0.004f), ["Foot"] = new(0f, 0f, 0.349f), ["Middle"] = new(0f, 0f, 0.1745f), ["Cable"] = new(0f, 0f, 0.027f),
+        };
+        string[] wrong = file.Nodes.Where(node => !places.TryGetValue(node.Name, out Vector3 at) || (node.Place - at).magnitude > 1e-4f
+            || (node.Size - Vector3.one).magnitude > 1e-4f || Mathf.Abs(node.Turn.w) < 0.99999f || (node.Parent < 0) != (node.Name == "Frame")).Select(node => node.Name).ToArray();
+        Check("store alcove: every part is there, turns and slides around the right point", wrong.Length == 0 && file.Nodes.Length == places.Count, string.Join(" ", wrong));
+        foreach (string shining in new[] { "Ring", "Glow", "Slot" })
+        {
+            Check($"store alcove: {shining} shines by itself, in a colour of its own", file.Nodes.Single(node => node.Name == shining).Looks is { Length: 1 } looks
+                && file.Looks[looks[0]].Kind == LookKind.Shines && file.Nodes.Count(node => Array.IndexOf(node.Looks, looks[0]) >= 0) == 1);
+        }
+        int[] own = file.Nodes.Single(node => node.Name == "Alcove").Looks;
+        Check("store alcove: its painted light can be dimmed without the housing", own.Length == 1 && file.Nodes.Where(node => Array.IndexOf(node.Looks, own[0]) >= 0).Select(node => node.Name)
+            .OrderBy(name => name, StringComparer.Ordinal).SequenceEqual(new[] { "Alcove", "Button", "Plate", "ShutterDown", "ShutterUp" }));
+
+        // The way of the shutters, both together: from the upper edge of the one that is up to the lower edge of the one that is down.
+        ModelFile.Shape up = ShapeOf(file, "ShutterUp"), down = ShapeOf(file, "ShutterDown");
+        Vector3 upAt = places["ShutterUp"], downAt = places["ShutterDown"];
+        float seam = upAt.y + up.Low.y - (downAt.y + down.Low.y + down.Size.y);
+        Check("store alcove: closed, the shutters meet in the middle", Mathf.Abs(seam) < 0.0005f, $"{seam * 1000f:F2} mm");
+        Vector3 low = downAt + down.Low - new Vector3(0f, Travel, 0f), high = upAt + up.Low + up.Size + new Vector3(0f, Travel, 0f);
+        string[] still = { "Frame", "Back", "Alcove", "Plate", "Glow", "Ring", "Slot" };
+        string inTheWay = string.Join(" ", still.Where(name => IsIn(file, name, low + Vector3.one * 0.0002f, high - Vector3.one * 0.0002f)));
+        Check("store alcove: nothing is in the way of the shutters", inTheWay.Length == 0, inTheWay);
+        Check("store alcove: open, they are out of the mouth", upAt.y + up.Low.y + Travel > 0.140f && downAt.y + down.Low.y + down.Size.y - Travel < -0.120f);
+        Check("store alcove: closed, they cover it", Mathf.Min(-0.120f - (downAt.y + down.Low.y), upAt.y + up.Low.y + up.Size.y - 0.140f) > 0.002f
+            && upAt.x + up.Low.x < 0.464f && upAt.x + up.Low.x + up.Size.x > 0.686f);
+
+        // Something 13 cm wide and 17 cm high may turn on the plate.
+        ModelFile.Shape plate = ShapeOf(file, "Plate");
+        Vector3 on = places["Plate"];
+        Check("store alcove: things stand on the plate's own zero, in its middle", Mathf.Abs(plate.Low.y + plate.Size.y) < 1e-4f && Mathf.Abs(plate.Low.x + plate.Size.x / 2f) < 1e-3f
+            && Mathf.Abs(plate.Low.z + plate.Size.z / 2f) < 1e-3f);
+        string touched = string.Join(" ", new[] { "Frame", "Back", "Alcove", "Glow" }.Where(name => IsNear(file, name, on + new Vector3(0f, 0.001f, 0f), 0.065f, 0.170f)));
+        Check("store alcove: a thing of 13 x 17 cm turns there without touching anything", touched.Length == 0 && on.z - 0.065f > upAt.z + up.Low.z + up.Size.z + 0.001f, touched);
+
+        ModelFile.Shape button = ShapeOf(file, "Button");
+        Check("store alcove: the button's zero is its front, and it can be pressed", Mathf.Abs(button.Low.z) < 1e-4f && button.Size.z > Press && button.Size.x is > 0.19f and < 0.21f);
+
+        // The same with everything open, for the usual test of all models sees it closed.
+        foreach (ModelFile.Node node in file.Nodes)
+        {
+            node.Place += new Vector3(0f, node.Name == "ShutterUp" ? Travel : node.Name == "ShutterDown" ? -Travel : 0f, node.Name == "Button" ? Press : 0f);
+        }
+        string[] open = ArtTests.BacksOf(StoreTerminal.Model, file);
+        Check("store alcove: open and pressed, nothing is inside out", open.Length == 0, string.Join("; ", open));
+    }
+
+    // Whether a part comes into an upright box. Each triangle is cut off at the six sides, and what is left lies in it.
+    private static bool IsIn(ModelFile file, string name, Vector3 low, Vector3 high) => Triangles(file, name).Any(triangle =>
+    {
+        List<Vector3> left = triangle.ToList();
+        for (int side = 0; side < 6 && left.Count > 0; side++)
+        {
+            int axis = side / 2;
+            float sign = side % 2 == 0 ? 1f : -1f, limit = side % 2 == 0 ? low[axis] : high[axis];
+            var cut = new List<Vector3>();
+            for (int i = 0; i < left.Count; i++)
+            {
+                Vector3 a = left[i], b = left[(i + 1) % left.Count];
+                float da = sign * (a[axis] - limit), db = sign * (b[axis] - limit);
+                if (da >= 0f)
+                {
+                    cut.Add(a);
+                }
+                if (da * db < 0f)
+                {
+                    cut.Add(a + (b - a) * (da / (da - db)));
+                }
+            }
+            left = cut;
+        }
+        return left.Count > 0;
+    });
+
+    // Whether a part comes into an upright cylinder that stands on this point. Looks at places 4 mm apart.
+    private static bool IsNear(ModelFile file, string name, Vector3 foot, float radius, float high) => Triangles(file, name).Any(t =>
+    {
+        int steps = 1 + (int)(Mathf.Max((t[1] - t[0]).magnitude, Mathf.Max((t[2] - t[0]).magnitude, (t[2] - t[1]).magnitude)) / 0.004f);
+        for (int i = 0; i <= steps; i++)
+        {
+            for (int j = 0; j <= steps - i; j++)
+            {
+                Vector3 at = t[0] + (t[1] - t[0]) * (i / (float)steps) + (t[2] - t[0]) * (j / (float)steps) - foot;
+                if (at.y > 0f && at.y < high && at.x * at.x + at.z * at.z < radius * radius)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    });
+
+    private static IEnumerable<Vector3[]> Triangles(ModelFile file, string name)
+    {
+        ModelFile.Node node = file.Nodes.Single(one => one.Name == name);
+        ModelFile.Shape shape = file.Shapes[node.Shape];
+        return shape.Parts.SelectMany(part => Enumerable.Range(0, part.Length / 3)
+            .Select(i => new[] { shape.Places[part[i * 3]] + node.Place, shape.Places[part[i * 3 + 1]] + node.Place, shape.Places[part[i * 3 + 2]] + node.Place }));
+    }
+
+    /// <summary>The kit once cut the hexagon holes of its screws somewhere else, so that the heads were smooth.</summary>
+    private static void Screws()
+    {
+        // A head, its radius, and which way it looks. In a smooth one nothing lies between its middle and its round edge.
+        foreach ((string model, Vector3 head, float radius) in new[]
+        {
+            (StoreTerminal.Model, new Vector3(-0.431f, -0.404f, -0.0165f), 0.0072f), (StoreTerminal.Model, new Vector3(0.429f, -0.404f, -0.0165f), 0.0072f),
+            (OwnBunk.Model, new Vector3(-0.2565f, 0.0023f, -0.0067f), 0.0052f), (OwnBunk.Model, new Vector3(0.2565f, 0.0023f, -0.0067f), 0.0052f),
+        })
+        {
+            ModelFile.Shape frame = ShapeOf(ModelFile.Read(ModelStock.Load(model)), "Frame");
+            int hole = frame.Places.Select(at => at - head).Where(at => Math.Abs(at.z) < 0.004f && new Vector2(at.x, at.y).magnitude > radius * 0.3f
+                && new Vector2(at.x, at.y).magnitude < radius * 0.6f).Select(at => (Math.Round(at.x, 4), Math.Round(at.y, 4), Math.Round(at.z, 4))).Distinct().Count();
+            Check($"the screw of {model} at {head.x:F2} has its hexagon hole", hole >= 6, $"{hole} corners");
+        }
     }
 
     /// <summary>All beds have the same headboard: flat, 84.5 cm above the bed's own zero.</summary>

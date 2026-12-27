@@ -512,6 +512,25 @@ internal static class ShipMachines
         return false;
     }
 
+    /// <summary>
+    /// Whether a wall locker with exactly this inside becomes a machine by itself, in this game or in a friend's. So it
+    /// doesn't ask whether machines are switched on here.
+    /// </summary>
+    internal static bool WouldStart(Dictionary<TechType, int> inside)
+    {
+        if (ReadPlans())
+        {
+            foreach (MachinePlan plan in Plans)
+            {
+                if (MachineRules.Compare(plan, inside, Missing, Stray) == Fit.Ready)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static Dictionary<TechType, int> Contents(ItemsContainer container)
     {
         Inside.Clear();

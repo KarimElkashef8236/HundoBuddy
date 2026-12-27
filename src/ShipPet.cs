@@ -26,7 +26,6 @@ internal static class ShipPet
     {
         PeerEvents.Listen(PeerEvents.ShipPet, Received);
         EggTank.Register();
-        EggRescue.Register();
         PetMeal.Register();
     }
 

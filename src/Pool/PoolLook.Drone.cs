@@ -39,8 +39,9 @@ internal static partial class PoolLook
             Flying.Step(_table, view, room, lampX, lampY, looksAt, seconds);
             // Without its body, as long as that is being loaded, it is a cue that floats alone.
             _drone.Show(Flying.Task, mood, seconds, PoolArt.Light, (float)view.Solid);
-            _otherCue.Solid((float)view.Solid);
-            _otherCue.Place.localScale = new Vector3(1f, 1f, (float)(Flying.Length / _table.CueLength));
+            PoolThing cue = OtherCues[(int)CueKind.Usual]; // The computer has no other one.
+            cue.Solid((float)view.Solid);
+            cue.Place.localScale = new Vector3(1f, 1f, (float)(Flying.Length / _table.CueLength));
         }
         catch (Exception e)
         {
@@ -66,7 +67,7 @@ internal static partial class PoolLook
     {
         _droneFrame = -100;
         _drone?.Hide();
-        _otherCue.Place.localScale = Vector3.one;
+        OtherCues[(int)CueKind.Usual].Place.localScale = Vector3.one;
     }
 
     private static void ForgetDrone()

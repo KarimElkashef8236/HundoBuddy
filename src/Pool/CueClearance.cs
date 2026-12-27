@@ -14,7 +14,7 @@ internal static class CueClearance
     private static double _overCloth = 0.045, _overRail = 0.025, _climb = 0.08;
     private static double _air = 0.002;       // Between the cue and what it passes.
     private static double _steepest = 3.0;    // The tangent of 72 degrees. Nobody strikes from higher up.
-    private static double _highest = 0.45;    // The part of the radius over the middle of the cue ball where a tip still grips.
+    private static double _highest = 0.30;    // The part of the radius over the middle of the cue ball where it may point then.
     private static double _fingers = 0.03;    // What a hand on the cloth can rise by itself.
 
     // Half of the cue's thickness at the tip, and what it grows by in each metre behind it.
@@ -82,8 +82,12 @@ internal static class CueClearance
                 }
                 if (turn == 0)
                 {
-                    slope = Math.Max(slope, TryOver(_highest * radius, ahead - front, aside, reach, out double least) ? least : _steepest);
-                    slope = Math.Min(slope, _steepest);
+                    // The line has to be so far over the middle of that ball, and may be a little over the middle of the cue
+                    // ball. Both middles are equally high, so what lies between the two gives the angle. Below 0: it is only
+                    // grazed, and passed without getting any steeper.
+                    double around = Math.Sqrt(reach * reach - aside * aside), sine = (around - _highest * radius) / (ahead + radius - front);
+                    double least = sine <= 0 ? 0 : sine < 0.99 ? sine / Math.Sqrt(1 - sine * sine) : _steepest;
+                    slope = Math.Min(Math.Max(slope, least), _steepest);
                 }
                 else
                 {

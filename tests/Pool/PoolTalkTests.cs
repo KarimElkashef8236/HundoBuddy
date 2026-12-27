@@ -18,6 +18,7 @@ internal static class PoolTalkTests
         public PoolTalk Talk;
         public readonly List<PoolTalkNews> News = new();
         public bool IsAboard = true, IsOn = true, IsOld;
+        public byte Newer; // By so many versions than this one.
         public byte Match;
         public PoolTalkNews Start;
 
@@ -106,7 +107,9 @@ internal static class PoolTalkTests
                 {
                     if (_random.NextDouble() >= Loss)
                     {
-                        _way.Add((Time + 0.03 + (Slowest - 0.03) * _random.NextDouble(), from, to, message));
+                        PoolTableMessage sent = message;
+                        sent.Version = (byte)(message.Version + from.Newer - to.Newer); // To each of them his own version is the usual one.
+                        _way.Add((Time + 0.03 + (Slowest - 0.03) * _random.NextDouble(), from, to, sent));
                     }
                 }
             }
@@ -486,6 +489,23 @@ internal static class PoolTalkTests
         room.Deliver(room[1], room[0], new PoolTableMessage { Word = PoolTableWord.Join, Version = PoolCodec.Version + 1 });
         room.Run(0.05);
         Check("one with a newer version is known to be that", room[0].Talk.IsOther(4) && !room[0].Talk.KnowsPool(4) && !room[0].Talk.HasOpponent);
+
+        // I still have the version before, and he this one. Both do all that begins a match, and nothing of it does.
+        room = new Room(16, 9, 4);
+        room[1].Newer = 1;
+        room.Run(1);
+        room[0].Talk.Join(room.Time);
+        room[1].Talk.Join(room.Time);
+        room.Run(3);
+        room[0].Talk.Offer(Eight, room.Time);
+        room[1].Talk.Offer(Nine, room.Time);
+        room.Run(3);
+        room[0].Talk.Answer(true, room.Time);
+        room[1].Talk.Answer(true, room.Time);
+        room.Run(20);
+        bool isKnown = room.Players.TrueForAll(one => one.Talk.IsOther((ushort)(13 - one.Id)) && !one.Talk.KnowsPool((ushort)(13 - one.Id)) && !one.Talk.HasOpponent);
+        Check("two with different versions both know it, and no match begins", isKnown && room.Sent > 5 && room.Players.TrueForAll(one => one.News.Count == 0
+            && one.Match == 0), $"{room.Sent} messages, {room[0].News.Count} and {room[1].News.Count} news");
 
         room = Two(14);
         room[1].Talk.SayGone();

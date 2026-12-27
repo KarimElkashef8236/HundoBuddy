@@ -115,9 +115,9 @@ internal static partial class PoolEveningTests
     private static void Stops()
     {
         string bad = "";
-        for (int i = 0; i < 9; i++)
+        for (int i = 0, seed = 150; i < 9; i++, seed++)
         {
-            EveningPair pair = Playing(150 + i, AllGames[i % 8]);
+            EveningPair pair = Playing(seed, AllGames[i % 8]);
             UntilShotOf(pair, i % 2 == 0 ? Side.A : Side.B);
             switch (i % 3)
             {
@@ -132,6 +132,11 @@ internal static partial class PoolEveningTests
                 case 1: // The headset is off for ten minutes.
                     pair.B.HasPictures = false;
                     pair.Run(600);
+                    if (pair.A.News.Exists(news => news.Kind == PoolNewsKind.MatchOver))
+                    {
+                        i--; // It was his friend's turn, who has potted all that was left: another evening.
+                        continue;
+                    }
                     bad += pair.B.Match.Version >> 8 > (pair.A.Match.Version >> 8) + 1 ? $"{i}: he plays without his headset " : "";
                     pair.B.HasPictures = true;
                     break;
@@ -675,6 +680,7 @@ internal static partial class PoolEveningTests
             pair.Run(4);
             if (to == HallKind.Pool)
             {
+                pair.Until(() => pair.A.Evening.IsShared && pair.B.Evening.IsShared, 10); // The line is bad.
                 Side one = pair.A.Evening.Talk.Place, other = pair.B.Evening.Talk.Place;
                 bad += one != Side.None && one == Sides.Other(other) ? "" : $"{i}: they stand at {one} and {other} ";
                 bad += GoesOn(pair, i);

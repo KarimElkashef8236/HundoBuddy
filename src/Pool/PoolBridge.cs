@@ -26,7 +26,11 @@ internal sealed class PoolBridge
 
     private static float _steepest = 1.6f, _flattest = -0.05f;      // Of the cue in the groove, as a tangent. The rest is done by the whole hand.
     private static float _furthest = 0.085f;                         // Metres that the hand goes back along a steep cue.
-    private static float _slides = 0.25f;                            // Metres a second that it does so.
+    private static float _tallest = 0.100f;                          // Metres over the ground that it can still stand on its fingers.
+    private static float _beforeBall = 0.063f;                       // From there to the middle of the ball: the fingers don't touch it.
+    private static float _beforeTip = 0.03f, _returns = 0.02f;       // From there to the tip, and how fast it comes back after the tip has pushed it.
+    private static float _standsFrom = 0.028f, _standsAt = 0.038f;   // Over the frame: from there on it stands before a cushion, not on it.
+    private static float _slides = 0.4f;                             // Metres a second that it goes along the cue.
     private static float _changes = 6f;                              // Of the way from the cloth onto the frame, each second.
     private static float _freeFrom = 0.05f, _freeAt = 0.11f;         // Over the ground: from there on a hand that doesn't stand is in the air.
 
@@ -112,7 +116,7 @@ internal sealed class PoolBridge
     private readonly float[] _x, _y, _grows;
     private readonly GloveMix _have = new();
     private Vector3 _level = Vector3.right;
-    private float _back;
+    private float _back, _room; // Along the cue: how far behind the place where the cue is held up, and how far before it the hand may be.
     private Ground _under;
     private bool _isNew = true, _isLaid;
     private Lie _lie;
@@ -140,12 +144,13 @@ internal sealed class PoolBridge
     }
 
     /// <summary>In every picture.</summary>
+    /// <param name="held">Which cue it is.</param>
     /// <param name="bridge">Where the cue goes over the hand, on the middle of the cue.</param>
     /// <param name="way">Along the cue towards its tip, with a length of one.</param>
+    /// <param name="toTip">Metres from there to the tip.</param>
     /// <param name="stands">It is a planted bridge. Or else the hand only holds the cue up, somewhere.</param>
-    /// <param name="radius">Half of the cue's thickness there.</param>
     /// <param name="seconds">Since the last picture.</param>
-    public void Step(TablePlan table, V3 bridge, V3 way, bool isLeft, bool stands, float radius, float seconds)
+    public void Step(TablePlan table, CueKind held, V3 bridge, V3 way, float toTip, bool isLeft, bool stands, float seconds)
     {
         Vector3 cue = PoolAxes.ToUnity(way), place = PoolAxes.ToUnity(bridge), level = new(cue.x, 0f, cue.z);
         float flat = level.magnitude, side = isLeft ? -1f : 1f;
@@ -158,11 +163,16 @@ internal sealed class PoolBridge
         float slope = Mathf.Clamp(-cue.y / Math.Max(flat, 0.1f), -5f, 5f), sine = slope / (float)Math.Sqrt(1f + slope * slope);
 
         // Under a steep cue there must be room for the fingers in front of the hand. So it goes back along the cue until it is
-        // high enough. That may be at quite another place, on the other side of the cushion: then it slides there.
-        float wished = Back(table, place, cue, level, right * side, stands, slope, sine);
+        // high enough, or forward until it can stand. That may be at quite another place, on the other side of the cushion: then
+        // it slides there.
+        float ahead = stands ? Ahead(table, place, cue, level, right * side, slope, flat) : 0f;
+        float wished = ahead > 0f ? -ahead : Back(table, place, cue, level, right * side, stands, slope, sine);
         seconds = _isNew ? 1f : Mathf.Clamp(seconds, 0f, 0.1f);
-        _back = _isNew ? wished : Mathf.MoveTowards(_back, wished, _slides * seconds);
+        // A cue that is drawn back never leaves the hand: its tip takes it along.
+        _room = Math.Max(0f, Math.Min(toTip - _beforeTip, _isNew ? 1f : _room + _returns * seconds));
+        _back = Math.Max(-_room, _isNew ? wished : Mathf.MoveTowards(_back, wished, _slides * seconds));
         place -= cue * _back;
+        float radius = PoolLookSums.CueHalf(table, held, toTip + _back);
         // Over the edge of the frame a hand that stands is quite another one only a centimetre further. One that is carried
         // there takes a moment for that.
         _under = Under(table, place, level, right * side, stands).After(_isNew ? null : _under, _changes * seconds, place.y, (float)table.RailTop);
@@ -173,17 +183,17 @@ internal sealed class PoolBridge
 
         // The hand's own axes: turned with the cue as far as it can't lie in the groove otherwise, and rolled about it onto a frame beside it.
         float cos = (float)Math.Cos(tilt), sin = (float)Math.Sin(tilt);
-        Vector3 ahead = level * cos - Vector3.up * sin, up = Vector3.up * cos + level * sin;
+        Vector3 fingers = level * cos - Vector3.up * sin, up = Vector3.up * cos + level * sin;
         float lift = Math.Max(0f, under.Little - onFrame) * (float)table.RailTop / 0.08f + onFrame * Math.Max(0f, RailHigh - high) / 0.05f;
         float roll = (1f - air) * Math.Min(lift, 0.55f) * side;
         if (Math.Abs(roll) > 1e-3f)
         {
             float rest = (float)Math.Sqrt(1f - roll * roll);
-            Vector3 axis = cue.sqrMagnitude > 0.5f ? cue : ahead;
-            ahead = Rolled(ahead, axis, roll, rest);
+            Vector3 axis = cue.sqrMagnitude > 0.5f ? cue : fingers;
+            fingers = Rolled(fingers, axis, roll, rest);
             up = Rolled(up, axis, roll, rest);
         }
-        Way = BatGrip.Facing(up, ahead);
+        Way = BatGrip.Facing(up, fingers);
 
         // The cue is thicker or thinner than the one for which the poses were made, and steeper. It lies where it finds a hold.
         Lay(new Lie(high, cuff, onFrame, air, lying, radius));
@@ -232,6 +242,29 @@ internal sealed class PoolBridge
 
     /// <summary>The next one is another bridge: it doesn't slide there from where the last one was.</summary>
     public void Forget() => _isNew = true;
+
+    // Metres that the hand has to go forward along the cue, because where the cue goes over it nobody could reach that high.
+    // With a cue that is steeper still it stops before the ball, a little over the cloth.
+    private static float Ahead(TablePlan table, Vector3 place, Vector3 cue, Vector3 level, Vector3 aside, float slope, float flat)
+    {
+        float over = Under(table, place, level, aside, true).High - _tallest;
+        if (slope < 0.05f || over <= 0f)
+        {
+            return 0f;
+        }
+        const float step = 0.005f;
+        float room = ((place.y - (float)table.Radius) / slope - _beforeBall) / Math.Max(flat, 0.1f);
+        for (float ahead = step; ahead < room; ahead += step)
+        {
+            float last = over;
+            over = Under(table, place + cue * ahead, level, aside, true).High - _tallest;
+            if (over <= 0f)
+            {
+                return ahead + step * over / Math.Max(last - over, 1e-6f);
+            }
+        }
+        return Math.Max(0f, room);
+    }
 
     // Metres that the hand has to go back along the cue: to the first place where it is high enough, or else to the best one.
     private static float Back(TablePlan table, Vector3 place, Vector3 cue, Vector3 level, Vector3 aside, bool stands, float slope, float sine)
@@ -297,6 +330,8 @@ internal sealed class PoolBridge
             Cuff = 1f - Smooth(Inside(table, place - level * 0.095f + aside * 0.045f), 0.03f, 0.08f),
         };
         float palm = 1f - Smooth(Inside(table, place), -0.01f, 0.02f);
+        // Under a cue that is held higher the hand stands on the ends of its fingers. When they reach the cloth, it stands there.
+        palm *= 1f - Smooth(place.y - top, _standsFrom, _standsAt) * Smooth(Inside(table, place + level * 0.04f + aside * 0.015f), 0.005f, 0.02f);
         under.OnFrame = Math.Max(palm, Math.Max(fingers, under.Little * Smooth(place.y - top, 0.008f, 0.020f)));
         under.High = place.y - under.OnFrame * top;
         float outside = Math.Max(Math.Abs(place.x) - 0.5f * (float)table.OuterLength, Math.Abs(place.z) - 0.5f * (float)table.OuterWidth);

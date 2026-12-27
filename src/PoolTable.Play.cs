@@ -62,7 +62,7 @@ internal sealed partial class PoolTable
         _mayPlay = !_isStopped && frame.IsLocked && !HallStand.IsTurning && HallRoom.IsLit && !Evening.IsCut;
         var habits = new CueHabits
         {
-            Line = _lineHelp.Value, Steady = _steady.Value, MayJump = _mayJump.Value,
+            Line = _lineHelp.Value, Steady = _steady.Value, MayJump = _mayJump.Value, HasSecondTouch = _hasSecondTouch.Value,
             IsOneHanded = _isOneHanded.Value || PoolHands.IsBridgeHandGone, DoesChalkCount = _doesChalkCount.Value,
         };
         Cue.Step(input, _wishes, match, habits, _mayPlay);
@@ -103,6 +103,12 @@ internal sealed partial class PoolTable
         if (_wishes.WantsLineUp)
         {
             GoToShot();
+        }
+        if (_wishes.WantsNextCue && Cue.TryNextCue())
+        {
+            PoolHands.BuzzCue(_vibration.Value);
+            PoolBoard.Tell(PoolWords.Cue(Cue.Scene.Cue));
+            _nextPanel = 0; // Its button says at once which one it is.
         }
         HallStand.Walk(_wishes.Walk, seconds);
         return HallStand.Jumps != jumps;

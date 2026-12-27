@@ -133,7 +133,7 @@ internal static class PoolTouchTests
             isGood &= Math.Abs(ball.vx - wanted) < 0.02 + 0.03 * wanted && shot.Touches == 2;
         }
         var run = new PoolRun();
-        run.Start(TableSize.Pool8, ClothSpeed.Normal, Alone(0.3, 0), Straight(3), null);
+        run.Start(TableSize.Pool8, ClothSpeed.Normal, Alone(0.3, 0), Straight(4), null);
         Finish(run);
         double back = 0;
         while (back < run.Known && !(run.CueBall(back + 0.01).x < run.CueBall(back).x && run.CueBall(back).x < 0.6))
@@ -217,7 +217,7 @@ internal static class PoolTouchTests
             sim.Start(balls, stick);
             do
             {
-                sim.Stick = sim.Stick != null && !strike.IsStrict && stick.Touches > 0 && !stick.Touch ? null : sim.Stick;
+                sim.Stick = sim.Stick != null && !strike.HasSecondTouch && stick.Touches > 0 && !stick.Touch ? null : sim.Stick;
             }
             while (sim.Step());
             var run = new PoolRun();

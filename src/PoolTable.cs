@@ -30,7 +30,7 @@ internal sealed partial class PoolTable : IHallGuest
     private static readonly MyCue Cue = new();
     private static readonly Action<int> Take = TakeCue, Took = hand => HallGames.Took(HallKind.Pool, hand);
 
-    private static ConfigEntry<bool> _table, _hasTipDot, _showsLine, _mayJump, _isStrict, _isCalled, _isOneHanded, _doesChalkCount;
+    private static ConfigEntry<bool> _table, _hasTipDot, _showsLine, _mayJump, _hasSecondTouch, _isStrict, _isCalled, _isOneHanded, _doesChalkCount;
     private static ConfigEntry<LineHelp> _lineHelp;
     private static ConfigEntry<SteadyHelp> _steady;
     private static ConfigEntry<MatchLength> _length;
@@ -62,6 +62,8 @@ internal sealed partial class PoolTable : IHallGuest
             "Half: a shaking hand moves the line only half as much. Lock: holds the line while you pull the trigger of the cue hand.");
         _showsLine = config.Bind(Section, "ShowMyLine", true, "Your friend may see your line.");
         _mayJump = config.Bind(Section, "JumpShots", true, "A cue that is lifted high can make the ball jump.");
+        _hasSecondTouch = config.Bind(Section, "SecondTouch", true,
+            "A cue that goes on hits the cue ball again when another ball right in front has stopped it, as on a real table.");
         _isStrict = config.Bind(Section, "DoubleHits", false,
             "Touching the ball twice is a foul, as on a real table. Counts from the next game on, for both of you when you begin it.");
         _isCalled = config.Bind(Section, "Calls", true,

@@ -250,6 +250,7 @@ moth = [rod, flange, ring_on(path, 0.10, 0.0112, 0.0100, steel, "ring1"), ring_o
 for k in range(4):
     a = math.radians(45 + 90 * k)
     b = cylinder("footbolt", 0.0027, 0.0022, steel, bevel=0.0005, sides=6, segments=1, smooth=30, at=(0.0205 * math.cos(a), 0.0205 * math.sin(a), 0.0054))
+    bpy.context.view_layer.update()  # Without this it counts as lying at the origin.
     b.data.transform(turn @ b.matrix_world)
     b.matrix_world = Matrix.Identity(4)
     moth.append(b)
@@ -259,7 +260,7 @@ point, way = place(PRAWN, PRAWN_EYES)
 grip, along = point(PRAWN_FRAME), way(PRAWN_FRAME_WAY)
 ahead = way(Vector((0, 0, 1)))
 ahead = (ahead - along * ahead.dot(along)).normalized()
-side = along.cross(ahead)
+side = ahead.cross(along)  # Not the other way round: that would be a mirror, and turn all faces inside out.
 turn = Matrix.Translation(grip) @ Matrix((side, ahead, along)).transposed().to_4x4()
 path, rod = stalk([ball + Vector((0, 0.004, 0)), ball + Vector((0, 0.024, 0)), grip - ahead * 0.062, grip - ahead * 0.030], "rodp")
 # Two halves around the frame, which is a flat tube of 22 x 43 mm there.
@@ -271,6 +272,7 @@ prawn = [clamp, band_, hub]
 for z in (-0.0125, 0.0125):
     for x in (-0.0178, 0.0178):
         prawn.append(cylinder("clampbolt", 0.0034, 0.0024, steel, bevel=0.0005, sides=6, segments=1, smooth=30, axis="x", at=(x, 0.0150, z)))
+bpy.context.view_layer.update()  # Without this all of them count as lying at the origin.
 for o in prawn:
     o.data.transform(turn @ o.matrix_world)
     o.matrix_world = Matrix.Identity(4)

@@ -24,6 +24,8 @@ internal static class PoolStrokeTests
         Ahead();
         NoLead();
         Trials();
+        Feathers();
+        Breaks();
         Jabs();
         Creeps();
         Bridge();
@@ -31,6 +33,7 @@ internal static class PoolStrokeTests
         Hands();
         SteadyHand();
         HighBridge();
+        BallBehind();
         Lost();
         Leaning();
         Settings();
@@ -278,6 +281,73 @@ internal static class PoolStrokeTests
             $"{hands.Stroke.TrialSpeed:0.00} of 0.96 m/s");
     }
 
+    /// <summary>
+    /// Trial strokes that turn just before the ball, while SteamVR guesses 30 ms ahead: as if the hand never turned, and so
+    /// the cue was drawn in the ball. Whoever aims so close must not strike.
+    /// </summary>
+    private static void Feathers()
+    {
+        string wrong = "", found = "";
+        foreach (double lead in new[] { 0, 0.022, 0.030 })
+        {
+            foreach (double speed in new[] { 0.6, 1.0, 1.5 })
+            {
+                foreach (double before in new[] { 0.003, 0.005 })
+                {
+                    int struck = 0, all = 0;
+                    for (int i = 0; i < 90; i++, all++)
+                    {
+                        MadeUpHands hands = Hands(i * 7 + 1, MadeUpHands.Rough / 2);
+                        (hands.Lead, hands.Rate) = (lead, Rates[i % 3]);
+                        double size = 0.05 + 0.05 * speed, turning = speed / size, gap = 0.03 - before;
+                        hands.Forward = time => time < 0.7 ? 0 : gap - size + size * Math.Cos(turning * (time - 0.7)) - gap * Math.Exp(-6 * (time - 0.7));
+                        hands.Until(0.7 + 8 * Math.PI / turning + 0.5); // Four of them.
+                        struck += hands.Strikes.Count > 0 ? 1 : 0;
+                    }
+                    string one = $" {1000 * lead:0} ms {speed} m/s {1000 * before:0} mm: {struck}";
+                    found += lead == 0.030 && speed >= 1 ? one : "";
+                    wrong += struck > 0.05 * all ? one : "";
+                }
+            }
+        }
+        Check("stroke: a trial stroke that ends 3 mm before the ball strikes nothing", wrong == "", wrong == "" ? $"of 90 hands{found}" : wrong);
+    }
+
+    /// <summary>
+    /// A hard stroke with the same guess, and with a far worse one: it strikes, and with its own speed. The hardest that an
+    /// arm can do, and a guess of 50 ms, are taken for a jump of the tracking now and then. Without the mending 84 of 90
+    /// strike at 10 m/s, and with four pictures 89, 90, 83 and 73 from 4 m/s on.
+    /// </summary>
+    private static void Breaks()
+    {
+        string wrong = "";
+        double worst = 0;
+        foreach (double speed in new[] { 3.0, 4, 6, 8, 10 })
+        {
+            foreach (double pictures in new[] { 2, 4 })
+            {
+                int struck = 0;
+                double squares = 0;
+                for (int i = 0; i < 90; i++)
+                {
+                    MadeUpHands hands = Hands(i * 7 + 1, MadeUpHands.Rough / 2);
+                    hands.Rate = Rates[i % 3];
+                    hands.Lead = pictures / hands.Rate;
+                    hands.Until(hands.Swing(speed, Kinds[i / 3 % 3]) + 0.3);
+                    struck += hands.Strikes.Count;
+                    double off = hands.Strikes.Count == 1 ? hands.Strikes[0].Speed / hands.RealSpeed(hands.Strikes[0].At) - 1 : 0;
+                    squares += off * off;
+                }
+                double all = Math.Sqrt(squares / 90);
+                worst = pictures == 2 ? Math.Max(worst, all) : worst;
+                int least = speed == 10 ? pictures == 2 ? 82 : 68 : pictures == 2 ? 90 : 78;
+                wrong += struck >= least ? "" : $" {speed} m/s, {pictures} pictures ahead: {struck}";
+            }
+        }
+        Check("stroke: a hard stroke still strikes, however far ahead its places were guessed", wrong == "" && worst < 0.12,
+            wrong == "" ? $"its speed is off by {100 * worst:0.0} % at the most" : wrong);
+    }
+
     /// <summary>A short push out of standing still, 3 cm to the ball: an arm can do that, and it isn't a jump of the tracking.</summary>
     private static void Jabs()
     {
@@ -513,6 +583,53 @@ internal static class PoolStrokeTests
         Check("stroke: a steep cue strikes only when that is allowed", not.Strikes.Count == 0 && not.View.Solid < 0.6);
     }
 
+    /// <summary>
+    /// A ball anywhere between the bridge and the cue ball: the cue is raised as much as it has to be, never more, and every
+    /// stroke strikes. With 0.8.0 a ball 36 mm beside the line, which the cue all but passes, stood it up to 72 degrees and
+    /// nothing could be struck, and so did one that lay less than a centimetre behind the cue ball.
+    /// </summary>
+    private static void BallBehind()
+    {
+        string wrong = "";
+        int strikes = 0, all = 0;
+        double steepest = 0;
+        for (double behind = 0; behind < 0.215; behind += behind < 0.08 ? 0.0065 : 0.02)
+        {
+            for (double beside = 0; beside <= 0.0451; beside += 0.0025)
+            {
+                MadeUpHands hands = Hands(all + 1);
+                double radius = hands.Radius, apart = Math.Sqrt(behind * behind + beside * beside), least = 1, steep = 0;
+                if (apart < 2 * radius + 0.0003 || behind < radius)
+                {
+                    continue;
+                }
+                var ball = new V3(hands.Ball.x - behind, beside, radius);
+                hands.Scene.Layout.Put(3, ball.x, ball.y);
+                double touch = hands.Swing(2, Kinds[all % 3]);
+                hands.Seen = (input, view, _) =>
+                {
+                    if (view.State == CueState.Planted && input.Shown > 0.45 && input.Shown < touch)
+                    {
+                        double along = V3.Dot(ball - view.Tip, view.Way);
+                        least = along < 0 ? Math.Min(least, Math.Sqrt(V3.Dot(ball - view.Tip, ball - view.Tip) - along * along) - radius) : least;
+                        steep = Math.Max(steep, Math.Asin(-view.Way.z) / Degree);
+                    }
+                };
+                hands.Until(touch + 0.1);
+                all++;
+                strikes += hands.Strikes.Count;
+                steepest = Math.Max(steepest, steep);
+                // 38 mm over the middle of that ball, and at 0.3 of the radius over the middle of the cue ball.
+                double over = Math.Sqrt(Math.Max(0, 0.038 * 0.038 - beside * beside)), needs = Math.Asin(Math.Max(0, Math.Min(1, (over - 0.3 * radius) / behind))) / Degree;
+                bool isRight = hands.Strikes.Count == 1 && least > 0.006 && steep < Math.Max(5, needs + 7)
+                    && Math.Sqrt(Math.Pow(hands.Strikes[0].Side, 2) + Math.Pow(hands.Strikes[0].High, 2)) < 0.45 * radius;
+                wrong += isRight || wrong.Length > 300 ? "" : $" {1000 * behind:0}/{1000 * beside:0} mm: {hands.Strikes.Count}, {steep:0} degrees for {needs:0}, {1000 * least:0.0} mm;";
+            }
+        }
+        Check("stroke: over a ball behind the cue ball it is raised as little as it can be, and always strikes", wrong == "" && all > 150,
+            $"{strikes} of {all}, at the most {steepest:0} degrees{wrong}");
+    }
+
     // ---------- What goes wrong ----------
 
     private static void Lost()
@@ -708,10 +825,13 @@ internal static class PoolStrokeTests
 
     // ---------- After the touch ----------
 
-    /// <summary>A follow-through of 10 to 30 cm, still getting faster, even or slowing down, high and low: never a second touch.</summary>
+    /// <summary>
+    /// A follow-through of 10 to 30 cm, still getting faster, even or slowing down, high and low: never a second touch. A slow
+    /// one stays with the ball, see PoolPushTests.
+    /// </summary>
     private static void Follow()
     {
-        int touches = 0, strokes = 0, drawn = 0, draws = 0;
+        int touches = 0, strokes = 0, drawn = 0, draws = 0, slow = 0;
         double least = 1, most = 0, lowest = 1;
         string wrong = "";
         foreach (double speed in new[] { 0.3, 0.6, 1, 2, 4, 8 })
@@ -723,18 +843,21 @@ internal static class PoolStrokeTests
                 hands.High = hands.Between(-0.3, 0.45) * hands.Radius;
                 hands.Rolling = new MadeUpBall();
                 hands.Scene.IsStrict = i % 5 == 0;
+                hands.Scene.HasSecondTouch = i % 4 != 0;
                 hands.Seen = (input, view, _) => lowest = input.Shown > hands.PlantAt + 0.15 ? Math.Min(lowest, view.Tip.z) : lowest;
                 double touch = hands.Swing(speed, Kinds[i % 3]);
                 hands.Until(touch + 0.7);
                 double through = hands.Forward(touch + 0.7) - 0.03;
                 (least, most) = (Math.Min(least, through), Math.Max(most, through));
                 strokes += hands.Strikes.Count;
-                touches += hands.Touches.Count;
-                wrong += hands.Touches.Count > 0 && wrong.Length < 200 ? $" {speed} {Kinds[i % 3]} {hands.High / hands.Radius:0.0} {hands.Scene.IsStrict}" : "";
+                bool isSlow = speed < 0.9;
+                slow += isSlow ? hands.Touches.Count : 0;
+                touches += isSlow ? 0 : hands.Touches.Count;
+                wrong += !isSlow && hands.Touches.Count > 0 && wrong.Length < 200 ? $" {speed} {Kinds[i % 3]} {hands.High / hands.Radius:0.0} {hands.Scene.IsStrict}" : "";
             }
         }
         Check("stroke: a follow-through never touches twice", touches == 0 && strokes > 500,
-            $"{strokes} strokes of {least * 100:0} to {most * 100:0} cm behind the ball, {touches} touches{wrong}");
+            $"{strokes} strokes of {least * 100:0} to {most * 100:0} cm behind the ball, {touches} touches, {slow} with less than 0.9 m/s{wrong}");
 
         // From a high bridge the cue comes down steeply, and has to stop there.
         for (int i = 0; i < 40; i++)
@@ -761,6 +884,7 @@ internal static class PoolStrokeTests
             hands.High = -0.45 * hands.Radius;
             hands.BridgeBehind = 0.17;
             hands.Rolling = new MadeUpBall { Other = 0.05 + 0.002 * i };
+            hands.Scene.HasSecondTouch = i >= 25; // From 10 cm on.
             double touch = hands.Swing(2 + 0.01 * i, Kinds[i % 3]);
             hands.Until(touch + 1.5);
             touches += hands.Touches.Count;
@@ -791,7 +915,7 @@ internal static class PoolStrokeTests
             {
                 hands.Scene.Layout.Put(1, hands.Ball.x + 0.15 + 0.004 * i, 0);
             }
-            double speed = isDraw ? 1.5 + 0.02 * i : 0.4 + 0.05 * i, touch = hands.Swing(speed, Kinds[i % 3]);
+            double speed = isDraw ? 1.5 + 0.02 * i : 0.9 + 0.045 * i, touch = hands.Swing(speed, Kinds[i % 3]);
             hands.Struck = strike =>
             {
                 run.Start(hands.Scene.Table.Kind, ClothSpeed.Normal, hands.Scene.Layout, strike.Round(), null);
@@ -823,7 +947,7 @@ internal static class PoolStrokeTests
     }
 
     /// <summary>The real balls behind the cue, as the conductor has it: the film is made new with each touch.</summary>
-    private static PoolRun Real(MadeUpHands hands)
+    internal static PoolRun Real(MadeUpHands hands, ShotLog log = null)
     {
         var run = new PoolRun();
         double start = 0;
@@ -835,7 +959,7 @@ internal static class PoolStrokeTests
         }
         hands.Struck = strike =>
         {
-            run.Start(hands.Scene.Table.Kind, ClothSpeed.Normal, hands.Scene.Layout, strike.Round(), null);
+            run.Start(hands.Scene.Table.Kind, ClothSpeed.Normal, hands.Scene.Layout, strike.Round(), log);
             Film();
             start = strike.At - PoolStrike.TouchAt;
             hands.Scene.MayStrike = false;
@@ -1047,7 +1171,7 @@ internal static class PoolStrokeTests
         Check("stroke: whoever draws the ball and takes the cue away soon doesn't touch it either", met == 0 && drawn > 250, $"{met} touches, {drawn} of 300 came back");
     }
 
-    /// <summary>Another ball stands right in front: the cue ball stops, and the cue goes on. Only "Double hits" counts it.</summary>
+    /// <summary>Another ball stands right in front: the cue ball stops, and the cue goes on. Only with "Second touch" it hits again.</summary>
     private static void Double()
     {
         int[] touches = new int[3];
@@ -1058,7 +1182,8 @@ internal static class PoolStrokeTests
                 MadeUpHands hands = Hands(i + 1);
                 hands.Rate = Rates[i % 3];
                 hands.Rolling = new MadeUpBall { Other = 0.030 + 0.0005 * i };
-                hands.Scene.IsStrict = kind == 1;
+                hands.Scene.HasSecondTouch = kind == 1;
+                hands.Scene.IsStrict = kind != 1; // That only says whether it is a foul.
                 if (kind == 2)
                 {
                     // He even gets faster after it. The ball stands at the other one before that.
@@ -1069,7 +1194,7 @@ internal static class PoolStrokeTests
                 touches[kind] += hands.Touches.Count > 0 ? 1 : 0;
             }
         }
-        Check("stroke: a double hit counts with the setting, and only with it", touches[0] == 0 && touches[1] >= 55 && touches[2] == 0,
+        Check("stroke: there is a second touch with the setting, and only with it", touches[0] == 0 && touches[1] >= 55 && touches[2] == 0,
             $"{touches[0]}, {touches[1]} and {touches[2]} of 60");
     }
 

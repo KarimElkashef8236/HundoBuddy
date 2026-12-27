@@ -8,7 +8,7 @@ internal struct CueHabits
 {
     public LineHelp Line;
     public SteadyHelp Steady;
-    public bool MayJump, IsOneHanded, DoesChalkCount;
+    public bool MayJump, HasSecondTouch, IsOneHanded, DoesChalkCount;
 }
 
 /// <summary>
@@ -86,7 +86,7 @@ internal sealed class MyCue
             _strike = strike;
             _hasDiary = HasStruck = true;
             StruckWith = strike.Speed;
-            double slips = CueChalk.Slips(strike.Friction) * (Scene.Table.Radius + Scene.Table.TipRadius);
+            double slips = CueChalk.Slips(strike.Friction) * (Scene.Table.Radius + CueKinds.Of(Scene.Table.Kind, strike.Cue).TipRadius);
             IsMiscue = strike.Side * strike.Side + strike.High * strike.High >= slips * slips;
         }
         if (_stroke.TryTouch(out PoolTouch touch))
@@ -111,6 +111,7 @@ internal sealed class MyCue
             Restart();
             _match = match;
             Scene.Table = table;
+            Scene.Cue = CueKind.Usual;
         }
         Chalk.Counts = habits.DoesChalkCount;
         Scene.Layout.CopyFrom(match.Layout);
@@ -119,10 +120,22 @@ internal sealed class MyCue
         Scene.IsOneHanded = habits.IsOneHanded;
         Scene.Steady = habits.Steady;
         Scene.Friction = Chalk.Friction;
+        Scene.HasSecondTouch = habits.HasSecondTouch;
         Scene.IsStrict = rules.IsStrict;
         Scene.IsPractice = rules.Game == PoolGame.Practice;
         Scene.Rolls = match.Moment is PoolMoment.Shot or PoolMoment.Waits ? _rolls : null;
         _input.IsReady &= mayPlay;
+    }
+
+    /// <summary>I take the next cue: for playing, for jumps, for the break. Not while the bridge stands.</summary>
+    public bool TryNextCue()
+    {
+        if (IsPlanted)
+        {
+            return false;
+        }
+        Scene.Cue = PoolArt.Held[(Array.IndexOf(PoolArt.Held, Scene.Cue) + 1) % PoolArt.Held.Length];
+        return true;
     }
 
     private bool Rolls(double shown, out V3 place)
@@ -185,7 +198,7 @@ internal sealed class MyCue
 
     internal static CueMessage ToMessage(in CueView view, bool isLeft) => new()
     {
-        Tip = view.Tip, Way = view.Way, State = view.State, IsLeft = isLeft, Fist = (view.Tip - view.Grip).Len,
+        Tip = view.Tip, Way = view.Way, State = view.State, Cue = view.Cue, IsLeft = isLeft, Fist = (view.Tip - view.Grip).Len,
     };
 
     /// <summary>And my other hand and my eyes.</summary>

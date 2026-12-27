@@ -44,6 +44,7 @@ internal sealed class TablePlan
 
     /// <summary>Of a ball.</summary>
     public double Radius { get; private set; }
+    /// <summary>Of the cue that one plays with here. For the others see <see cref="LengthOf"/>.</summary>
     public double CueLength { get; private set; }
 
     /// <summary>The radius of the tip's round front.</summary>
@@ -52,6 +53,11 @@ internal sealed class TablePlan
     /// <summary>"Behind the line" is -x of this. Snooker's D has its middle on it, and a radius above 0.</summary>
     public double LineX { get; private set; }
     public double DRadius { get; private set; }
+
+    /// <summary>A cue for jumps is as short as the rules allow, 40 inches, on every table.</summary>
+    public double LengthOf(CueKind cue) => cue == CueKind.Jump ? JumpCue : CueLength;
+
+    private const double JumpCue = 1.02;
 
     /// <summary>Whether that line is drawn on the cloth.</summary>
     public bool IsLineDrawn { get; private set; }

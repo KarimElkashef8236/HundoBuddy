@@ -6,7 +6,8 @@ namespace HundoBuddy.Pool;
 
 /// <summary>
 /// The numbers of each table and cloth for the physics. They lie inside the plugin as text (data/tables.txt), written by
-/// the model in Python that they were found with.
+/// the model in Python that they were found with. The cushions of the two pool tables were fitted later, to high-speed
+/// films and to what players know: tests/Pool/PoolCushionTests.cs has the numbers.
 /// </summary>
 internal static class TableBodies
 {

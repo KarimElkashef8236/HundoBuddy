@@ -25,6 +25,7 @@ internal static class SoundStock
     public const string SwitchOn = "switch on", SwitchOff = "switch off", Button = "button", Knob = "knob";
     public const string Clamp = "clamp";                                      // Steel on steel, large. Heard from afar.
     public const string CueIn = "cue in", CueOut = "cue out", Chalk = "chalk"; // At the rack of the pool table.
+    public const string Shutter = "shutter", Tick = "tick", Thump = "thump", Refuse = "refuse"; // At the terminals of the lockers.
     internal const string Leather = "leather", Tube = "tube";                 // Parts for PoolBank.
 
     private sealed class Kind

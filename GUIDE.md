@@ -5,6 +5,8 @@ button under your middle finger, "trigger" the one under your index finger. Ever
 **HundoBuddy** page in the game's options.
 
 - [Aboard the Cyclops](#aboard-the-cyclops)
+- [The terminals of the lockers](#the-terminals-of-the-lockers)
+- [The ship's radio](#the-ships-radio)
 - [In and on vehicles](#in-and-on-vehicles)
 - [Tools and things in your hands](#tools-and-things-in-your-hands)
 - [Table tennis](#table-tennis)
@@ -12,6 +14,7 @@ button under your middle finger, "trigger" the one under your index finger. Ever
 - [The two of you](#the-two-of-you)
 - [Creatures](#creatures)
 - [What isn't new](#what-isnt-new)
+- [Voices and privacy](#voices-and-privacy)
 
 ## Aboard the Cyclops
 
@@ -22,15 +25,135 @@ button under your middle finger, "trigger" the one under your index finger. Ever
 | Take the wheel from a friend | Close a grip on the rim of the wheel while you stand by the seat, tap the pilot's shoulder, or click the seat. When they let go or get up, you sit down by yourself |
 | Give the wheel away | When you are asked, take both hands well off the wheel for a second, or get up. To keep it, just carry on |
 | Leave through the dive hatch | Close a grip on the wheel of the lower hatch and turn it about half a round |
-| Find something in the lockers | Touch it in the list on the wall of the lower deck. The lockers that hold it light up for 15 seconds, and a line leads to the nearest |
+| Find, take or put away something | Use one of the three [terminals of the lockers](#the-terminals-of-the-lockers) |
+| Craft or build with what is in the lockers | Just do it aboard: your bag is used first, then the lockers. The recipe says how many come from there. Outside, and at the mobile vehicle bay, only your bag counts |
 | Get your own bunk | Touch the name plate at the head of a bed. You then join there and wake up there. Press twice to give it up |
 | End the evening | Rest both open hands on the wheel for three seconds while nobody steers, or sleep in the ship's beds together. When all have pressed "Good night", the ship stops and you read how the evening was |
 | Park a vehicle on the hull | Drive a Seamoth or Prawn Suit next to the front or back of the ship until its outline glows, slow down, and get out as usual when the text says so. Four fit, besides the one in the bay. Every player needs HundoBuddy 0.7.0 for this |
 | Talk to a friend outside | Look at the small bar at the upper right of the helm's window: name, depth and air. Press it to see through their eyes, and press on the picture to mark a place for both of you |
-| Hear music | Press the buttons on the radio beside the pilot's seat. For your own music, put ogg, mp3 or wav files into `BepInEx/config/HundoBuddy-Music`. They are never sent, so a friend only hears them if they have the same file. If you stream, music from the shop can get your video blocked |
+| Hear music, or watch videos together | Use the [ship's radio](#the-ships-radio) |
 | Play a table game | Lay an open hand flat on a bar table, desk or lab counter for a second. Noughts and crosses, four in a row, or rock, paper, scissors |
 | Put a piece down | Close a grip on a cross, ring or disc in your own tray, hold it over a square or at a column of the frame, and open your hand. Let go anywhere else, and it flies back to the tray. You can also touch the square or column with a finger, or point at it with the right hand and pull a trigger |
 | Hatch an egg | Put it into an aquarium that stands in the ship, like a fish. Point at the aquarium to see how long it takes |
+
+## The terminals of the lockers
+
+One hangs on the lower deck across from the lockers, one on the bridge behind the pilot's seat, one in the room behind the
+bridge, beside the doorway to the middle room. If you build something where one hangs, it moves to a free place nearby. The one
+you stand at lights up.
+
+Press with a fingertip, or point with the laser and pull the trigger. On a monitor, look at it and click. Taking hold of
+things in the alcove needs VR; on a monitor, click the alcove, and one goes into your bag.
+
+| You want to | Do this |
+|---|---|
+| Find something | Touch its picture. The tabs above show only one kind of thing, the arrows below turn the page, and "Bag" shows your bag |
+| Take one in your hand | Touch its picture, reach into the alcove on the right, and close your grip. Your other hand can take one more |
+| Take some into your bag | Touch its picture, then "Take 1" or "Take 5" |
+| Put one thing away | Hold it in the alcove for a moment, or let go of it there. For a tool, close or open your grip there |
+| Put your bag away | Press the big orange button, PUT ALL AWAY. It goes on by itself when you walk off, but stops when you leave the ship |
+| Get it back | "Undo", within a minute |
+| Put away all you have of one thing | Touch its picture, then "Put back" |
+| Keep something with you for good | Touch its picture, then "Keep mine". The big button leaves these in your bag from then on. Press it again to end that |
+| See which locker it is in | "Where is it?" The lockers that hold it light up for 15 seconds, and a line leads to the nearest |
+| Get what you need to build something | Pin the recipe in the PDA, then press "Get parts" |
+| Decide what goes where | Write it on a wall locker: the name of a thing, such as COPPER, or a kind, such as RAW, PARTS, FOOD, POWER, TOOLS, LIFE or BUILD. Without labels, things go to where most of the same are |
+| Keep a locker to yourself | Begin its label with Private or Mail. The terminals don't show what is in it, and nothing takes from it, crafting included |
+
+What stays with you when you press the big button: tools, what you hold or have in a quick slot, first aid kits, two each of
+water, food, batteries and power cells, and what you said to keep.
+
+An orange "only" means that it is running low for two people. The light around the big button is white when it is
+ready, blue while things are being moved, orange when the lockers are nearly full, and red when they are full. What is in a
+docked vehicle or a machine is counted, but you have to take it out by hand.
+
+## The ship's radio
+
+It stands left of the pilot's seat. In VR, press its keys and the lines of its list with a fingertip, or point with the laser
+and pull the trigger. To turn a knob, close your grip on it. On a monitor, look at a key, a line or one side of a knob, and
+click.
+
+| You want to | Do this |
+|---|---|
+| Hear music, everybody aboard the same | **Play**, or press a line in the list. **More** turns the page. **Next** and **Stop** work for everybody, too |
+| Make it louder or quieter | The left knob, only for you |
+| Go through everything there is | The right knob. In the lists of YouTube and of your own music, the line **Other music** leads back to the rest |
+| Play your own files | Put ogg, mp3 or wav files into `BepInEx/config/HundoBuddy-Music`. They are never sent, so a friend only hears them if they have the same file |
+| Hear your own Spotify, only you | Press **Music on this PC (Spotify)**, the first line of the list. It goes on where Spotify stopped |
+| Play YouTube for everybody | Press **YouTube**, the second line, then a song |
+
+If you stream or record, songs that aren't the game's can get your video blocked.
+
+### Spotify
+
+- **Play**, **Stop**, **Next** and the left knob now work for Spotify, or for a browser if Spotify isn't open. The list has
+  **Song before**, the programs to choose from, and **Open Spotify**.
+- If Spotify doesn't start, press Play in Spotify itself once.
+- Your friend reads that you listen to your own music, not what it is.
+- When you leave the ship, the music pauses, and it goes on when you are back. What you start or stop in Spotify itself stays
+  as you did it.
+- It gets quieter as you walk to the stern, behind bulkheads, in alarms and when somebody speaks. A browser gets quieter with
+  all its tabs. Afterwards everything is as loud as before. If the game crashed and your music is too quiet, start the game
+  once more.
+- **To hear the same song together,** start a Jam in Spotify, with Premium for both of you, and press Music on this PC in both
+  games. Or play it from YouTube, which needs no account.
+
+### YouTube
+
+You both need HundoBuddy 0.9.0 for this. Everybody aboard sees and hears the same second of the same video.
+
+| You want to | Do this |
+|---|---|
+| Play a song of the list | Press it. What plays for everybody goes on until then. **Play** goes on where the last one was stopped, or begins with the first |
+| Play another one | Copy its link in your browser, then press **Paste a link**. Videos, shorts, live streams, YouTube Music and public playlists work. The last 12 links stay at the top of the list |
+| Have your own list | Write links into `BepInEx/config/HundoBuddy-youtube.txt`, one on each line. A name may follow after a space. The file is there once you have pressed YouTube |
+| Listen after a No, or after you closed its window | Press the first line of the list: **Listen too**, or **Open YouTube again**. Your friend notices nothing of it |
+
+- It runs in a small window of its own behind the game. Don't close it while you listen. It closes by itself a minute after
+  the radio stops, and with the game.
+- It needs Microsoft Edge or Google Chrome, but not your own browser, its tabs or your account. So you aren't signed in, and
+  YouTube Premium doesn't count there.
+- After a song comes the next one of its playlist, or of the list. If a video may only be watched on YouTube itself, the radio
+  says so and goes on with the next one.
+- An advert may be longer for you than for your friend. Then you miss a bit, and you are back in step right after it.
+- When you leave the ship, the video waits, and it goes on in step with your friend's when you are back.
+- The radio of a friend with HundoBuddy 0.8.0 is off meanwhile. The game tells you once.
+- Please don't play videos that are made for kids. The radio can't tell which ones are, and YouTube has rules of its own for
+  them.
+
+### The screens
+
+They come out when a video starts and are gone when nothing plays.
+
+- **At the helm,** on a swing arm left of the pilot's seat. In VR, close a grip on one of the bars at its sides and pull it
+  where you want it. It stays there and turns to you. Your friend's stands where they want it.
+- Or point at it and pull the trigger, and it goes to its next place: nearer, further back for when you stand behind the seat,
+  one that suits sitting and standing, folded away, and back beside the pilot. On a monitor, click on it. From the seat, look
+  as far to the left as you can.
+- **On a wall:** a larger one in the room behind the bridge or on the bridge, where you haven't built anything. If all three
+  places are taken, there is none.
+- **At table tennis and pool:** one at each end of the dark hall and of the games room. With the Cyclops around you there is none
+  beside the table.
+
+Without the screens there is no YouTube on the radio, because its rules want the video to be seen. Their setting is
+Video screens, on the same page as the radio's.
+
+### What you agree to
+
+The first time, the radio asks on a page of its own, with the keys **OK** and **No**. Until you press OK, nothing of YouTube is
+opened or loaded, also when a friend starts a video. With OK you agree to [YouTube's terms](https://www.youtube.com/t/terms),
+and [Google's privacy policy](https://policies.google.com/privacy) applies, because the radio uses YouTube API Services: your PC then
+talks to YouTube as if you had opened the video in a browser, so Google gets your internet address and sets cookies.
+
+After a No it doesn't ask again by itself until the next evening. To take an OK back: Options, HundoBuddy, Cyclops,
+YouTube agreed.
+
+- **What your friend gets:** the link of the video or playlist and the second at which it began, through your own Nitrox
+  session. The makers of HundoBuddy get nothing.
+- **What stays on your PC:** the links you paste, with the names of the videos for up to 30 days, in
+  `BepInEx/config/HundoBuddy-youtube-pasted.txt`, and what the player's window needs, with YouTube's cookies, in
+  `%LOCALAPPDATA%\HundoBuddy`, in the folders that begin with `youtube`. You can delete both while the game isn't running.
+- Nothing is downloaded, recorded or cut out of YouTube.
 
 ## In and on vehicles
 
@@ -108,15 +231,18 @@ it.** The hand that takes the cue is the "cue hand", the other one is the "bridg
 
 | You want to | Do this |
 |---|---|
-| Play | Close a grip on a cue at the games wall in the Cyclops's middle room. Your friend takes the other cue, and you share the balls that are there |
+| Get the table | You don't build or craft anything: every Cyclops has it. From the bridge, walk to the stern through two doorways into the middle room, and turn round: two cues hang on the wall beside the doorway, over the folded table tennis table. If something is built there, they hang elsewhere in that room |
+| Play | Close a grip on a cue, and the table is there. Your friend takes the other cue, and you share the balls. You both need HundoBuddy 0.9.0 for that |
 | Use the small panel beside you | Touch a button with a finger of your bridge hand. If the panel isn't where you are, hold Y or B for a bit more than half a second, and it comes to you, on the side of your cue hand. When it is there already, the same opens the game's menu. Neither happens while the bridge stands |
-| Choose a game | "Other games", then the game, then "With my friend" or the computer, then "Start". Snooker has "6 reds", "10 reds" and "15 reds", other games a "Small table" and a "Large table" |
+| Choose a game | "Other games", the game, who you play with, then "Start". With your friend at the table that is "With my friend", otherwise "Computer: easy", "Computer: normal" or "Computer: hard". Before "Start" you can choose a "Small table" or a "Large table", in snooker also "6 reds", "10 reds" or "15 reds". Blackball has only one table |
 | Get to your shot | Look at the ball you want and press X or A of your cue hand: you stand behind the cue ball. Press again for the next ball. The stick of your bridge hand walks, and that of your cue hand turns you |
 | Bend down | X or A of your bridge hand, and the same again to stand up. The stick of your cue hand, up or down, moves you a little. Really bending down works, too |
 | Aim | Hold the bridge hand over the cloth behind the cue ball and hold its trigger: now the bridge stands still. With its grip held as well, the bridge is as high as your hand |
-| Strike | Draw your cue hand back, and move it forward through the ball. The cue does what your hand does. Nothing happens while you only aim and swing |
+| Strike | Draw your cue hand back, and move it forward through the ball. The cue does what your hand does, and a slow hand pushes the ball along. Nothing happens while you only aim and swing |
+| Take another cue | Give Y or B of your cue hand a short press, or press "Cue: playing" on the panel. After the playing cue comes the short jump cue, then the black break cue, then the playing cue again. It doesn't work while the bridge stands. Your friend sees which one you hold, and every match begins with the playing cue |
 | Give the ball spin | Strike it beside its middle. High: it runs on. Low: it comes back. Left or right: it leaves the cushion another way. The dot beside the ball shows where you will hit; when it is red, the tip slips. In practice and with the setting Double hits, take the cue away before the ball comes back, or it stops at the tip |
-| Jump over a ball | Bring your bridge hand close to the ball and close its grip, so that the bridge is as high as your hand. Lift your cue hand high, so that the cue points steeply down, and strike hard |
+| Play off a cushion | A ball that rolls straight into one comes back with a bit more than half its speed. Side spin takes it further along the rail, by up to two and a half of the marks on the rail. A soft ball along the rail falls into the corner more easily than a hard one |
+| Get over a ball or a cushion | Lift your cue hand: your bridge hand rises onto its fingers by itself, and the cue still points at the ball. To point a steep cue high or low, hold the grip of your bridge hand as well |
 | Reach a far ball | Pull the trigger of your bridge hand beside the table: the cue lies on a rest |
 | Put the cue ball down | After a foul of your friend, hold the trigger of your bridge hand at the ball and move it. It only goes where the rules allow |
 | Say which pocket | Point the cue at it and pull the trigger of your cue hand. You only need that when the board asks for it. A colour in snooker is named the same way |
@@ -130,10 +256,28 @@ it.** The hand that takes the cue is the "cue hand", the other one is the "bridg
 | Look on | Stand near the table without a cue, with or without a headset. You see the balls, the cues and the board |
 | Practise | "Practice". Take any ball with your bridge hand and put it anywhere, or beside the table to put it away. "Undo", "Same shot" and "New rack" help |
 | See the table from above | "View from above" |
-| Raise or lower the table | "Table lower" and "Table higher". It counts for you alone |
+| Raise or lower the table | "Table lower" and "Table higher": press "More" twice. It counts for you alone |
 | Play somewhere else | "Room: dark hall", right below the panel. Each press goes on to the next one: your Cyclops, then the games room. Only you see it, and the game goes on. A table of 9 feet or more is tight in the Cyclops |
-| Play table tennis instead | "Table tennis". Your friend is asked, and you both go over. From there it is "Play pool" |
+| Play table tennis instead | "Table tennis", behind "More" or after a match. Your friend is asked, and you both go over. From there it is "Play pool" |
 | Stop | "Leave". A match that isn't finished is kept until you leave the session: come back, and it goes on |
+
+### How to play the shots
+
+Choose "Practice" and use "Same shot" to try each of them a few times. With the bridge on the cloth, your cue hand says where
+the tip goes: lower that hand and it points high, lift it a little and it points low. The dot beside the ball shows it.
+
+| Shot | In VR |
+|---|---|
+| Stun: the cue ball stops where it hit | Lift your cue hand a little until the dot is just below the middle, and strike firmly. The farther the other ball, the lower or the harder |
+| Follow: it runs on | Lower your cue hand until the dot is high, and go on through the ball |
+| Draw: it comes back | Lift your cue hand until the dot is low but not red, strike fast, and go on through the ball. Begin with a ball half a metre away. Lifted further, the bridge rises and the cue points at the middle again |
+| Side: it leaves the cushion another way | Move the bridge hand a little to one side, not only the cue hand, so that the cue still points where you aim. Struck on its right, the ball turns to the right at the cushion. It starts a little to the left of your aim, so allow for that |
+| Masse: a curve round a ball | Lift your cue hand until the cue points about halfway down, and strike beside the middle: right for a curve to the right. The steeper and the softer, the sooner it turns |
+| Jump: over a ball | Take the jump cue: "Cue: jump". Stand the bridge behind the cue ball, lift your cue hand until the cue points about halfway down, and strike the middle of the ball fast and short, as if you threw a dart. The ball in the way should be at least 25 cm off. The long cue hardly gets over anything so near |
+| Break: open the rack | Take the break cue: "Cue: break". Hold it level, strike the middle, and as fast as you still hit it cleanly |
+
+A cue that goes on when a ball right in front has stopped the cue ball hits it twice, as on a real table. If you don't want
+that, turn off Second touch in the settings.
 
 With only one controller you can still play: its trigger lays the cue on a rest, and the end of the cue presses the
 panel. To move the cue ball, to walk and to say which pocket, you need both.

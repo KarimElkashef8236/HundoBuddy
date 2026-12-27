@@ -349,7 +349,7 @@ def castor(name, at, turn):
     tyre = [(0.034, -0.0145), (0.0460, -0.0145), (0.0500, -0.0080), (0.0500, 0.0080), (0.0460, 0.0145), (0.034, 0.0145)]
     hub = [(0, 0.0150), (0.0100, 0.0150), (0.0115, 0.0110), (0.0300, 0.0095), (0.0345, 0.0135)]
     o = [lathe(name + "t", tyre, rubber, sides=28, axis="x", at=(0, off, wheel), parent=g)]
-    o += [lathe(name + f"h{side}", hub, shell, sides=14, axis="x", at=(0, off, wheel), turn=(0, 0, 90 - 90 * side), parent=g) for side in (-1, 1)]
+    o += [look_out(lathe(name + f"h{side}", hub, shell, sides=14, axis="x", at=(0, off, wheel), turn=(0, 0, 90 - 90 * side), parent=g), (1, 0, 0)) for side in (-1, 1)]
     for side in (-1, 1):
         cheek = plate(name + f"f{side}", round_profile([(off - 0.014, wheel - 0.014), (off + 0.014, wheel - 0.014), (off + 0.014, wheel + 0.010), (0.020, 0.112), (-0.022, 0.112), (-0.022, 0.095)], [0.012, 0.012, 0.008, 0, 0, 0.006], 2), 0.003, frame, parent=g)
         cheek.rotation_euler = (math.radians(90), 0, math.radians(90))

@@ -32,6 +32,7 @@ internal static partial class PoolTwoPlayers
         Practice();
         BothStrike();
         WithTheReferee();
+        ByHand();
     }
 
     private static void Check(string name, bool ok, string detail = "") => Program.Check("pool, two PCs: " + name, ok, detail);

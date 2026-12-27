@@ -112,7 +112,7 @@ internal static class ShotLogTests
         Is("scratch without a ball", Play(T, Lay((0, 0.5, pocket.MouthY - (pocket.MouthX - 0.5))), Strike(1, 1, 1.5)), "first -, rail before, scratch");
         Is("the first ball is behind the line", Play(T, Lay((0, -0.9, 0), (3, -0.7, 0)), Strike(1, 0, 0.8)), "first 3, behind the line");
         Is("a ball behind the line, by way of the foot cushion", Play(T, Lay((0, -0.75, 0.1), (3, -0.75, 0)), Strike(1.918, -0.05, 2.6)),
-            "first 3, driven 3, rail after");
+            "first 3, driven 3, cue rails 1, rail after");
 
         // Touching balls.
         Is("into the touching ball", Play(T, Lay((0, 0, 0), (3, 2 * r, 0)), Strike(1, 0, 0.5)), "first 3, moved 3");

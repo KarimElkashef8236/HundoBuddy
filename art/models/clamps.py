@@ -10,7 +10,7 @@ closes a jaw, from its pin on the beam towards +x, and from its pin on the jaw t
 Every part has a simpler one, "Far" and its name, for whoever is further off than HullClamps shows the fine ones: the same
 outline and paint, no bolts, no bevels, and dark fields where the holes are.
 """
-import math, os, sys
+import json, math, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "kit"))
 from hbkit import *
 import hbkit
@@ -130,7 +130,7 @@ def beam(kind):
             parts.append(upright(plate(f"lug{s}{y}", lug, 0.014, paint), y))
         parts.append(cylinder(f"lugpin{s}", 0.013, 0.122, steel, sides=6, axis="y", at=(s * (half + PIN[0]), 0, PIN[1])))
     parts += [
-        lathe("cup", [(0.145, 0.080), (0.150, 0.086), (0.150, 0.112), (0.128, 0.128), (0.122, 0.192), (0.100, 0.197)], paint, sides=20),
+        lathe("cup", [(0.070, 0.080), (0.145, 0.080), (0.150, 0.086), (0.150, 0.112), (0.128, 0.128), (0.122, 0.192), (0.100, 0.197)], paint, sides=20),
         lathe("cupring", [(0.1275, 0.140), (0.1310, 0.143), (0.1290, 0.170), (0.1245, 0.173)], orange, sides=20),
         lathe("ball", [(0.104 * math.cos(a), BALL + 0.104 * math.sin(a)) for a in (0.2, 0.55, 0.9, 1.25, math.pi / 2)], chrome, sides=20),
     ]
@@ -186,11 +186,11 @@ for r in (0.062, 0.110):
     ribs += [(r - 0.006, -FACE), (r - 0.003, -FACE + 0.009), (r + 0.003, -FACE + 0.009), (r + 0.006, -FACE)] if r < 0.1 else [(r - 0.002, -FACE), (r + 0.007, -FACE + 0.004), (r + 0.011, -FACE + 0.013), (r + 0.011, -FACE + 0.026), (r + 0.004, -FACE + 0.031)]
 pad = [
     lathe("rubber", [(r, x) for r, x in ribs], rubber, sides=20, axis="x"),
-    lathe("back", [(0.116, -FACE + 0.030), (0.110, -FACE + 0.041), (0.048, -FACE + 0.049), (0.034, -0.020)], paint, sides=16, axis="x"),
+    lathe("back", [(0.116, -FACE + 0.030), (0.110, -FACE + 0.041), (0.048, -FACE + 0.049), (0.034, -0.020), (0.018, -0.020)], paint, sides=20, axis="x"),
     sphere("ball", 0.034, chrome, sides=8, rings=5),
 ]
 for o in pad[:2]:
-    fix_normals(o)
+    look_out(o)
 for k in range(3):
     t = math.radians(120 * k + 90)
     pad.append(cylinder(f"b{k}", 0.012, 0.012, steel, sides=6, segments=1, smooth=30, axis="x", at=(-FACE + 0.045, 0.086 * math.cos(t), 0.086 * math.sin(t))))
@@ -247,9 +247,9 @@ def far_beam(kind):
             parts.append(upright(plate("ear", ear, 0.032, paint), y * 1.05))
         lug = [(s * (half + PIN[0] - 0.055), 0.066), (s * (half + PIN[0] + 0.055), 0.066), (s * (half + PIN[0] + 0.024), 0.140), (s * (half + PIN[0] - 0.024), 0.140)][::s]
         parts.append(upright(plate("lug", lug, 0.108, paint)))
-    parts += [lathe("cup", [(0.150, 0.086), (0.150, 0.112), (0.127, 0.136)], paint, sides=10),
-              lathe("cupring", [(0.130, 0.136), (0.130, 0.172)], orange, sides=10),
-              lathe("cuptop", [(0.124, 0.172), (0.108, 0.197)], paint, sides=10),
+    parts += [lathe("cup", [(0.070, 0.086), (0.150, 0.086), (0.150, 0.112), (0.130, 0.136)], paint, sides=10),
+              lathe("cupring", [(0.130, 0.136), (0.130, 0.172), (0.120, 0.174)], orange, sides=10),
+              lathe("cuptop", [(0.124, 0.172), (0.098, 0.197)], paint, sides=10),
               lathe("ball", [(0.102, 0.190), (0.066, 0.250), (0.0, 0.274)], chrome, sides=10)]
     return join("FarBeam" + kind, parts)
 
@@ -281,9 +281,9 @@ for name, r, mat, gland in (("Tube1", 0.094, white, orange), ("Tube2", 0.073, ch
     far.append(join("Far" + name, [lathe("t", [(r, TUBE), (r, 0.054)], mat, sides=8), lathe("g", [(r, 0.056), (r + 0.010, 0.048), (r + 0.010, 0.010), (r - 0.018, 0.0)], gland, sides=8)]))
 far += [far_beam("Moth"), far_beam("Suit"), far_jaw("Moth"), far_jaw("Suit")]
 far_pad = [lathe("rubber", [(0.0, -FACE + 0.002), (0.108, -FACE), (0.121, -FACE + 0.013), (0.114, -FACE + 0.031)], rubber, sides=10, axis="x"),
-           lathe("back", [(0.115, -FACE + 0.031), (0.048, -FACE + 0.049), (0.034, 0.0), (0.0, 0.032)], paint, sides=10, axis="x")]
+           lathe("back", [(0.114, -FACE + 0.031), (0.048, -FACE + 0.049), (0.034, 0.0), (0.0, 0.032)], paint, sides=10, axis="x")]
 for o in far_pad:
-    fix_normals(o)
+    look_out(o)
 far.append(join("FarPad", far_pad))
 far.append(join("FarRamBody", [lathe("barrel", [(0.0, -0.026), (0.031, -0.024), (0.032, 0.284), (0.035, 0.324), (0.0, 0.328)], white, sides=6, axis="x")]))
 far.append(join("FarRamRod", [lathe("rod", [(0.0165, -0.300), (0.0165, -0.028), (0.024, -0.024), (0.0, 0.025)], chrome, sides=6, axis="x")]))
@@ -298,4 +298,7 @@ if "shape" in ARGS:
     print("HB triangles", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == "MESH"})
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(folder, "clamps-shape.blend"), compress=True)
 else:
-    finish("clamps", size=1024, samples=96, materials={"moves": "moves", "holds": "holds"}, objs=baked, apart=baked)
+    folder = finish("clamps", size=1024, samples=96, materials={"moves": "moves", "holds": "holds"}, objs=baked, apart=baked)
+    looks = {"main": {"kind": 0, "set": "main", "quality": 82, "quality_data": 75, "quality_normal": 82}, "moves": {"kind": 1, "set": "", "color": [1.0, 0.50, 0.06, 1.0]},
+             "holds": {"kind": 1, "set": "", "color": [0.30, 1.0, 0.42, 1.0]}}
+    json.dump(looks, open(os.path.join(folder, "looks.json"), "w"), indent=1)

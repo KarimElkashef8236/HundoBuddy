@@ -325,6 +325,14 @@ internal static class PoolWords
 
     // ---------- Names ----------
 
+    /// <summary>For whoever has just taken it.</summary>
+    public static string Cue(CueKind cue) => cue switch
+    {
+        CueKind.Jump => "Jump cue: lift your cue hand and strike.",
+        CueKind.Break => "Break cue: hard and lively.",
+        _ => "Playing cue",
+    };
+
     private static readonly string[] Helps = new string[3 * 2 * 3];
 
     /// <summary>"cue line, tip dot", so that both know how the other one plays.</summary>

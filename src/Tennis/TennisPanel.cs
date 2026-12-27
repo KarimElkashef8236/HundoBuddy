@@ -452,7 +452,7 @@ internal static class TennisPanel
     private static void DrawRing()
     {
         float held = TennisHands.MenuHeld;
-        bool isHeld = held > 0.05f; // Not for every short press.
+        bool isHeld = held > 0.25f; // Not for every short press.
         if (_ringThing.activeSelf != isHeld)
         {
             _ringThing.SetActive(isHeld);

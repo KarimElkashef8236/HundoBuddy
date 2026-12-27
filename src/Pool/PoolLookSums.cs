@@ -194,7 +194,7 @@ internal static class PoolLookSums
     /// <summary>How much thicker half of a cue gets in each metre from its tip.</summary>
     internal const float CueGrows = 0.0055f;
 
-    // Metres from the tip, and half of the thickness there, of both models (art/models/cues.py).
+    // Metres from the tip, and half of the thickness there, of both kinds of models (art/models/cues.py).
     private static readonly float[] PoolCueAt = { 0f, 0.33f, 0.71f, 0.90f, 1.05f, 1.35f, 1.42f },
         PoolCueHalf = { 0.0065f, 0.0065f, 0.0106f, 0.0119f, 0.0134f, 0.0155f, 0.0157f };
     private static readonly float[] SnookerCueAt = { 0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f, 1.25f, 1.4478f },
@@ -202,10 +202,10 @@ internal static class PoolLookSums
 
     /// <summary>Half of the thickness of the cue that is drawn at a table.</summary>
     /// <param name="fromTip">Metres.</param>
-    public static float CueHalf(TablePlan table, double fromTip)
+    public static float CueHalf(TablePlan table, CueKind cue, double fromTip)
     {
-        float at = (float)fromTip / PoolArt.CueStretch(table.Kind);
-        return table.Balls is BallSet.Snooker or BallSet.Blackball ? Along(SnookerCueAt, SnookerCueHalf, at) : Along(PoolCueAt, PoolCueHalf, at);
+        float at = (float)fromTip / PoolArt.CueStretch(table.Kind, cue);
+        return PoolArt.IsThin(table, cue) ? Along(SnookerCueAt, SnookerCueHalf, at) : Along(PoolCueAt, PoolCueHalf, at);
     }
 
     private static float Along(float[] at, float[] value, float wanted)

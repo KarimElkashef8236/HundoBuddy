@@ -219,7 +219,9 @@ for i in range(count):
         path = [bag_point(r, i - (way if r % 2 else 0), r % 2 == 1) for r in range(rows + 1)]
         bag.append(weigh(sweep("strand", path, strand, netting, up=(0, 1, 0), caps=False, smooth=180), 0.25))
 floor_ring = [bag_point(rows, i, False) for i in range(count)]
-bag.append(weigh(from_mesh("bottom", floor_ring + [Vector((BAG_X, BAG_Y + 0.040, BAG_H - 0.318))], [(i, (i + 1) % count, count) for i in range(count)], cloth), 0.4))
+floor_ring.append(Vector((BAG_X, BAG_Y + 0.040, BAG_H - 0.318)))
+for way in (1, -1):  # Seen through the net from above, and from below.
+    bag.append(weigh(from_mesh("bottom", [p + Vector((0, 0, 0.0003 * way)) for p in floor_ring], [(i, (i + 1) % count, count)[::way] for i in range(count)], cloth), 0.4))
 for x, z, dy, m in ((-0.052, 0.250, 0.006, ball_orange), (-0.004, 0.262, -0.008, ball_white), (0.046, 0.252, 0.008, ball_white), (-0.026, 0.212, -0.004, ball_white), (0.024, 0.214, 0.006, ball_orange)):
     bag.append(weigh(sphere("ball", 0.020, m, sides=10, rings=6, at=(BAG_X + x, BAG_Y + 0.040 + dy, BAG_H - z)), 0.7))
 # The net, rolled up around its two posts, looks out on top.

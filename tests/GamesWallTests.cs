@@ -307,7 +307,7 @@ internal static class GamesWallTests
     {
         int Kilobytes(string name) => (ModelStock.Load(name).Length + 1023) / 1024;
         Check("the wall is no larger than it has to be", Kilobytes(FoldedTable.Model) <= 500, $"{Kilobytes(FoldedTable.Model)} KB");
-        Check("nor are the cues", Kilobytes("cues") <= 450, $"{Kilobytes("cues")} KB");
+        Check("nor are the cues", Kilobytes("cues") <= 478, $"{Kilobytes("cues")} KB");
         Check("nor the bat", Kilobytes("bat") <= 350, $"{Kilobytes("bat")} KB");
         ModelFile file = Open(FoldedTable.Model);
         int Triangles(string name) => Enumerable.Range(0, file.Nodes.Length).Where(i => file.Nodes[i].Shape >= 0 && IsIn(file, i, Find(file, name)))

@@ -1121,10 +1121,13 @@ internal static class PoolLookTests
         string wrong = null;
         foreach (TablePlan table in Tables)
         {
-            TennisShape cue = PoolTableShape.Cue(table, false);
-            wrong ??= Math.Abs(cue.Corners.Min(at => at.z)) > 1e-5 || Math.Abs(cue.Corners.Max(at => at.z) - table.CueLength) > 1e-4
-                ? $"{table.Name}: the cue isn't as long as it should be" : null;
-            wrong ??= cue.Corners.Any(at => at.x * at.x + at.y * at.y > 0.016f * 0.016f) ? $"{table.Name}: the cue is too thick" : null;
+            foreach (CueKind kind in PoolArt.Held)
+            {
+                TennisShape cue = PoolTableShape.Cue(table, kind, false);
+                wrong ??= Math.Abs(cue.Corners.Min(at => at.z)) > 1e-5 || Math.Abs(cue.Corners.Max(at => at.z) - table.LengthOf(kind)) > 1e-4
+                    ? $"{table.Name}: the {kind} cue isn't as long as it should be" : null;
+                wrong ??= cue.Corners.Any(at => at.x * at.x + at.y * at.y > 0.016f * 0.016f) ? $"{table.Name}: the {kind} cue is too thick" : null;
+            }
             foreach (bool isDiamond in new[] { false, true })
             {
                 TennisShape rack = PoolTableShape.Rack(table, isDiamond);
@@ -1518,12 +1521,12 @@ internal static class PoolLookTests
                 }
             }
             bool Has(string part) => pieces.Any(piece => piece.Part == part);
-            all ??= !Has(PoolArt.CueOf(table.Kind, false)) || !Has(PoolArt.CueOf(table.Kind, true)) || !Has(PoolArt.LampOf(table.Kind))
+            all ??= PoolArt.Held.Any(cue => !Has(PoolArt.CueOf(table.Kind, cue, false)) || !Has(PoolArt.CueOf(table.Kind, cue, true))) || !Has(PoolArt.LampOf(table.Kind))
                 || table.HasPockets && !(Has(PoolArt.RackOf(table, PoolGame.EightBall)) && Has(PoolArt.RackOf(table, PoolGame.NineBall)))
                 ? $"{table.Name} lacks something" : null;
         }
         None("everything that is prepared for a table is in the models", ref wrong);
-        None("and both cues, the lamp and the frames for both racks are prepared", ref all);
+        None("and all cues, the lamp and the frames for both racks are prepared", ref all);
     }
 
     /// <summary>A model that comes a second later has to be where the plain shape was, as large, and the same way round.</summary>
@@ -1539,10 +1542,12 @@ internal static class PoolLookTests
         };
         foreach (TablePlan table in Tables)
         {
-            pieces.Add((PoolArt.Cues, PoolArt.CueOf(table.Kind, false), PoolTableShape.Cue(table, false), false, 0.012f,
-                PoolArt.CueStretch(table.Kind)));
-            pieces.Add((PoolArt.Cues, PoolArt.CueOf(table.Kind, true), PoolTableShape.Cue(table, true), false, 0.012f,
-                PoolArt.CueStretch(table.Kind)));
+            foreach (CueKind cue in PoolArt.Held)
+            {
+                float stretch = PoolArt.CueStretch(table.Kind, cue);
+                pieces.Add((PoolArt.Cues, PoolArt.CueOf(table.Kind, cue, false), PoolTableShape.Cue(table, cue, false), false, 0.004f, stretch));
+                pieces.Add((PoolArt.Cues, PoolArt.CueOf(table.Kind, cue, true), PoolTableShape.Cue(table, cue, true), false, 0.004f, stretch));
+            }
             if (table.HasPockets)
             {
                 pieces.Add((PoolArt.Balls, PoolArt.RackOf(table, PoolGame.EightBall), PoolTableShape.Rack(table, false), true, 0.045f, 1f));

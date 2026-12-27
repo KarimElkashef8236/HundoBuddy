@@ -222,6 +222,7 @@ internal static class WorldTogetherTests
     private static void Settings()
     {
         Check("options: a setting's name becomes words", OptionsPage.Words("ShareMyHands") == "Share my hands" && OptionsPage.Words("Knock") == "Knock"
+            && OptionsPage.Words("YouTubeAgreed") == "YouTube agreed"
             && OptionsPage.Words("ShowVRHands") == "Show VRHands" && OptionsPage.Words("") == "");
         bool nice = true;
         foreach ((float from, float to) in new[] { (-0.5f, 0.5f), (0f, 1f), (-0.3f, 0.3f), (0f, 10f), (5f, 60f), (0f, 0.2f) })

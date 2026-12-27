@@ -202,7 +202,7 @@ internal static class OptionsPage
             bool oneLetter = i + 1 >= name.Length || !char.IsUpper(name[i + 1]);
             text.Append(starts ? " " : "").Append(starts && oneLetter ? char.ToLowerInvariant(name[i]) : name[i]);
         }
-        return text.ToString();
+        return text.Replace("You tube", "YouTube").ToString();
     }
 
     /// <summary>A round number that gives a slider 20 to 50 steps.</summary>

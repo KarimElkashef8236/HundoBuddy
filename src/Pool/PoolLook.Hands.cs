@@ -115,7 +115,7 @@ internal static partial class PoolLook
         {
             try
             {
-                if (_mine.Begin(isLeft, _ownRing))
+                if (_mine.Begin(isLeft, view.Cue, _ownRing))
                 {
                     isFist = _mine.Fist(_table, view.Tip, view.Grip, view.Way, CuePalm(isLeft, view.Way), view.Solid);
                     isGlove = DrawOwnOther(in view, isBridge, isFree, pose, palm, turn, held);
@@ -322,7 +322,7 @@ internal static partial class PoolLook
         }
         try
         {
-            if (!_his.Begin(cue.IsLeft, _friendRing))
+            if (!_his.Begin(cue.IsLeft, cue.Cue, _friendRing))
             {
                 return;
             }

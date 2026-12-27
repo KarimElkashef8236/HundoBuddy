@@ -88,14 +88,19 @@ internal static partial class PoolEveningTests
     {
         string bad = "";
         int called = 0, plain = 0;
-        for (int i = 0; i < 8; i++)
+        for (int i = 0, seed = 300; i < 8; i++, seed++)
         {
             bool isStrict = i % 2 == 0;
-            var pair = new EveningPair(300 + i, isLowerFirst: i % 4 < 2);
+            var pair = new EveningPair(seed, isLowerFirst: i % 4 < 2);
             pair.A.Evening.Wants = new PoolWants { Length = MatchLength.Short, Cloth = ClothSpeed.Normal, IsStrict = isStrict };
             pair.Agree(PoolButton.NineBall);
             pair.Bad();
-            pair.Until(() => pair.IsSame && pair.A.Match.Version >> 8 >= 2 && pair.A.Match.Now.Phase == PoolPhase.Shot, 200);
+            pair.Until(() => pair.IsSame && (pair.A.Match.Version >> 8 >= 2 && pair.A.Match.Now.Phase == PoolPhase.Shot || pair.A.Match.Now.Phase == PoolPhase.Match), 200);
+            if (pair.A.Match.Now.Phase == PoolPhase.Match)
+            {
+                i--; // The 9 fell with the break: another evening.
+                continue;
+            }
             pair.A.Plays = pair.B.Plays = false;
             pair.Until(() => pair.IsSame, 30);
             // A shot that touches nothing, so that the other one may put the cue ball where he likes.

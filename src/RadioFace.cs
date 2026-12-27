@@ -38,6 +38,14 @@ internal static class RadioFace
     internal static readonly float[] RowY = { 58.5f, 29f, -0.5f, -30f };
     internal const float RowKeyX = -149f, KeysY = -94f, KeysApart = 62f, KnobsX = 138f, KnobsY = -94f;
 
+    /// <summary>
+    /// The page with a question, over the window and the keys beside it, and so far before the plane with the words that
+    /// nothing of the set sticks through it. Metres.
+    /// </summary>
+    internal static readonly HelmPadLayout.Spot Page = Spot(0f, 43f, 356f, 190f), Heading = Spot(0f, 121f, 336f, 24f), Details = Spot(0f, 66f, 336f, 82f);
+    internal static readonly HelmPadLayout.Spot[] Answers = { Spot(-87f, -13f, 166f, 64f), Spot(87f, -13f, 166f, 64f) };
+    internal const float PageStandsOut = 0.008f;
+
     /// <summary>From the plane with the words to the flat end of a knob, in metres.</summary>
     internal const float KnobStandsOut = 0.0218f;
 
@@ -87,6 +95,21 @@ internal static class RadioFace
     /// <summary>So many pieces further, round and round. From below 0, which is none of them, to the first or the last.</summary>
     internal static int Further(int at, int by, int count) =>
         count <= 0 ? -1 : (((at < 0 && by > 0 ? -1 : at < 0 ? 0 : at) + by) % count + count) % count;
+
+    // ---------- A source's own list ----------
+
+    /// <summary>What LineAt gives for the line that leads back to everything else on the dial.</summary>
+    internal const int WayBack = -1;
+
+    /// <summary>How many pages a source's own list has. Its first one ends with the way back, or only More would find it.</summary>
+    internal static int Pages(int lines) => lines > 0 ? lines / Rows + 1 : 0;
+
+    /// <summary>Which of the source's lines is in this row, or WayBack. One beyond the last is an empty row.</summary>
+    internal static int LineAt(int page, int row, int lines)
+    {
+        int at = page * Rows + row, back = Math.Min(lines, Rows - 1);
+        return at == back ? WayBack : at < back ? at : at - 1;
+    }
 
     // ---------- Turning a knob ----------
 

@@ -22,7 +22,7 @@ internal static class LockerGlow
 
     private sealed class Lamp
     {
-        public LockerList.Store Store;
+        public Store Store;
         public TextMeshProUGUI Text;
         public int Holds;
     }
@@ -39,7 +39,7 @@ internal static class LockerGlow
     /// <param name="stores">Those with nothing in Holds stay dark.</param>
     /// <param name="from">Where the line starts, in the world.</param>
     /// <param name="again">It shows already, and doesn't stay longer for being shown anew.</param>
-    public static void Show(SubRoot ship, List<LockerList.Store> stores, LockerList.Store nearest, Vector3 from, bool again)
+    public static void Show(SubRoot ship, List<Store> stores, Store nearest, Vector3 from, bool again)
     {
         if (again && _root && _line && SameLamps(stores))
         {
@@ -62,7 +62,7 @@ internal static class LockerGlow
         {
             _until = Time.unscaledTime + _lasts;
         }
-        foreach (LockerList.Store store in stores)
+        foreach (Store store in stores)
         {
             if (store.Holds > 0 && store.Shape)
             {
@@ -81,10 +81,10 @@ internal static class LockerGlow
     }
 
     /// <summary>Whether the same lockers light up as now, so only their numbers can be different.</summary>
-    private static bool SameLamps(List<LockerList.Store> stores)
+    private static bool SameLamps(List<Store> stores)
     {
         int at = 0;
-        foreach (LockerList.Store store in stores)
+        foreach (Store store in stores)
         {
             if (store.Holds > 0 && store.Shape && (at >= Lamps.Count || !ReferenceEquals(Lamps[at++].Store, store)))
             {
@@ -141,7 +141,7 @@ internal static class LockerGlow
         _inside = _edges = _text = null;
     }
 
-    private static void Light(LockerList.Store store, bool nearest)
+    private static void Light(Store store, bool nearest)
     {
         var made = new GameObject("Locker");
         Transform box = made.transform;

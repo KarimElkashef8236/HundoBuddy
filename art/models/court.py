@@ -170,8 +170,9 @@ def tray():
         for z in (-0.034, 0.034):
             o.append(cap("bolt", (sx * 0.036, 0.0222, JOINT[2] + z), 0.0045, 0.0026, turn=(-90, 0, 0), sides=10, hollow=True))
         ear = plate("ear", round_profile([(-0.016, 0.0), (0.016, 0.0), (0.011, 0.037), (-0.011, 0.037)], [0, 0, 0.010, 0.010], segments=4), 0.0060, body, bevel=0.0010, segments=1)
-        # Drawn flat with its height along y: that becomes the depth behind the tray, its width goes up and its thickness across.
-        ear.matrix_world = Matrix(((0, 0, 1, sx * 0.0175 - 0.0030), (0, 1, 0, 0.0215), (1, 0, 0, JOINT[2]), (0, 0, 0, 1)))
+        # Drawn flat with its height along y: that becomes the depth behind the tray, its width goes down and its thickness across.
+        # Not up: that would be a mirror, and turn it inside out.
+        ear.matrix_world = Matrix(((0, 0, 1, sx * 0.0175 - 0.0030), (0, 1, 0, 0.0215), (-1, 0, 0, JOINT[2]), (0, 0, 0, 1)))
         o.append(ear)
     o.append(cylinder("axle", 0.0050, 0.052, steel, sides=12, axis="x", at=JOINT))
     o.append(lathe("grip", [(0, 0), (0.0100, 0), (0.0140, 0.0030), (0.0140, 0.0130), (0.0120, 0.0155), (0, 0.0160)], orange, sides=10, axis="x", at=(0.0225, JOINT[1], JOINT[2]), smooth=30))

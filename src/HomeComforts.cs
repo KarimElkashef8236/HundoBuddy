@@ -9,7 +9,10 @@ internal static class HomeComforts
     private static readonly Feature[] Parts =
     {
         new("HatchWheel", HatchWheel.Tick, HatchWheel.Reset),
-        new("LockerList", LockerList.Tick, LockerList.Reset),
+        new("ItemCrossing", ItemCrossing.Tick, ItemCrossing.Reset),
+        new("StoreNet", StoreNet.Tick, StoreNet.Reset),
+        new("ShipCrafting", ShipCrafting.Tick, ShipCrafting.Reset),
+        new("LockerList", StoreTerminals.Tick, StoreTerminals.Reset),
         new("OwnBunk", OwnBunk.Tick, OwnBunk.Reset),
         new("WelcomeAboard", WelcomeAboard.Tick, WelcomeAboard.Reset),
         new("GoodNight", GoodNight.Tick, GoodNight.Reset),
@@ -18,7 +21,8 @@ internal static class HomeComforts
     public static void Bind(ConfigFile config)
     {
         HatchWheel.Bind(config);
-        LockerList.Bind(config);
+        ShipCrafting.Bind(config);
+        StoreTerminals.Bind(config);
         OwnBunk.Bind(config);
         WelcomeAboard.Bind(config);
         GoodNight.Bind(config);
@@ -27,6 +31,9 @@ internal static class HomeComforts
     public static void Register()
     {
         HatchWheel.Register();
+        ItemCrossing.Register();
+        ShipCrafting.Register();
+        StoreTerminals.Register();
         OwnBunk.Register();
         WelcomeAboard.Register();
     }

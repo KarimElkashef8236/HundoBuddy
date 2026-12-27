@@ -13,7 +13,7 @@ internal sealed class PoolTrial
     // press on one another, or on the tip, are worked out in 200 small parts for each millisecond.
     private const int CostOfHeap = 100, CostOfEdge = 2, CostOfTouch = 1;
     private const int Longest = 40000; // Ticks.
-    private const double After = 0.006, AfterStrict = 0.016; // Seconds, as in PoolStrike.
+    private const double After = 0.006, AfterSecond = 0.016; // Seconds, as in PoolStrike.
 
     private readonly PoolBall[] _balls = new PoolBall[PoolBalls.Most];
     private readonly CueStick _stick = new(8);
@@ -22,7 +22,7 @@ internal sealed class PoolTrial
     private CueKind _cue;
     private int _heard, _heaps, _edges, _touches, _moving, _railsToTarget = -1;
     private uint _there;
-    private bool _isStrict;
+    private bool _hasSecondTouch;
     private double _targetX, _targetY, _closest, _line;
 
     public PoolTrial()
@@ -114,7 +114,7 @@ internal sealed class PoolTrial
         PoolSim.Loosen(body, _balls);
         Lay(in strike, table, _balls[PoolBalls.Cue]);
         _sim.Start(_balls, _stick);
-        _isStrict = strike.IsStrict;
+        _hasSecondTouch = strike.HasSecondTouch;
         _line = TablePlan.Of(table).LineX;
         HasCrossed = _balls[PoolBalls.Cue].x >= _line;
         _heard = _heaps = _edges = _touches = _moving = 0;
@@ -143,7 +143,7 @@ internal sealed class PoolTrial
         V3 way = strike.Way;
         double level = Math.Sqrt(way.x * way.x + way.y * way.y), down = -way.z, side = strike.SideMetres, high = strike.HighMetres;
         double reach = _body.R + _stick.rt, from = _stick.rt - Math.Sqrt(Math.Max(0.0, reach * reach - side * side - high * high));
-        double end = PoolStrike.TouchAt + (strike.IsStrict ? AfterStrict : After);
+        double end = PoolStrike.TouchAt + (strike.HasSecondTouch ? AfterSecond : After);
         for (int i = 0; i < 4; i++)
         {
             double time = end * i / 3, along = from + strike.MetresPerSecond * (time - PoolStrike.TouchAt);
@@ -156,7 +156,7 @@ internal sealed class PoolTrial
     /// <returns>What it cost, in steps of the usual kind.</returns>
     public int Step()
     {
-        if (_sim.Stick != null && !_isStrict && _stick.Touches > 0 && !_stick.Touch)
+        if (_sim.Stick != null && !_hasSecondTouch && _stick.Touches > 0 && !_stick.Touch)
         {
             _sim.Stick = null; // As in the film of a real shot: from here on the stick goes through everything.
         }

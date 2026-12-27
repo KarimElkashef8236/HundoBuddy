@@ -23,6 +23,7 @@ internal static class PoolPagesTests
         WaysOut(all);
         Pages();
         Rooms(all);
+        Cues(all);
         Tennis(all);
         Choices();
         Words();
@@ -62,6 +63,7 @@ internal static class PoolPagesTests
                 Wanted = PoolRules.Usual(game), Offered = (PoolGame)random.Next(0, 9), OfferedHall = (HallKind)random.Next(0, 3),
                     AskedFix = (PoolFix)random.Next(0, 3),
                 Room = (byte)random.Next(0, 3), IsTight = Is(0.1), HasLowerButtons = Is(), IsSitting = Is(), HasRoomBelow = Is(), HasNoTennis = Is(0.2),
+                Cue = PoolArt.Held[random.Next(0, 3)],
             };
         }
     }
@@ -241,6 +243,30 @@ internal static class PoolPagesTests
         Check("pool panel: without X and A the panel lines up and bends down", low.Contains((PanelButton)PoolButton.LineUp)
             && low.Contains((PanelButton)PoolButton.LowView)
             && PoolPages.Buttons(PoolPage.View, bare).Contains((PanelButton)PoolButton.Help));
+    }
+
+    /// <summary>The panel says which cue you hold, wherever the strip below it already has the button for the room.</summary>
+    private static void Cues(List<PoolPageFacts> all)
+    {
+        PanelButton[] cues = { (PanelButton)PoolButton.CueUsual, (PanelButton)PoolButton.CueJump, (PanelButton)PoolButton.CueBreak };
+        string wrong = null;
+        foreach (PoolPageFacts one in all)
+        {
+            foreach (CueKind held in PoolArt.Held)
+            {
+                PoolPageFacts facts = one;
+                facts.Cue = held;
+                foreach (PoolPage page in Every)
+                {
+                    PanelButton[] shown = PoolPages.Buttons(page, facts).Where(cues.Contains).ToArray();
+                    PanelButton wanted = cues[held == CueKind.Usual ? 0 : held == CueKind.Jump ? 1 : 2];
+                    bool isRight = page is PoolPage.Playing or PoolPage.Practice && facts.HasRoomBelow ? shown.Length == 1 && shown[0] == wanted : shown.Length == 0;
+                    wrong = isRight ? wrong : $"{page} with {held}: {string.Join(", ", shown.Select(Named))}";
+                }
+            }
+        }
+        None("pool panel: while you play it says once which cue you hold, and nowhere else", wrong);
+        Check("pool panel: and that in words", string.Join(", ", cues.Select(Named)) == "Cue: playing, Cue: jump, Cue: break");
     }
 
     private static void Rooms(List<PoolPageFacts> all)

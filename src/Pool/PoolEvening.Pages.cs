@@ -10,6 +10,7 @@ internal struct PoolAround
 {
     public bool HasSeenDanger, HasRoomBelow, HasLowerButtons, IsSitting, IsTight;
     public byte Room;
+    public CueKind Cue;
 }
 
 // What the panel offers, what its buttons do, and what is on the board.
@@ -79,7 +80,7 @@ internal sealed partial class PoolEvening
             IsMyWish = match.Asker == match.Me, MaySwitch = Talk.HasOpponent, LastGame = _rules.Game, HasKept = HasKept, Wanted = _wanted,
             Offered = _offer.Rules.Game, OfferedHall = _offer.To, AskedFix = match.OpenFix, Room = around.Room,
             HasRoomBelow = around.HasRoomBelow, IsTight = around.IsTight, HasLowerButtons = around.HasLowerButtons, IsSitting = around.IsSitting,
-            HasNoTennis = HasNoTennis,
+            HasNoTennis = HasNoTennis, Cue = around.Cue,
         };
         facts = _facts;
         return PoolPages.Choose(_facts);

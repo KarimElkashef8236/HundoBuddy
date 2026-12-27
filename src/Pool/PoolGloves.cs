@@ -45,8 +45,9 @@ internal sealed class PoolGloves
 
     /// <summary>Before the others, in each picture.</summary>
     /// <param name="isLeft">Which hand has the cue.</param>
+    /// <param name="cue">And which cue.</param>
     /// <returns>False while there are no gloves.</returns>
-    public bool Begin(bool isLeft, Color ring)
+    public bool Begin(bool isLeft, CueKind cue, Color ring)
     {
         if (PoolArt.Light == null || HallGlove.Skins == null)
         {
@@ -61,6 +62,7 @@ internal sealed class PoolGloves
             _other.Forget();
         }
         _isLeft = isLeft;
+        _cue.Cue = _other.Cue = cue;
         _ring = ring;
         return true;
     }

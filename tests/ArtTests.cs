@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using HundoBuddy;
 using HundoBuddy.Art;
 using HundoBuddy.Pool;
@@ -20,6 +21,7 @@ internal static class ArtTests
         Files();
         Damaged();
         LooksOfParts();
+        InsideOut();
     }
 
     // ---------- Packing ----------
@@ -287,6 +289,360 @@ internal static class ArtTests
         var used = new HashSet<int>(file.Nodes.Where(node => node.Shape >= 0).SelectMany(node => node.Looks));
         Check("a whole model gets all of them", used.SetEquals(ModelThing.LooksOf(file, null)));
         Check("a part that isn't there needs none", ModelThing.LooksOf(file, "no such thing").Length == 0);
+    }
+
+    // ---------- Nothing inside out ----------
+
+    // The game draws a face only from its front. Blender's pictures show both sides, so a cue that was inside out looked right there, and in the
+    // game one looked into a hollow one. Here every thing is looked at from 26 sides, and the nearest face has to be a front.
+    // These parts may show some of their backs. Share: percent of all the pictures of their thing. Turned: so many of their pieces show more
+    // back than front. A new model that is meant to be hollow gets its line here, with the reason why nobody sees it. A line whose part has
+    // been closed has to go.
+    private static readonly (string Model, string Parts, double Share, int Turned, string Why)[] Hollows =
+    {
+        ("outfit", "Lamp0 Lamp1 Lamp2 Lamp3 Lamp4", 50, 0, "sit on the hull, open to it"),
+        ("outfit", "TowEye", 41, 1, "lies on the hull"),
+        ("outfit", "Gauge", 25, 0, "its back is in the panel"),
+        ("outfit", "WheelHub", 11.5, 0, "the axle goes into the hatch"),
+        ("outfit", "WheelQuarter", 6.5, 0, "its ends are in the next quarter"),
+        ("outfit", "Rail", 9, 0, "its feet are in the hull"),
+        ("grabhandle", "Bar", 9.7, 0, "its feet are in the wall"),
+        ("bunkplate", "LampOn LampOff", 40, 0, "lie on the plate"),
+        ("bat", "RedPimples BlackPimples", 44, 1, "sheets of rubber, their backs lie on the blade"),
+        ("bat", "RedPimplesField BlackPimplesField", 1.3, 9, "the pimples stand on the sheet"),
+        ("bat", "RedAllRound BlackAllRound", 0.32, 0, "the rubber's back lies on the blade"),
+        ("bat", "Handle", 2.7, 0, "its upper end lies on the blade"),
+        ("bat", "Stripe Blade", 0.28, 0, "hairlines at the handle"),
+        ("boardgames", "Squares", 44, 3, "lie on the board"),
+        ("boardgames", "Cell", 36, 2, "a hole of the rack: its walls look into it, the next cells close it around"),
+        ("court", "Foot", 17, 1, "stands on the floor"),
+        ("court", "Roses", 0.32, 0, "are on the ceiling"),
+        ("clamps", "LampHolds LampMoves", 30, 0, "sit on the beam"),
+        ("clamps", "Tube1 Tube2 Tube3 FarTube1 FarTube2 FarTube3", 11, 0, "each one slides in the next"),
+        ("clamps", "FarRamRod", 10.2, 0, "its end is in the ram"),
+        ("clamps", "RamBody RamRod", 2.2, 0, "their ends are in one another"),
+        ("clamps", "Mount FarMount", 1.3, 0, "their backs lie on the hull"),
+        ("trainers", "MachineShade", 28, 1, "the shade on the floor"),
+        ("trainers", "DroneRod", 15, 0, "slides in the tube"),
+        ("trainers", "DroneTube", 3.5, 0, "the rod slides in it, and its other end is where one holds it"),
+        ("trainers", "DroneGlow DroneGlowRight", 0.23, 0, "haze that ends in nothing"),
+        ("smallparts", "Burner Embers Water", 14.5, 2, "their backs lie on the machine"),
+        ("mothgrip", "Sleeve", 3.3, 0, "is filled by the game's own rim"),
+        ("cockpitbox", "MothArm", 2.9, 0, "its flange lies on the wall"),
+        ("gameswall", "DoorSign Board", 2, 1, "their backs lie on the wall"),
+        ("lever", "Column", 0.6, 0, "from below one sees past the skirt into the drum"),
+        ("pooltables", "Lamp3_Rose LampLong_Rose", 1.25, 0, "are on the ceiling"),
+        ("pooltables", "carom_10ft_HalfA carom_10ft_HalfB", 0.28, 0, "from below, under the slate"),
+        ("pooltables", "pool_9ft_HalfA pool_9ft_HalfB pool_8ft_HalfA pool_8ft_HalfB", 0.06, 3, "the pockets' linings look into them, seen from below"),
+        ("pooltables", "snooker_12ft_HalfA snooker_12ft_HalfB snooker_9ft_HalfA snooker_9ft_HalfB", 0.08, 3, "the same"),
+        ("tennistable", "Table Net", 0.19, 0, "hairlines from below, and at the net's cord"),
+        ("gamesroom", "Pieces", 0.03, 1, "a leaf from its edge"),
+    };
+
+    private const double Usual = 0.12; // Percent: feet from below, cuffs and hairlines between two parts.
+
+    private static void InsideOut()
+    {
+        string[] names = Names().Where(name => !name.StartsWith(LightStart)).ToArray();
+        var found = new List<BackSeen>[names.Length];
+        Parallel.For(0, names.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            ModelFile file = ModelFile.Read(ModelStock.Load(names[i]));
+            found[i] = Enumerable.Range(0, file.Nodes.Length).Where(node => file.Nodes[node].Parent < 0)
+                .SelectMany(root => new ThingSeen(file, root).Backs(names[i])).OrderByDescending(seen => seen.Share).ToList();
+        });
+        for (int i = 0; i < names.Length; i++)
+        {
+            string[] wrong = found[i].Where(seen =>
+            {
+                var may = Hollows.FirstOrDefault(h => h.Model == seen.Model && Array.IndexOf(h.Parts.Split(' '), seen.Part) >= 0);
+                return seen.Share > (may.Model == null ? Usual : may.Share) || seen.Turned > may.Turned;
+            }).Select(seen => $"{seen.Part} {seen.Share:F2} %, {seen.Turned} turned, {seen.Where}").ToArray();
+            Check($"nothing of {names[i]} is inside out or open to where one can look", wrong.Length == 0, string.Join("; ", wrong.Take(5)));
+        }
+        string[] closed = Hollows.SelectMany(h => h.Parts.Split(' ').Select(part => (h.Model, Part: part)))
+            .Where(p => !found.Any(all => all.Any(seen => seen.Model == p.Model && seen.Part == p.Part))).Select(p => p.Model + "/" + p.Part).ToArray();
+        Check("the known hollows are all still there", closed.Length == 0, string.Join(" ", closed));
+    }
+
+    /// <summary>What of a model shows its back, for one whose parts have been moved to where they can be, too.</summary>
+    internal static string[] BacksOf(string model, ModelFile file) => Enumerable.Range(0, file.Nodes.Length).Where(node => file.Nodes[node].Parent < 0)
+        .SelectMany(root => new ThingSeen(file, root).Backs(model)).Where(seen => seen.Share > Usual || seen.Turned > 0)
+        .Select(seen => $"{seen.Part} {seen.Share:F2} %, {seen.Turned} turned, {seen.Where}").ToArray();
+
+    private sealed class BackSeen
+    {
+        public string Model, Part, Where;
+        public double Share;
+        public int Turned; // So many of its pieces show more of their backs than of their fronts.
+    }
+
+    /// <summary>One thing of a model with all its parts in their places, looked at from many sides.</summary>
+    private sealed class ThingSeen
+    {
+        private const float Same = 0.0009f; // Two sheets nearer together than this are one with two sides, such as a leaf.
+
+        private readonly ModelFile _file;
+        private readonly List<Vector3> _corners = new(); // Three for each triangle.
+        private readonly List<int> _nodes = new(), _pieces = new();
+        private Vector3 _low = new(9e9f, 9e9f, 9e9f), _high = new(-9e9f, -9e9f, -9e9f);
+        private int _pieceCount;
+
+        public ThingSeen(ModelFile file, int root)
+        {
+            _file = file;
+            for (int i = 0; i < file.Nodes.Length; i++)
+            {
+                if (file.Nodes[i].Shape >= 0 && RootOf(i) == root)
+                {
+                    Add(i);
+                }
+            }
+        }
+
+        private int RootOf(int node) => _file.Nodes[node].Parent < 0 ? node : RootOf(_file.Nodes[node].Parent);
+
+        private Vector3 InPlace(int node, Vector3 at)
+        {
+            for (; node >= 0; node = _file.Nodes[node].Parent)
+            {
+                ModelFile.Node n = _file.Nodes[node];
+                at = n.Place + n.Turn * new Vector3(at.x * n.Size.x, at.y * n.Size.y, at.z * n.Size.z);
+            }
+            return at;
+        }
+
+        private void Add(int node)
+        {
+            ModelFile.Shape shape = _file.Shapes[_file.Nodes[node].Shape];
+            Vector3[] places = shape.Places.Select(at => InPlace(node, at)).ToArray();
+            bool mirrored = false;
+            for (int n = node; n >= 0; n = _file.Nodes[n].Parent)
+            {
+                mirrored ^= _file.Nodes[n].Size.x * _file.Nodes[n].Size.y * _file.Nodes[n].Size.z < 0f;
+            }
+            int[] pieces = Pieces(shape);
+            for (int part = 0, all = 0; part < shape.Parts.Length; part++)
+            {
+                int[] t = shape.Parts[part];
+                bool bothSides = _file.Looks[_file.Nodes[node].Looks[part]].Kind == LookKind.Shade;
+                for (int i = 0; i < t.Length; i += 3, all++)
+                {
+                    if (bothSides)
+                    {
+                        continue;
+                    }
+                    _corners.Add(places[t[i]]);
+                    _corners.Add(places[t[mirrored ? i + 2 : i + 1]]);
+                    _corners.Add(places[t[mirrored ? i + 1 : i + 2]]);
+                    _nodes.Add(node);
+                    _pieces.Add(_pieceCount + pieces[all]);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        _low = Vector3.Min(_low, places[t[i + k]]);
+                        _high = Vector3.Max(_high, places[t[i + k]]);
+                    }
+                }
+            }
+            _pieceCount += pieces.Max() + 1;
+        }
+
+        // Triangles that share a corner belong to one piece. Gives the number of its piece for each triangle.
+        private static int[] Pieces(ModelFile.Shape shape)
+        {
+            var first = new Dictionary<(int, int, int), int>();
+            int[] same = shape.Places.Select((at, i) =>
+            {
+                var key = ((int)Math.Round(at.x * 5e4), (int)Math.Round(at.y * 5e4), (int)Math.Round(at.z * 5e4));
+                return first.TryGetValue(key, out int have) ? have : first[key] = i;
+            }).ToArray();
+            int Top(int i)
+            {
+                while (same[i] != i)
+                {
+                    i = same[i] = same[same[i]];
+                }
+                return i;
+            }
+            int[] corners = shape.Parts.SelectMany(part => part).ToArray();
+            for (int i = 0; i < corners.Length; i += 3)
+            {
+                same[Top(corners[i + 1])] = Top(corners[i]);
+                same[Top(corners[i + 2])] = Top(corners[i]);
+            }
+            var numbers = new Dictionary<int, int>();
+            return Enumerable.Range(0, corners.Length / 3).Select(i =>
+            {
+                int top = Top(corners[i * 3]);
+                return numbers.TryGetValue(top, out int number) ? number : numbers[top] = numbers.Count;
+            }).ToArray();
+        }
+
+        /// <summary>For each part of it: how much of the thing's pictures from all sides shows a back of that part.</summary>
+        public IEnumerable<BackSeen> Backs(string model)
+        {
+            if (_nodes.Count == 0)
+            {
+                yield break;
+            }
+            int shown = 0;
+            var backs = new int[_file.Nodes.Length];
+            var sides = new Vector3[_file.Nodes.Length];
+            var fronts = new int[_pieceCount];
+            var turned = new int[_pieceCount];
+            bool room = (_high - _low).y > 2.5f && (_high - _low).x > 4f;
+            foreach (Vector3 way in Ways())
+            {
+                foreach (float along in room ? new[] { -1.8f, 0f, 1.8f } : new[] { 0f })
+                {
+                    Look(way, room ? new Vector3(0f, 1.3f, along) : (Vector3?)null, ref shown, backs, sides, fronts, turned);
+                }
+            }
+            var pieceNode = new int[_pieceCount];
+            for (int i = 0; i < _pieces.Count; i++)
+            {
+                pieceNode[_pieces[i]] = _nodes[i];
+            }
+            for (int node = 0; node < backs.Length; node++)
+            {
+                int[] wrong = Enumerable.Range(0, _pieceCount).Where(p => pieceNode[p] == node && turned[p] > 8 && turned[p] > fronts[p]).ToArray();
+                if (backs[node] > 0)
+                {
+                    yield return new BackSeen
+                    {
+                        Model = model,
+                        Part = _file.Nodes[node].Name,
+                        Share = 100.0 * backs[node] / shown,
+                        Turned = wrong.Length,
+                        Where = $"from {sides[node] / backs[node]}" + (wrong.Length > 0 ? ", pieces at " + string.Join(" ", wrong.Take(4).Select(MiddleOf)) : ""),
+                    };
+                }
+            }
+        }
+
+        private Vector3 MiddleOf(int piece)
+        {
+            var low = new Vector3(9e9f, 9e9f, 9e9f);
+            Vector3 high = -low;
+            for (int i = 0; i < _corners.Count; i++)
+            {
+                if (_pieces[i / 3] == piece)
+                {
+                    low = Vector3.Min(low, _corners[i]);
+                    high = Vector3.Max(high, _corners[i]);
+                }
+            }
+            return (low + high) / 2f;
+        }
+
+        private static IEnumerable<Vector3> Ways()
+        {
+            for (int i = 0; i < 27; i++)
+            {
+                if (i != 13)
+                {
+                    yield return new Vector3(i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1).normalized;
+                }
+            }
+        }
+
+        // Draws the thing from one side without any perspective. way: from it to the eye. from: where the eyes are if they stand in it, up to 1.2 m around.
+        private void Look(Vector3 way, Vector3? from, ref int shown, int[] backs, Vector3[] sides, int[] fronts, int[] turned)
+        {
+            Vector3 size = _high - _low;
+            Vector3 across = size.x >= size.y && size.x >= size.z ? new Vector3(1f, 0f, 0f) : size.y >= size.z ? new Vector3(0f, 1f, 0f) : new Vector3(0f, 0f, 1f);
+            if (Math.Abs(Vector3.Dot(across, way)) > 0.95f)
+            {
+                across = new Vector3(across.y, across.z, across.x);
+            }
+            across = (across - way * Vector3.Dot(across, way)).normalized;
+            Vector3 up = Vector3.Cross(way, across);
+            int count = _corners.Count;
+            var x = new float[count];
+            var y = new float[count];
+            var near = new float[count];
+            float left = float.MaxValue, right = float.MinValue, low = float.MaxValue, high = float.MinValue;
+            for (int i = 0; i < count; i++)
+            {
+                x[i] = Vector3.Dot(_corners[i], across);
+                y[i] = Vector3.Dot(_corners[i], up);
+                near[i] = Vector3.Dot(_corners[i], way);
+                left = Math.Min(left, x[i]);
+                right = Math.Max(right, x[i]);
+                low = Math.Min(low, y[i]);
+                high = Math.Max(high, y[i]);
+            }
+            float start = float.MaxValue;
+            if (from is { } eye)
+            {
+                (left, right) = (Vector3.Dot(eye, across) - 1.2f, Vector3.Dot(eye, across) + 1.2f);
+                (low, high) = (Vector3.Dot(eye, up) - 1.2f, Vector3.Dot(eye, up) + 1.2f);
+                start = Vector3.Dot(eye, way);
+            }
+            float pixel = Math.Max(Math.Max(right - left, high - low) / 200f, 0.0001f);
+            int wide = Math.Max(24, (int)((right - left) / pixel)), tall = Math.Max(24, (int)((high - low) / pixel));
+            float perX = wide / Math.Max(right - left, 1e-6f), perY = tall / Math.Max(high - low, 1e-6f);
+            var front = new float[wide * tall];
+            var back = new float[wide * tall];
+            var frontOf = new int[wide * tall];
+            var backOf = new int[wide * tall];
+            for (int i = 0; i < front.Length; i++)
+            {
+                front[i] = back[i] = float.MinValue;
+            }
+            for (int t = 0; t < _nodes.Count; t++)
+            {
+                int a = t * 3, b = a + 1, c = a + 2;
+                float ax = (x[a] - left) * perX - 0.5f, ay = (y[a] - low) * perY - 0.5f, bx = (x[b] - left) * perX - 0.5f, by = (y[b] - low) * perY - 0.5f,
+                    cx = (x[c] - left) * perX - 0.5f, cy = (y[c] - low) * perY - 0.5f;
+                float area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+                if (Math.Abs(area) < 1e-6f)
+                {
+                    continue;
+                }
+                bool isFront = area > 0f;
+                float[] depth = isFront ? front : back;
+                int[] of = isFront ? frontOf : backOf;
+                int x0 = Math.Max(0, (int)Math.Ceiling(Math.Min(ax, Math.Min(bx, cx)))), x1 = Math.Min(wide - 1, (int)Math.Floor(Math.Max(ax, Math.Max(bx, cx))));
+                int y0 = Math.Max(0, (int)Math.Ceiling(Math.Min(ay, Math.Min(by, cy)))), y1 = Math.Min(tall - 1, (int)Math.Floor(Math.Max(ay, Math.Max(by, cy))));
+                for (int py = y0; py <= y1; py++)
+                {
+                    for (int px = x0; px <= x1; px++)
+                    {
+                        float u = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / area, v = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) / area, w = 1f - u - v;
+                        if (u < -1e-4f || v < -1e-4f || w < -1e-4f)
+                        {
+                            continue;
+                        }
+                        float z = u * near[a] + v * near[b] + w * near[c];
+                        int at = py * wide + px;
+                        if (z > depth[at] && z < start)
+                        {
+                            depth[at] = z;
+                            of[at] = t;
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < front.Length; i++)
+            {
+                if (front[i] == float.MinValue && back[i] == float.MinValue)
+                {
+                    continue;
+                }
+                shown++;
+                if (back[i] > front[i] + Same)
+                {
+                    backs[_nodes[backOf[i]]]++;
+                    sides[_nodes[backOf[i]]] += way;
+                    turned[_pieces[backOf[i]]]++;
+                }
+                else if (front[i] > float.MinValue)
+                {
+                    fronts[_pieces[frontOf[i]]]++;
+                }
+            }
+        }
     }
 
     private static void Damaged()

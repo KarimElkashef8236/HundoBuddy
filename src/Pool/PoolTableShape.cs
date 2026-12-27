@@ -488,12 +488,20 @@ internal static class PoolTableShape
 
     /// <summary>A cue: the front of its tip at 0, the butt towards +z.</summary>
     /// <param name="isFriends">In the friend's colour: blue-green in place of dark red.</param>
-    public static TennisShape Cue(TablePlan table, bool isFriends)
+    public static TennisShape Cue(TablePlan table, CueKind cue, bool isFriends)
     {
         var shape = new TennisShape { Dark = 0.35f };
-        float length = (float)table.CueLength, tip = table.Balls is BallSet.Snooker or BallSet.Blackball ? 0.0048f : 0.0064f;
-        Color leather = Of(0x2E5E86), ferrule = Of(0xEDE7D6), shaft = Of(0xD9B889), wrap = Of(0x26211F), butt = isFriends ? Of(0x17616B)
-            : Of(0x6E1A20), brass = Of(0xB08A3E);
+        float length = (float)table.LengthOf(cue), tip = PoolArt.IsThin(table, cue) ? 0.0048f : 0.0064f;
+        Color leather = Of(0x2E5E86), ferrule = Of(0xEDE7D6), shaft = Of(0xD9B889), wrap = Of(0x26211F), mine = isFriends ? Of(0x17616B) : Of(0x6E1A20),
+            butt = cue == CueKind.Break ? wrap : mine, brass = Of(0xB08A3E);
+        if (cue == CueKind.Jump)
+        {
+            shape.Turned(Vector3.zero, Vector3.forward * length, 16, Array.ConvertAll(new[] { 0f, 0.002f, 0.006f, 0.006f, 0.026f, 0.026f, 0.74f, 0.74f, 0.752f,
+                0.752f, 0.79f, 0.79f, 1.01f, 1.01f, length, length }, one => one / length), new[] { 0f, tip * 0.75f, tip, tip, tip, tip, 0.0108f, 0.0112f,
+                0.0112f, 0.0110f, 0.0113f, 0.0115f, 0.0127f, 0.0129f, 0.0129f, 0f }, new[] { leather, leather, leather, ferrule, ferrule, shaft, shaft,
+                brass, brass, mine, mine, wrap, wrap, mine, mine, mine });
+            return shape;
+        }
         float[] at = { 0f, 0.002f, 0.006f, 0.006f, 0.026f, 0.026f, 0.74f, 0.74f, 0.752f, 0.752f, 0.98f, 0.98f, 1.22f, 1.22f, length - 0.02f,
             length - 0.02f, length, length };
         float[] wide = { 0f, tip * 0.75f, tip, tip, tip, tip, 0.0108f, 0.0112f, 0.0112f, 0.0110f, 0.0125f, 0.0128f, 0.0138f, 0.0136f, 0.0145f,

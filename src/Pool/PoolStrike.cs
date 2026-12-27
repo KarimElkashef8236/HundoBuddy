@@ -24,9 +24,9 @@ internal struct PoolStrike
     /// <summary>Seconds from the start of the shot to the moment in which the tip meets the ball.</summary>
     public const double TouchAt = 0.004;
 
-    // Seconds that the stick goes on after that, at an even speed: longer than the longest touch. With double hits it is
+    // Seconds that the stick goes on after that, at an even speed: longer than the longest touch. With the second touch it is
     // longer still and can catch a cue ball that is held up by the ball in front of it.
-    private const double After = 0.006, AfterStrict = 0.016;
+    private const double After = 0.006, AfterSecond = 0.016;
 
     // Metres. The tip has to be outside of the ball before it pushes, see CueStick, and not by the last digit.
     private const double Beside = 1e-7;
@@ -43,14 +43,14 @@ internal struct PoolStrike
     public int Worn;
     public CueKind Cue;
     /// <summary>A second touch counts, as on a real table. Without it the stick goes through after the first one.</summary>
-    public bool IsStrict;
+    public bool HasSecondTouch;
 
     /// <param name="way">Along the cue towards its tip, of any length.</param>
     /// <param name="speed">m/s along the cue.</param>
     /// <param name="side">Metres that the line of the cue passes the middle of the ball on its right.</param>
     /// <param name="high">The same above it.</param>
     /// <param name="friction">Of the tip, see <see cref="CueKinds.Fresh"/>.</param>
-    public static PoolStrike Round(V3 way, double speed, double side, double high, CueKind cue, bool isStrict, double friction = CueKinds.Fresh)
+    public static PoolStrike Round(V3 way, double speed, double side, double high, CueKind cue, bool hasSecondTouch, double friction = CueKinds.Fresh)
     {
         double flat = Math.Abs(way.x) + Math.Abs(way.y), level = Math.Sqrt(way.x * way.x + way.y * way.y), down = Math.Max(0.0, -way.z);
         double part = flat > 0 ? Math.Abs(way.y) / flat : 0;
@@ -64,7 +64,7 @@ internal struct PoolStrike
             High = WholeOffset(high),
             Worn = Within((CueKinds.Fresh - friction) / WornStep, 0, (1 << WornBits) - 1),
             Cue = cue,
-            IsStrict = isStrict,
+            HasSecondTouch = hasSecondTouch,
         };
     }
 
@@ -109,7 +109,7 @@ internal struct PoolStrike
     /// <summary>The way of the stick for the physics. It touches the ball 4 ms after the start.</summary>
     /// <param name="ball">The cue ball, at rest.</param>
     public void ToStick(CueStick stick, TableSize table, TableBody body, PoolBall ball) =>
-        Lay(stick, table, body, ball, MetresPerSecond, SideMetres, HighMetres, 0, TouchAt, IsStrict ? AfterStrict : After);
+        Lay(stick, table, body, ball, MetresPerSecond, SideMetres, HighMetres, 0, TouchAt, HasSecondTouch ? AfterSecond : After);
 
     /// <summary>
     /// The same for a further touch: the tip stands right at the ball at that moment, wherever the ball is then, and goes

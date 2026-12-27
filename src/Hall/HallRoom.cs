@@ -108,6 +108,9 @@ internal static class HallRoom
     /// <summary>Something larger than the dark hall of the tennis stands there: the modelled room, or the pool's own dark hall.</summary>
     public static bool IsShown => _walls > HallWalls.Dark;
 
+    /// <summary>Which walls are drawn around the game. While the ship is still to be seen behind them it says so as well.</summary>
+    public static HallWalls Walls => _walls;
+
     /// <summary>For the light of everything in it, 0 to 1.</summary>
     public static float Level => Now.Level;
 

@@ -151,6 +151,10 @@ internal sealed class FriendCue
             return false;
         }
         double part = _cues.Around(shown - _offset - Late, out cue, out CueMessage after);
+        if (after.Cue != cue.Cue)
+        {
+            return true; // He has just taken another one. Between a long and a short cue there is nothing.
+        }
         cue.Tip = Mix(cue.Tip, after.Tip, part);
         V3 way = Mix(cue.Way, after.Way, part);
         cue.Way = way.Len > 1e-3 ? way * (1 / way.Len) : cue.Way;

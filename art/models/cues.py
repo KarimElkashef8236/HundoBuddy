@@ -5,10 +5,11 @@ lies the same way: the middle of its head at the origin, its shaft along +z, up 
 lies in its grooves and where its feet are. The chalk stands on y = 0 with its hollow up. The triangle and the diamond that the
 balls lie in are in balls.py.
 
-Each cue is a butt with its shaft as a child: CuePool, CuePoolFriend, CueSnooker, CueSnookerFriend. The two shafts of a kind
-are the same. Measures: tables.json of the pool design.
+Each cue is a butt with its shaft as a child: CuePool, CueBreak, CueJump, CueSnooker, and the same with Friend behind it. The
+two shafts of a kind are the same, and all cues for pool have the same one: only what is screwed on behind it differs. The cue for
+the break is all black, the one for jumps ends with a short handle. Measures: tables.json of the pool design.
 
-A cue is seen from 25 cm, where the headset shows 5 to 6 points in a millimetre. One picture for all of them has two there, because
+A cue is seen from 25 cm, where the headset shows 5 to 6 points in a millimetre. One picture for all of them has almost two there, because
 round things are painted along a sector only (gamekit.ring_mesh) and what two of them share is painted once.
 """
 import math, os, sys
@@ -21,17 +22,65 @@ import gamekit
 from gamekit import *
 
 ASIDE = 0.12  # For the pictures only: the things lie side by side in them.
+JUMP_LONG = 1.02  # 40 inches, as short as the rules allow. TablePlan.LengthOf has it too.
+
 
 # ---------- Cues ----------
+def joint(end):
+    """Behind the shaft: the steel of every cue, which is painted once, and a ring. The rings of these two lie flush in the wood."""
+    r = pool_radius
+    return [(mat("steel"), ringed(r, 0.7369, 0.7520, shut=-1), 1.2), (mat("accent" + end), tapered(r, 0.7520, 0.7600), 1.4)]
+
+
+def break_cue(name, friend=False, half="butt", sides=40):
+    """The butt of the cue for the break: black lacquer where the other one has its points, with three bands in it."""
+    end, r = "friend" if friend else "", pool_radius
+    accent, black, parts = mat("accent" + end), mat("cap"), joint(end)
+    start = 0.7600
+    for wide in (0.0240, 0.0140, 0.0070):  # Closer and closer, like something that gets faster.
+        parts += [(black, tapered(r, start, start + 0.0300), 1.3), (accent, tapered(r, start + 0.0300, start + 0.0300 + wide), 1.3)]
+        start += 0.0300 + wide
+    parts += [(black, tapered(r, start, 1.0465), 1.3), (accent, tapered(r, 1.0465, 1.0525, 0.0002), 1.4)]
+    thread = [(r(1.0525) - 0.0002, 1.0525), (r(1.0535) + 0.0005, 1.0540)] + tapered(r, 1.0545, 1.3515, 0.0006) + [(r(1.3520) + 0.0005, 1.3520), (r(1.3535) - 0.0002, 1.3535)]
+    parts += [
+        (mat("linen" + end), thread, 1.5),
+        (accent, tapered(r, 1.3535, 1.3595, 0.0003), 1.4),
+        (black, [(r(1.3595) + 0.0003, 1.3595), (r(1.445), 1.4510), (0.0146, 1.4570), (0.0126, 1.4585)], 1.3),
+        (mat("bumper"), [(0.0126, 1.4585), (0.0130, 1.4600), (0.0128, 1.4680), (0.0118, 1.4715), (0.0095, 1.4732), (0.0050, 1.4732), (0.0045, 1.4690), (0.0, 1.4690)], 1.3),
+    ]
+    return turned(name, parts, sides)
+
+
+def jump_cue(name, friend=False, half="butt", sides=40):
+    """The short handle of the cue for jumps: the player's wood, a soft grip with grooves, and a rubber end.
+    One mustn't take it for the long one, not even from the corner of one's eye."""
+    end, r = "friend" if friend else "", pool_radius
+    wood_, parts = mat("bluewood" if friend else "rose"), joint(end)
+    accent, first, last, count = mat("accent" + end), 0.8060, 0.9730, 5
+    parts += [(wood_, tapered(r, 0.7600, 0.8000), 1.5), (accent, tapered(r, 0.8000, first), 1.4)]
+    step, grip = (last - first) / count, [(r(first) - 0.0002, first)]
+    for k in range(count):
+        a, b = first + step * k, first + step * (k + 1)
+        grip += [(r(a) + 0.0005, a + 0.0018), (r(b) + 0.0005, b - 0.0018), (r(b) - 0.0005, b)]  # Flat enough to be smooth.
+    parts += [
+        (mat("bumper"), grip, 1.2),
+        (accent, tapered(r, last, last + 0.0060), 1.4),
+        (wood_, tapered(r, last + 0.0060, 1.0050), 1.5),
+        (mat("bumper"), [(r(1.005), 1.0050), (0.0121, 1.0060), (0.0119, 1.0155), (0.0105, 1.0190), (0.0080, JUMP_LONG), (0.0, JUMP_LONG)], 1.3),
+    ]
+    return turned(name, parts, sides, longest=0.20)
+
+
 cues = {}
 baked = []
-for kind, build in (("Pool", pool_cue), ("Snooker", snooker_cue)):
+for kind, build in (("Pool", pool_cue), ("Snooker", snooker_cue), ("Break", break_cue), ("Jump", jump_cue)):
     for friend in (False, True):
         name = "Cue" + kind + ("Friend" if friend else "")
         butt = build(name, friend=friend, half="butt")
         baked.append(butt)
-        if friend:
-            shaft = link(bpy.data.objects.new(name + "Shaft", cues["Cue" + kind][1].data), butt)
+        same = "CuePool" if kind in ("Break", "Jump") else "Cue" + kind
+        if same in cues:
+            shaft = link(bpy.data.objects.new(name + "Shaft", cues[same][1].data), butt)
         else:
             shaft = build(name + "Shaft", half="shaft")
             shaft.parent = butt
@@ -107,9 +156,9 @@ cube = box("cube", (SIZE, SIZE, SIZE), CHALK, bevel=0.0009, segments=2, at=(0, 0
 ball = (0.0095 ** 2 + 0.004 ** 2) / 0.008
 boolean(cube, sphere("hollow", ball, CHALK, sides=32, rings=28, at=(0.0004, -0.0003, SIZE - 0.004 + ball)))
 wrap = round_profile([(-SIZE / 2, -SIZE / 2), (SIZE / 2, -SIZE / 2), (SIZE / 2, SIZE / 2), (-SIZE / 2, SIZE / 2)], 0.0010, 3)
-paper = from_mesh("paper", [(x * 1.012, y * 1.012, z) for z in (0.0004, 0.0160) for x, y in wrap],
-                  [(i, (i + 1) % len(wrap), len(wrap) + (i + 1) % len(wrap), len(wrap) + i) for i in range(len(wrap))], LABEL)
-fix_normals(paper)
+paper = from_mesh("paper", [(x * k, y * k, z) for k, z in ((0.98, 0.0004), (1.012, 0.0004), (1.012, 0.0160), (0.998, 0.0160)) for x, y in wrap],
+                  [(j * len(wrap) + i, j * len(wrap) + (i + 1) % len(wrap), (j + 1) * len(wrap) + (i + 1) % len(wrap), (j + 1) * len(wrap) + i) for j in range(3) for i in range(len(wrap))], LABEL)
+look_out(paper)
 parts = [cube, paper]
 for k in range(4):
     for words, size, z, m, font in (("CHALK", 0.0072, 0.0112, "tape", BOLD), ("ALTERRA", 0.0040, 0.0038, "tape", SEMI))[: 2 - k % 2]:
@@ -126,13 +175,15 @@ baked += [cross, spider, chalk]
 
 def lay_out():
     """Side by side, for the pictures."""
-    for k, name in enumerate(("CuePool", "CuePoolFriend", "CueSnooker", "CueSnookerFriend", "RestCross", "RestSpider")):
-        bpy.data.objects[name].location = (ASIDE * k, 0, 0.02 if k < 4 else 0.0705)
+    for k, name in enumerate(("CuePool", "CuePoolFriend", "CueSnooker", "CueSnookerFriend", "RestCross", "RestSpider", "CueBreak", "CueBreakFriend", "CueJump",
+                              "CueJumpFriend")):
+        bpy.data.objects[name].location = (ASIDE * k, 0, 0.0705 if name.startswith("Rest") else 0.02)
     bpy.data.objects["Chalk"].location = (-0.12, 0.50, 0)
 
 
 VIEWS = {"tips": ((-0.10, -0.28, 0.26), (0.27, 0.05, 0.01)), "butts": ((0.02, 1.62, 0.34), (0.20, 1.22, 0.0)), "joints": ((0.05, 0.55, 0.22), (0.17, 0.80, 0.0)),
-         "eye": ((0.0, 1.52, 0.18), (0.0, 0.2, 0.0)), "rests": ((0.36, -0.20, 0.20), (0.53, 0.04, 0.03)), 
+         "eye": ((0.0, 1.52, 0.18), (0.0, 0.2, 0.0)), "rests": ((0.36, -0.20, 0.20), (0.53, 0.04, 0.03)),
+         "handles": ((0.98, 1.22, 0.30), (0.98, 0.90, 0.0)), "breaks": ((0.70, 1.30, 0.40), (0.80, 0.95, 0.0)), "ends": ((0.88, 1.62, 0.22), (0.84, 1.36, 0.0)),
          "chalk": ((-0.10, 0.42, 0.075), (-0.12, 0.50, 0.010)), "all": ((-0.7, -0.75, 1.3), (0.1, 0.72, 0.0))}
 if "shape" in ARGS:
     folder = os.path.join(hbkit.WORK, "cues")

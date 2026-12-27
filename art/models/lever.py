@@ -110,7 +110,7 @@ column.append(from_mesh("slotfloor", [(xx, y, z) for y, z in pts for xx in (-SLO
 for side in (-1, 1):
     pa, pb = arc(first, last, 24, RIM - 0.022), arc(first, last, 24, RIM - 0.004)
     xx = side * SLOT / 2
-    column.append(from_mesh(f"slotwall{side}", [(xx, y, z) for y, z in pa] + [(xx, y, z) for y, z in pb], [(i, i + 1, 26 + i, 25 + i) for i in range(24)], black, smooth=60))
+    column.append(from_mesh(f"slotwall{side}", [(xx, y, z) for y, z in pa] + [(xx, y, z) for y, z in pb], [(i, i + 1, 26 + i, 25 + i)[::-side] for i in range(24)], black, smooth=60))  # Both look into the slot.
 for a in (first, last):
     y, z = (RIM - 0.006) * math.sin(a), (RIM - 0.006) * math.cos(a)
     column.append(box("end", (WIDE - 0.014, 0.012, 0.016), brass, bevel=0.003, at=(0, y, z), turn=(-math.degrees(a), 0, 0)))

@@ -28,6 +28,7 @@ internal static class PoolGloveTests
         Thickness();
         Fists(skins);
         Stances(skins, gloves);
+        Steeply(skins, gloves);
         OnRests(skins);
         Gliding(skins);
         Shared(skins, gloves);
@@ -69,19 +70,22 @@ internal static class PoolGloveTests
         var cues = new Parts(PoolArt.Cues);
         foreach (TablePlan table in Tables)
         {
-            foreach (bool isFriends in new[] { false, true })
+            foreach (CueKind cue in PoolArt.Held)
             {
-                float stretch = PoolArt.CueStretch(table.Kind), worst = 0f;
-                // Rings of corners: the widest one at each place is the skin of the cue.
-                foreach (IGrouping<int, Vector3> ring in cues.Corners(PoolArt.CueOf(table.Kind, isFriends)).GroupBy(at => (int)Math.Round(at.z * 200f)))
+                float stretch = PoolArt.CueStretch(table.Kind, cue), worst = 0f;
+                foreach (bool isFriends in new[] { false, true })
                 {
-                    float half = ring.Max(at => new Vector2(at.x, at.y).magnitude), along = ring.First().z * stretch;
-                    if (ring.Count() >= 8 && along > 0.03f && along < table.CueLength - 0.03)
+                    // Rings of corners: the widest one at each place is the skin of the cue.
+                    foreach (IGrouping<int, Vector3> ring in cues.Corners(PoolArt.CueOf(table.Kind, cue, isFriends)).GroupBy(at => (int)Math.Round(at.z * 200f)))
                     {
-                        worst = Math.Max(worst, Math.Abs(half - PoolLookSums.CueHalf(table, along)));
+                        float half = ring.Max(at => new Vector2(at.x, at.y).magnitude), along = ring.First().z * stretch;
+                        if (ring.Count() >= 8 && along > 0.03f && along < table.LengthOf(cue) - 0.03)
+                        {
+                            worst = Math.Max(worst, Math.Abs(half - PoolLookSums.CueHalf(table, cue, along)));
+                        }
                     }
                 }
-                Check($"pool gloves: the cue for {table.Name} is as thick as the hands think{(isFriends ? ", the friend's too" : "")}", worst > 0f && worst < 0.5f * Mm,
+                Check($"pool gloves: the {cue} cue for {table.Name} is as thick as the hands think, the friend's too", worst > 0f && worst < 0.5f * Mm,
                     $"{worst * 1000:0.00} mm");
             }
         }
@@ -95,11 +99,12 @@ internal static class PoolGloveTests
         var at = new Vector3[skins.Count];
         float inside = float.MaxValue, leastShare = 1f, loosest = 0f;
         string where = "";
-        foreach (TablePlan table in new[] { TablePlan.Of(TableSize.Pool8), TablePlan.Of(TableSize.Snooker12) })
+        foreach ((TablePlan table, CueKind cue) in new[] { TablePlan.Of(TableSize.Pool8), TablePlan.Of(TableSize.Snooker12) }
+            .SelectMany(table => PoolArt.Held.Select(cue => (table, cue))))
         {
-            for (double fist = 0.25; fist <= table.CueLength - 0.05; fist += 0.05)
+            for (double fist = 0.25; fist <= table.LengthOf(cue) - 0.05; fist += 0.05)
             {
-                float half = PoolLookSums.CueHalf(table, fist);
+                float half = PoolLookSums.CueHalf(table, cue, fist);
                 PoolBridge.Fist(mix, half);
                 for (int i = 0; i < at.Length; i++)
                 {
@@ -114,7 +119,7 @@ internal static class PoolGloveTests
                 if (least < inside)
                 {
                     inside = least;
-                    where = $"{table.Name} {fist:0.00} m";
+                    where = $"{cue}, {table.Name} {fist:0.00} m";
                 }
                 loosest = Math.Max(loosest, least);
                 // Nobody has his fist in the thin half of the cue, or at the very end.
@@ -160,14 +165,22 @@ internal static class PoolGloveTests
                 }
                 hands.PutBall(x, y);
                 hands.FistBehind = Between(0.55, 0.85);
+                if (kind is "cloth" or "steep" && n % 3 == 0)
+                {
+                    hands.Scene.Cue = CueKind.Jump; // It is short, so both hands are nearer.
+                    hands.BridgeBehind = Between(0.12, 0.25);
+                    hands.FistBehind = Between(0.4, 0.7);
+                }
                 if (kind == "over a ball")
                 {
                     V3 there = V3.Add(hands.Ball, hands.Way, -(hands.BridgeBehind - Between(-0.03, 0.05)));
                     hands.Scene.Layout.Put(3, there.x, there.y);
                 }
-                double raised = kind == "steep" ? Between(0.15, 1.6) * hands.FistBehind : kind == "held high" ? Between(0, 0.25) : Between(0, 0.06);
+                double raised = kind == "held high" ? Between(0, 0.25) : Between(0, 0.06), steep = Between(0.15, 1.0);
                 double high = Between(0.06, 0.25);
-                hands.Beside = _ => new V3(0, 0, raised);
+                // To 57 degrees: he lifts the butt about the bridge.
+                V3 beside = kind == "steep" ? V3.Add(hands.Way * (1 - Math.Cos(steep)), new V3(0, 0, 1), Math.Sin(steep)) * hands.FistBehind : new V3(0, 0, raised);
+                hands.Beside = _ => beside;
                 hands.Disturb = (double _, ref CueInput input) =>
                 {
                     if (kind == "held high")
@@ -181,6 +194,7 @@ internal static class PoolGloveTests
                 {
                     continue;
                 }
+                bridge.Forget();
                 found.Add(Measure(skins, bridge, table, hands.View, isLeft, cuff, $"{kind} #{n} {table.Name}"));
             }
         }
@@ -207,6 +221,68 @@ internal static class PoolGloveTests
             Check($"pool gloves: the cue lies in the hand and the hand on the table, {kind.Key}", kind.Count() > 150 && wrong == null, wrong
                 ?? $"{kind.Count()} stances, from cue to glove {gaps[0] * 1000:0.0} to {gaps[gaps.Length - 1] * 1000:0.0} mm, slopes to {slopes[slopes.Length - 1]:0.0}, {high[0] * 1000:0} to {high[high.Length - 1] * 1000:0} mm high");
         }
+    }
+
+    /// <summary>
+    /// He lifts the butt slowly, draws the cue back twice and jumps the ball. The cue stays in the hand under it all the time,
+    /// the hand goes along with it and never jumps, and until the first stroke it stands on the cloth.
+    /// </summary>
+    private static void Steeply(GloveSkins skins, Parts gloves)
+    {
+        List<Vector3> cuff = gloves.Corners("OpenCuff");
+        float gap = 0f, floats = 0f, later = 0f, moved = 0f, sunk = 0f;
+        int count = 0;
+        string where = "";
+        for (int n = 0; n < 24; n++)
+        {
+            TablePlan table = Tables[n % Tables.Length];
+            bool isLeft = n % 2 == 0;
+            double steep = 0.5 + 0.3 * (n % 5) / 4, back = 0.06 + 0.02 * (n % 4);
+            var bridge = new PoolBridge(skins);
+            double behind = n % 3 == 0 ? 0.55 : 0.7;
+            var hands = new MadeUpHands(n) { BridgeBehind = 0.12 + 0.02 * (n % 6), FistBehind = behind };
+            hands.Scene.Table = table;
+            hands.Scene.Cue = n % 3 == 0 ? CueKind.Jump : CueKind.Usual;
+            double Share(double time, double from, double takes) => Math.Max(0, Math.Min(1, (time - from) / takes));
+            double Soft(double share) => share * share * (3 - 2 * share);
+            V3 Fist(double time)
+            {
+                double angle = steep * Soft(Share(time, 0.6, 0.8));
+                V3 line = V3.Add(hands.Way * Math.Cos(angle), new V3(0, 0, 1), -Math.Sin(angle));
+                double swing = 0.5 - 0.5 * Math.Cos(2 * Math.PI * 2 * Share(time, 1.8, 2.0)), strikes = Share(time, 4.4, 0.4);
+                return line * (-behind - back * swing - back * Soft(Share(time, 4.0, 0.4)) + (back + 0.1) * strikes * strikes);
+            }
+            V3 rest = hands.Line(out _) * -behind;
+            hands.Beside = time => Fist(time) - rest;
+            Vector3 last = default;
+            hands.Seen = (input, view, _) =>
+            {
+                if (view.State != CueState.Planted || input.Shown < 0.5)
+                {
+                    bridge.Forget();
+                    return;
+                }
+                Vector3 before = bridge.At;
+                Stance now = Measure(skins, bridge, table, view, isLeft, cuff, "", (float)input.Seconds);
+                count++;
+                // Drawn back further than the bridge is long the tip has left it, with any cue.
+                if (Math.Abs(now.Gap) > gap && V3.Dot(view.Tip - view.Bridge, view.Way) > 0.035)
+                {
+                    gap = Math.Abs(now.Gap);
+                    where = $"#{n} after {input.Shown:0.00} s";
+                }
+                moved = last == default ? 0f : Math.Max(moved, (bridge.At - before).magnitude);
+                last = bridge.At;
+                sunk = Math.Max(sunk, now.Ground);
+                floats = input.Shown is > 1.6 and < 1.8 ? Math.Max(floats, now.Float) : floats;
+                later = input.Shown > 1.8 ? Math.Max(later, now.Float) : later;
+            };
+            hands.Until(5.0);
+        }
+        Check("pool gloves: a cue that is lifted and drawn back stays in the hand under it", count > 5000 && gap < 0.8f * Mm && sunk < 9f * Mm,
+            $"{count} pictures, {gap * 1000:0.0} mm beside the groove, {where}, {sunk * 1000:0.0} mm in the table");
+        Check("pool gloves: and that hand stands on the cloth, and never jumps", floats < 16f * Mm && moved < 12f * Mm,
+            $"{floats * 1000:0} mm over it before the strokes, {later * 1000:0} mm in them, {moved * 1000:0.0} mm between two pictures");
     }
 
     /// <summary>One hand on the cue, and the rest in place of the other: its shaft goes by the fist.</summary>
@@ -258,11 +334,10 @@ internal static class PoolGloveTests
         Check("pool gloves: on the rest, the fist goes by its shaft", count > 300 && nearest > 0.03f, $"{count} stances, {nearest * 1000:0} mm, {where}");
     }
 
-    private static Stance Measure(GloveSkins skins, PoolBridge bridge, TablePlan table, in CueView view, bool isLeft, List<Vector3> cuff, string name)
+    private static Stance Measure(GloveSkins skins, PoolBridge bridge, TablePlan table, in CueView view, bool isLeft, List<Vector3> cuff, string name,
+        float seconds = 0.011f)
     {
-        float half = PoolLookSums.CueHalf(table, (view.Tip - view.Bridge).Len);
-        bridge.Forget();
-        bridge.Step(table, view.Bridge, view.Way, isLeft, true, half, 0.011f);
+        bridge.Step(table, view.Cue, view.Bridge, view.Way, (float)(view.Tip - view.Bridge).Len, isLeft, true, seconds);
         var at = new Vector3[skins.Count];
         for (int i = 0; i < at.Length; i++)
         {
@@ -275,7 +350,7 @@ internal static class PoolGloveTests
             float along = Vector3.Dot(tip - one, way);
             if (along > 0f)
             {
-                gap = Math.Min(gap, ToLine(one, tip, way) - PoolLookSums.CueHalf(table, along));
+                gap = Math.Min(gap, ToLine(one, tip, way) - PoolLookSums.CueHalf(table, view.Cue, along));
             }
             ground = Math.Max(ground, Inside(table, one, out float above));
             over = Math.Min(over, above);
@@ -287,7 +362,7 @@ internal static class PoolGloveTests
             Vector3 there = bridge.At + bridge.Way * HallGlove.Mirrored(wrist + turned * one, isLeft);
             sunk = Math.Max(sunk, Inside(table, there, out _));
             float along = Vector3.Dot(tip - there, way);
-            gap = Math.Min(gap, ToLine(there, tip, way) - PoolLookSums.CueHalf(table, along));
+            gap = Math.Min(gap, ToLine(there, tip, way) - PoolLookSums.CueHalf(table, view.Cue, along));
         }
         return new Stance
         {

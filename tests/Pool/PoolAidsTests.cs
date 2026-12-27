@@ -509,11 +509,12 @@ internal static class PoolAidsTests
     private static void Buttons()
     {
         var buttons = new PoolButtons();
-        HandWishes Go(Vector2 stick = default, bool lower = false, bool trigger = false, bool isFree = true, bool otherLower = false, Vector2 walk = default)
+        HandWishes Go(Vector2 stick = default, bool lower = false, bool trigger = false, bool isFree = true, bool otherLower = false, Vector2 walk = default,
+            bool upper = false, bool isSeen = true)
         {
-            var cue = new HallHands.Reading { Stick = stick, Lower = lower, Trigger = trigger };
+            var cue = new HallHands.Reading { Stick = stick, Lower = lower, Trigger = trigger, Upper = upper, IsSeen = isSeen };
             var other = new HallHands.Reading { Stick = walk, Lower = otherLower };
-            buttons.Step(cue, other, isFree, out HandWishes wishes);
+            buttons.Step(cue, other, isFree, 1f / 72f, out HandWishes wishes);
             return wishes;
         }
         buttons.Restart();
@@ -540,6 +541,24 @@ internal static class PoolAidsTests
         HandWishes after = Go(new Vector2(0.9f, 0), true, true, true, true, new Vector2(0, 1));
         Check("aids: a tight hand on the bridge presses nothing, also not when it lets go", planted.Turn == 0 && !planted.WantsLineUp && planted.Walk == Vector2.zero
             && after.Turn == 0 && !after.WantsLineUp && !after.WantsCall && after.Walk.y == 1f);
+
+        // The upper button of the cue hand, for so many pictures. How often is another cue wanted?
+        int Press(int pictures, int plantedAt = -1, int lostAt = -1)
+        {
+            int wishes = 0;
+            for (int i = 0; i < pictures + 5; i++)
+            {
+                wishes += Go(upper: i < pictures && i != lostAt, isFree: i != plantedAt, isSeen: i != lostAt).WantsNextCue ? 1 : 0;
+            }
+            return wishes;
+        }
+        Go();
+        string found = $"{Press(1)}{Press(10)}{Press(25)} {Press(32)}{Press(60)} {Press(10, plantedAt: 0)}{Press(10, plantedAt: 4)}{Press(10, plantedAt: 9)}{Press(10, lostAt: 5)}";
+        Check("aids: a short press of the upper button wants another cue, a long one the panel", found.StartsWith("111 00 "), found);
+        Check("aids: no other cue when the bridge stood meanwhile, or the hand was gone", found.EndsWith(" 0000"), found);
+        Go(upper: true);
+        buttons.Restart();
+        Check("aids: nor when it was held before one came to the table", !Go(upper: true).WantsNextCue && !Go().WantsNextCue && Press(5) == 1);
     }
 
     /// <summary>A controller somewhere in the room, the table elsewhere and turned: the fist comes out where it is.</summary>

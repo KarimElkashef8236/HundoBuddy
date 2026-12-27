@@ -4,7 +4,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>HundoBuddy</AssemblyName>
     <RootNamespace>HundoBuddy</RootNamespace>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <Product>HundoBuddy</Product>
     <Description>Lets Nitrox multiplayer and SubmersedVR run together in Subnautica.</Description>
     <Copyright>Copyright (c) 2026 HundoBuddy contributors. Licensed under GPL-3.0-or-later.</Copyright>
@@ -14,6 +14,8 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- For Com.cs: Windows' own objects, called by hand. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- No symbols are shipped, and without them the DLL doesn't carry the path it was built in. -->
     <DebugType>none</DebugType>
     <PathMap>$(MSBuildProjectDirectory)=/HundoBuddy</PathMap>
@@ -38,6 +40,7 @@
     <Reference Include="UnityEngine"><HintPath>$(ManagedDir)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AnimationModule"><HintPath>$(ManagedDir)\UnityEngine.AnimationModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ManagedDir)\UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(ManagedDir)\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.UI"><HintPath>$(ManagedDir)\UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.UIModule"><HintPath>$(ManagedDir)\UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
@@ -57,6 +60,11 @@
     <EmbeddedResource Include="art\out\sounds.hbs" LogicalName="HundoBuddy.sounds.hbs" />
   </ItemGroup>
 
+  <!-- The page that YouTube's own player is shown in. See src/Tube/TubePage.cs. -->
+  <ItemGroup>
+    <EmbeddedResource Include="src\Tube\tube.html" LogicalName="HundoBuddy.tube.html" />
+  </ItemGroup>
+
   <!-- The numbers of the pool tables for the physics, bit for bit. -->
   <ItemGroup>
     <EmbeddedResource Include="src\Pool\data\*" LogicalName="HundoBuddy.Pool.%(Filename)%(Extension)" />
@@ -72,7 +80,7 @@
     <RemoveDir Directories="$(PkgDir);$(UpdaterDir)" />
     <MakeDir Directories="$(MSBuildProjectDirectory)\dist" />
     <Copy SourceFiles="$(OutputPath)HundoBuddy.dll" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy" />
-    <Copy SourceFiles="LICENSE;NOTICE.md;README.md" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy" />
+    <Copy SourceFiles="LICENSE;NOTICE.md;README.md;GUIDE.md" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy" />
     <Copy SourceFiles="updater\update.ps1;updater\Play.bat" DestinationFolder="$(PkgDir)\BepInEx\plugins\HundoBuddy\updater" />
     <Copy SourceFiles="lib\Valve.Newtonsoft.Json.dll" DestinationFolder="$(PkgDir)\Subnautica_Data\Managed" />
     <ZipDirectory SourceDirectory="$(PkgDir)" DestinationFile="$(ZipPath)" Overwrite="true" />

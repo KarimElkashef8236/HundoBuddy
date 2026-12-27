@@ -209,7 +209,7 @@ internal sealed partial class PoolTable
         var around = new PoolAround
         {
             HasSeenDanger = _hasSeenDanger, HasRoomBelow = true, HasLowerButtons = HallHands.HasLowerButtons, IsSitting = _isSitting,
-            IsTight = now < _tightUntil, Room = (byte)HallRoom.Chosen,
+            IsTight = now < _tightUntil, Room = (byte)HallRoom.Chosen, Cue = Cue.Scene.Cue,
         };
         _page = Evening.Page(around, out PoolPageFacts facts);
         bool isTurning = HallStand.IsTurning;
@@ -291,6 +291,11 @@ internal sealed partial class PoolTable
                 break;
             case PoolButton.LowView:
                 _wishes.WantsLowOrHigh = true;
+                break;
+            case PoolButton.CueUsual:
+            case PoolButton.CueJump:
+            case PoolButton.CueBreak:
+                _wishes.WantsNextCue = true;
                 break;
             case PoolButton.HighView:
                 _isFromAbove = !_isFromAbove;

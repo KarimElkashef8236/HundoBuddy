@@ -35,8 +35,9 @@ The models in `art/` are made for HundoBuddy. Some of them use free material:
 
 ## Sounds
 
-The levers, switches, knobs, clamps, the bell and a few sounds of the pool table are cut from recordings that their makers
-gave away under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `art/kit/sounds.py` says which part is from where.
+The levers, switches, knobs, clamps, the bell, the terminals of the lockers and a few sounds of the pool table are cut from
+recordings that their makers gave away under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+`art/kit/sounds.py` says which part is from where.
 
 - Nicholas A. Judy (TDC), from [Designer's Choice](https://archive.org/details/Designers-Choice-Collection-Mechanical) at the Internet Archive
 - Joseph Sardin, from [BigSoundBank](https://bigsoundbank.com)
@@ -60,6 +61,9 @@ SHA-256: `5c0d896b41de72178ace5e3fce9f7b74977b3504be3727fa3b495166eccd3eba`
 
 Subnautica is a trademark of Unknown Worlds Entertainment. HundoBuddy isn't affiliated with or
 endorsed by Unknown Worlds, Nitrox, SubmersedVR, or BuddySystem. No game files are included.
+
+YouTube is a trademark of Google LLC, Spotify a trademark of Spotify AB. HundoBuddy isn't affiliated with or endorsed by
+either of them. YouTube's player comes from YouTube itself, on your PC and only after your OK. Nothing of either is included.
 
 ## License texts
 

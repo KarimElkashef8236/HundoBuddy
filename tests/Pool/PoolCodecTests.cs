@@ -94,9 +94,9 @@ internal static class PoolCodecTests
     private static PoolStrike SomeStrike() => Fill(new PoolStrike
     {
         Around = Chance.Next(1 << PoolStrike.WayBits), Speed = 1 + Chance.Next((1 << PoolStrike.SpeedBits) - 1),
-        Lift = Chance.Next((1 << PoolStrike.LiftBits) - 1), Side = Offset, High = Offset, Cue = Any<CueKind>(4), IsStrict = Coin,
+        Lift = Chance.Next((1 << PoolStrike.LiftBits) - 1), Side = Offset, High = Offset, Cue = Any<CueKind>(4), HasSecondTouch = Coin,
         Worn = Chance.Next(1 << PoolStrike.WornBits),
-    }, "Around", "Speed", "Lift", "Side", "High", "Worn", "Cue", "IsStrict");
+    }, "Around", "Speed", "Lift", "Side", "High", "Worn", "Cue", "HasSecondTouch");
 
     private static PoolTouch SomeTouch() => new()
     {
@@ -157,10 +157,10 @@ internal static class PoolCodecTests
         Of("cue", () => new CueMessage
         {
             Tip = new V3(Number(3), Number(3), Number(1)), Way = Way(), State = Any<CueState>(5), IsLeft = Coin,
-            Fist = 1.5 * Chance.NextDouble(), Sequence = Byte,
+            Fist = 1.5 * Chance.NextDouble(), Sequence = Byte, Cue = Any<CueKind>(3),
         }, one => PoolCodec.Pack(one), (in Seven floats, out CueMessage back) => PoolCodec.TryRead(floats, out back),
             (a, b) => Far(a.Tip, b.Tip) < 0.0001 && Far(a.Way, b.Way) < 0.0001
-            && a.State == b.State && a.IsLeft == b.IsLeft && Math.Abs(a.Fist - b.Fist) < 0.0031 && a.Sequence == b.Sequence),
+            && a.State == b.State && a.IsLeft == b.IsLeft && Math.Abs(a.Fist - b.Fist) < 0.0031 && a.Sequence == b.Sequence && a.Cue == b.Cue),
         Of("hands", () => new HandsMessage
         {
             Bridge = new V3(Number(3), Number(3), Number(2)), Eyes = new V3(Number(3), Number(3), Number(2)), HoldsBall = Coin, IsDown = Coin,
@@ -202,6 +202,8 @@ internal static class PoolCodecTests
     }
 
     private static float Get(in Seven f, int at) => at switch { 0 => f.A, 1 => f.B, 2 => f.C, 3 => f.D, 4 => f.E, 5 => f.F, _ => f.G };
+
+    private static float Whole(uint bits) => BitConverter.ToSingle(BitConverter.GetBytes(bits), 0);
 
     private static Seven With(Seven f, int at, float value)
     {
@@ -271,6 +273,18 @@ internal static class PoolCodecTests
             read += kind.Name != "table" && kind.IsRead(With(floats, 0, (int)floats.A ^ 3)) ? 1 : 0;
         }
         Check("no other message of another version is read", read == 0, $"{read} were");
+        // Said by 0.8.0 itself: hello, start, his cue, his hands and a strike.
+        Seven Said(params uint[] whole) => new()
+        {
+            A = Whole(whole[0]), B = Whole(whole[1]), C = Whole(whole[2]), D = Whole(whole[3]), E = Whole(whole[4]), F = Whole(whole[5]), G = Whole(whole[6]),
+        };
+        bool isHello = PoolCodec.TryRead(Said(0x49C82888, 0x4B1A1000, 0x4AC80002, 0x4AA66CC8, 0x429A0000, 0, 0x4B040000), out PoolTableMessage old);
+        bool isStart = PoolCodec.TryRead(Said(0x49C82B88, 0x4B1A1000, 0x4AC80002, 0x4AA66CC8, 0x429A0000, 0, 0x4B540000), out PoolTableMessage start);
+        bool isMore = PoolCodec.TryRead(Said(0x4A7A0244, 0x4B087D08, 0x4B7FF8BB, 0x480001C0, 0x49B72800, 0, 0x4A580000), out CueMessage _)
+            || PoolCodec.TryRead(Said(0x497A0910, 0x4B6D87D2, 0x49270E20, 0x4B138A00, 0, 0, 0x4B000000), out HandsMessage _)
+            || PoolCodec.TryRead(Said(0x4B002031, 0x455CD000, 0x41800000, 0x45000000, 0x48802000, 0x4B200000, 0x4B080000), out StrikeMessage _);
+        Check("a friend with 0.8.0 is known by the version, and neither his cue nor his strikes are read", isHello && old.Version == 1 && old.Word == PoolTableWord.Hello
+            && old.Number == 0 && isStart && start.Version == 1 && start.Word == PoolTableWord.Start && start.Number == 0 && !isMore, $"{old.Version} {old.Word} {start.Word}");
         // What is sent for somebody who only looks on is never read by a match, and the other way round.
         StrikeMessage strike = default;
         strike.Strike.Speed = 5;

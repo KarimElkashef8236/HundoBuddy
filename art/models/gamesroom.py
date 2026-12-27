@@ -299,7 +299,7 @@ def framed(wall, x, z, w, h, part, tilt=0.0):
         m = len(out)
         faces = [(k, (k + 1) % m, m + (k + 1) % m, m + k) for k in range(m)]
         bar = from_mesh("frame", verts, faces, walnut, smooth=30, parent=wall)
-        fix_normals(bar)
+        look_out(bar)
         bar["grain"] = "x" if abs(way.x) > 0.5 else "z"
         pieces.append(bar)
     sheet = from_mesh("print", [(x - w / 2, -0.006, z - h / 2), (x + w / 2, -0.006, z - h / 2), (x + w / 2, -0.006, z + h / 2), (x - w / 2, -0.006, z + h / 2)], [(0, 1, 2, 3)], printed, parent=wall)
@@ -466,7 +466,7 @@ def plant(x, y, seed):
 def side_table(x, y):
     """A small round table with a brass foot, two glasses' worth of room and a book."""
     pieces.append(lathe("top", [(0, 0.555), (0.21, 0.555), (0.232, 0.562), (0.238, 0.574), (0.232, 0.586), (0.222, 0.588), (0, 0.588)], walnut, sides=40, at=(x, y, 0), parent=root, smooth=35))
-    pieces.append(lathe("stem", [(0.15, 0), (0.152, 0.010), (0.10, 0.022), (0.030, 0.040), (0.020, 0.07), (0.018, 0.30), (0.026, 0.33), (0.018, 0.36), (0.020, 0.52), (0.07, 0.556)], brass, sides=28, at=(x, y, 0), parent=root))
+    pieces.append(look_out(lathe("stem", [(0.15, 0), (0.152, 0.010), (0.10, 0.022), (0.030, 0.040), (0.020, 0.07), (0.018, 0.30), (0.026, 0.33), (0.018, 0.36), (0.020, 0.52), (0.07, 0.556)], brass, sides=28, at=(x, y, 0), parent=root)))
     for k, (w, d, h, turn, m) in enumerate(((0.155, 0.215, 0.026, 14, leather), (0.140, 0.200, 0.020, -9, paint))):
         z = 0.588 + (0.026 if k else 0)
         pieces.append(box("book", (w, d, h), m, bevel=0.003, at=(x - 0.03, y + 0.02, z + h / 2), turn=(0, 0, turn), parent=root))

@@ -13,8 +13,10 @@ internal static class RadioSetTests
     {
         Model();
         Layout();
+        Page();
         Knobs();
         Tuning();
+        Lines();
     }
 
     private static void Check(string what, bool ok, string more = "") => Program.Check("radio set: " + what, ok, more);
@@ -119,6 +121,52 @@ internal static class RadioSetTests
         }
         Check("then it looks right at them", worst < 0.001f, worst.ToString("0.0000"));
         Check("right above it there is no telling where to", !RadioFace.Aim(new Vector3(0f, -1f, 0.01f), out _, out _));
+    }
+
+    /// <summary>The question that lies over the list.</summary>
+    private static void Page()
+    {
+        const float Mm = 0.001f / HelmPadLayout.UnitSize;
+        HelmPadLayout.Spot page = RadioFace.Page, heading = RadioFace.Heading, details = RadioFace.Details;
+        HelmPadLayout.Spot[] answers = RadioFace.Answers;
+        float Left(HelmPadLayout.Spot spot) => spot.X - spot.Width * 0.5f;
+        float Right(HelmPadLayout.Spot spot) => spot.X + spot.Width * 0.5f;
+        float Low(HelmPadLayout.Spot spot) => spot.Y - spot.Height * 0.5f;
+        float High(HelmPadLayout.Spot spot) => spot.Y + spot.Height * 0.5f;
+        bool IsIn(HelmPadLayout.Spot spot, HelmPadLayout.Spot all) => Left(spot) >= Left(all) - 0.1f && Right(spot) <= Right(all) + 0.1f && Low(spot) >= Low(all) - 0.1f && High(spot) <= High(all) + 0.1f;
+        bool Touches(HelmPadLayout.Spot a, HelmPadLayout.Spot b) => Left(a) < Right(b) - 0.1f && Left(b) < Right(a) - 0.1f && Low(a) < High(b) - 0.1f && Low(b) < High(a) - 0.1f;
+
+        Check("the question covers the whole list and is on the set", Enumerable.Range(0, RadioFace.Rows).All(row => IsIn(RadioFace.Row(row), page))
+            && IsIn(page, RadioFace.Spot(0f, 0f, RadioFace.Width, RadioFace.Height)));
+        Check("the keys and the knobs below stay free", new[] { -1f, 0f, 1f }.All(k => !Touches(page, RadioFace.Spot(k * RadioFace.KeysApart, RadioFace.KeysY, 54f, 42f)))
+            && new[] { -1f, 1f }.All(k => !Touches(page, RadioFace.Spot(k * RadioFace.KnobsX, RadioFace.KnobsY, 54f, 50f))));
+        Check("OK and No are big, apart, and on it", answers.Length == 2 && answers.All(one => IsIn(one, page) && one.Width >= 150f * Mm && one.Height >= 60f * Mm)
+            && Left(answers[1]) - Right(answers[0]) >= 7.9f * Mm);
+        Check("the words are on it, and not under them", IsIn(heading, page) && IsIn(details, page) && !Touches(heading, details) && answers.All(one => !Touches(one, details) && !Touches(one, heading)));
+
+        ModelFile file = ModelFile.Read(ModelStock.Load(RadioSet.Model));
+        float most = float.NegativeInfinity;
+        foreach (ModelFile.Node node in file.Nodes.Where(node => node.Shape >= 0))
+        {
+            foreach (Vector3 corner in file.Shapes[node.Shape].Places)
+            {
+                Vector3 at = corner;
+                for (ModelFile.Node on = node; on != null; on = on.Parent >= 0 ? file.Nodes[on.Parent] : null)
+                {
+                    at = on.Place + on.Turn * new Vector3(at.x * on.Size.x, at.y * on.Size.y, at.z * on.Size.z);
+                }
+                most = page.Contains(at.x * 1000f * Mm, at.y * 1000f * Mm) ? Mathf.Max(most, -RadioFace.Front - at.z) : most;
+            }
+        }
+        Check("nothing of the set sticks through it", most > 0.003f && most < RadioFace.PageStandsOut - 0.001f, most.ToString("0.0000"));
+
+        // The game's own letters can't be measured here. These are wider than most.
+        using var picture = new System.Drawing.Bitmap(8, 8);
+        using System.Drawing.Graphics graphics = System.Drawing.Graphics.FromImage(picture);
+        using var wide = new System.Drawing.Font("Verdana", 26f, System.Drawing.GraphicsUnit.Pixel);
+        string[] question = HundoBuddy.Tube.TubeTexts.Question("A friend with a long name");
+        float high = question.Skip(1).Sum(line => graphics.MeasureString(line, wide, (int)details.Width).Height);
+        Check("the question fits", question.Length == 5 && high <= details.Height, $"{high:0} of {details.Height:0}");
     }
 
     private static void Knobs()
@@ -227,5 +275,38 @@ internal static class RadioSetTests
             isInside &= x > RadioFace.WindowLeft + 5f && x < RadioFace.WindowRight - 5f && (i == 0 || x > RadioFace.NeedleX(i - 1, count));
         }
         Check("the needle stays on its scale", isInside);
+    }
+
+    /// <summary>Whoever has a headset on finds everything without a guide: what is on the set has to say so, and has to fit.</summary>
+    private static void Lines()
+    {
+        string wrong = "";
+        for (int lines = 1; lines <= 40; lines++)
+        {
+            int[] all = Enumerable.Range(0, RadioFace.Pages(lines) * RadioFace.Rows).Select(at => RadioFace.LineAt(at / RadioFace.Rows, at % RadioFace.Rows, lines)).ToArray();
+            int back = Array.IndexOf(all, RadioFace.WayBack);
+            wrong += all.Where(line => line >= 0 && line < lines).SequenceEqual(Enumerable.Range(0, lines)) && all.Count(line => line == RadioFace.WayBack) == 1
+                && back == Math.Min(lines, RadioFace.Rows - 1) && all.Length - lines - 1 < RadioFace.Rows ? "" : lines + " ";
+        }
+        Check("a list of its own has every line once, and the way back at the end of its first page", wrong == "", wrong);
+        Check("without a list there is nothing to come back from", RadioFace.Pages(0) == 0);
+
+        RadioSource[] dial = RadioSources.All;
+        Check("the first page of the dial names Spotify, YouTube and the game's own music", dial.Length == 2 && dial[0].OnDial.Contains("Spotify") && dial[1].OnDial == "YouTube"
+            && RadioFace.Rows - dial.Length >= 2);
+
+        // The game's own letters can't be measured here. These are wider than most.
+        using var picture = new System.Drawing.Bitmap(8, 8);
+        using System.Drawing.Graphics graphics = System.Drawing.Graphics.FromImage(picture);
+        string Long(System.Collections.Generic.IEnumerable<string> texts, float letters, float most)
+        {
+            using var wide = new System.Drawing.Font("Verdana", letters, System.Drawing.GraphicsUnit.Pixel);
+            return string.Join(", ", texts.Select(text => (Text: text, Width: graphics.MeasureString(text, wide, 9999, System.Drawing.StringFormat.GenericTypographic).Width))
+                .Where(one => one.Width > most).Select(one => $"\"{one.Text}\" {one.Width:0} of {most:0}"));
+        }
+        string tooLong = Long(dial.Select(one => one.OnDial).Concat(RadioRules.Pieces.Select(piece => piece.Title)).Concat(HundoBuddy.Tube.TubeSongs.Ours.Select(song => song.Text))
+            .Concat(new[] { RadioPanel.WayBack, TubeSource.PasteKey, "Listen too", "Open YouTube again", "Play on", "Song before", "Open Spotify", "From Spotify" }),
+            RadioPanel.LeastLetters, RadioPanel.RowWidth);
+        Check("every line fits into its row", tooLong == "", tooLong);
     }
 }

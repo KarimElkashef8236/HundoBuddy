@@ -30,6 +30,9 @@ internal enum PoolButton : byte
 
     /// <summary>For controllers without X and A.</summary>
     LineUp, LowView,
+
+    /// <summary>The cue that you hold. A press takes the next one.</summary>
+    CueUsual, CueJump, CueBreak,
 }
 
 internal enum PoolPage : byte
@@ -74,6 +77,9 @@ internal struct PoolPageFacts
 
     /// <summary>Where you play, as a number of the setting: 0 the dark hall, 1 the Cyclops, 2 the games room.</summary>
     public byte Room;
+
+    /// <summary>What you hold in your hand.</summary>
+    public CueKind Cue;
 
     /// <summary>The strip below the panel already has that button on every page: HallPanel.ShowBelow(PanelButton.Surroundings).</summary>
     public bool HasRoomBelow;
@@ -369,7 +375,7 @@ internal static class PoolPages
                 AddLow(facts);
                 Add(PoolButton.Help, facts.HasLowerButtons);
                 Add(PoolButton.HighView, facts.HasLowerButtons);
-                Add(RoomOf(facts.Room), !facts.HasRoomBelow);
+                AddRoomOrCue(facts);
                 Add(PanelButton.GameMenu);
                 Add(PanelButton.NextPage);
                 Add(PanelButton.Leave);
@@ -379,7 +385,7 @@ internal static class PoolPages
                 Add(PoolButton.Redo, facts.CanRedo);
                 Add(PoolButton.SameShot, facts.HasShot);
                 Add(PoolButton.NewRack, !facts.HasShot);
-                Add(RoomOf(facts.Room), !facts.HasRoomBelow);
+                AddRoomOrCue(facts);
                 Add(PanelButton.NextPage);
                 Add(PanelButton.Leave);
                 break;
@@ -456,6 +462,14 @@ internal static class PoolPages
 
     // Without X and A the first page is full, so these two are one page further.
     private static bool HasHelpHere(in PoolPageFacts facts) => !facts.HasLowerButtons && (facts.IsPlaying || facts.IsPractice);
+
+    // There is only place for one of them. The button on the controller takes another cue as well.
+    private static void AddRoomOrCue(in PoolPageFacts facts) => Add(!facts.HasRoomBelow ? RoomOf(facts.Room) : facts.Cue switch
+    {
+        CueKind.Jump => PoolButton.CueJump,
+        CueKind.Break => PoolButton.CueBreak,
+        _ => PoolButton.CueUsual,
+    });
 
     private static void AddLow(in PoolPageFacts facts)
     {
@@ -663,6 +677,9 @@ internal static class PoolPages
         PoolButton.Withdraw => "Never mind",
         PoolButton.LineUp => "Line up",
         PoolButton.LowView => "Bend down",
+        PoolButton.CueUsual => "Cue: playing",
+        PoolButton.CueJump => "Cue: jump",
+        PoolButton.CueBreak => "Cue: break",
         _ => null,
     };
 

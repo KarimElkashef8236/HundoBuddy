@@ -278,6 +278,7 @@ def screw(name, radius, height, mat=None, slot="hex", **more):
     head = cylinder(name, radius, height, mat, bevel=radius * 0.18, sides=20, **more)
     if slot == "hex":
         cut = lathe(name + "_c", [(0, -height), (radius * 0.5, -height), (radius * 0.5, height), (0, height)], mat, sides=6, smooth=None)
+        bpy.context.view_layer.update()  # Until then Blender doesn't know where the head is, and the hole would be made somewhere else.
         cut.matrix_world = head.matrix_world @ Matrix.Translation((0, 0, height * 0.75))
         boolean(head, cut)
     return head
@@ -291,6 +292,34 @@ def fix_normals(obj):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(obj.data)
     bm.free()
+
+
+def look_out(obj, way=None):
+    """An open shape has no inside that fix_normals could find: it may leave it inside out, and the game draws nothing of a face from
+    behind. This turns all faces if they look into the shape, taken as if its open ends were closed; with way, if they look away from
+    there (its own axes)."""
+    me, total = obj.data, 0.0
+    if way is not None:
+        total = sum(p.area * p.normal.dot(Vector(way)) for p in me.polygons)
+    else:
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        after, seen = {loop.vert: loop.link_loop_next.vert for f in bm.faces for loop in f.loops if loop.edge.is_boundary}, set()
+        for f in bm.faces:
+            total += f.calc_area() * f.normal.dot(f.calc_center_median())
+        for start in after:
+            ring_, v = [], start
+            while v is not None and v not in seen:
+                seen.add(v)
+                ring_.append(v.co)
+                v = after.get(v)
+            middle = sum(ring_, Vector()) / max(1, len(ring_))
+            for a, b in zip(ring_, ring_[1:] + ring_[:1]):  # The lid lies on the other side of the edge, so it runs the other way.
+                total += b.cross(a).dot(middle) / 2
+        bm.free()
+    if total < 0:
+        me.flip_normals()
+    return obj
 
 
 def apply(obj):

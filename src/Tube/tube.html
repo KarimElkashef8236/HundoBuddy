@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YouTube on the ship's radio (HundoBuddy)</title>
+<style nonce="NONCE">
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+#player { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script nonce="NONCE">
+'use strict';
+// YouTube's own player, whole and unchanged, steered with its official IFrame API. The game talks to this page over one
+// line (TubePage.cs): words with tabs between them, never code. What comes in is only ever used as an id or a number.
+const home = location.href; // With the secret in it.
+const Every = 250, Rest = 1000, ListIn = 5000, SlowIn = 2500, SettlesIn = 500, ApiIn = 20000;
+let line, player, isReady = false, isOver = false, tries = 0, held = 0, saidAt = 0, titled = '';
+let asked = '', askedAt = 0, waits = '', isLate = false, seen = '', seenAt = 0; // Playlists, see lookAtList.
+let turn = 0, nextTurn = 0, turnedAt = 0, startsAt = 0; // Reports about a video only bear its number once the player has turned to it.
+
+const say = (...words) => { if (line && line.readyState === 1) line.send(words.join('\t')); };
+const number = (text, most) => { const n = Number(text); return Number.isFinite(n) ? Math.min(Math.max(n, 0), most) : 0; };
+const about = () => { try { return player.getVideoData() || {}; } catch (e) { return {}; } };
+const clean = text => String(text || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').slice(0, 200);
+const leave = () => { isOver = true; clearTimeout(held); if (isReady) player.pauseVideo(); if (line) line.close(); window.close(); };
+
+const tell = () => {
+  saidAt = performance.now();
+  const size = [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio), document.visibilityState === 'visible' ? 1 : 0];
+  if (!isReady) { say('wait', ...size); return; }
+  const what = about(), id = /^[\w-]{11}$/.test(what.video_id) ? what.video_id : '-';
+  if (id !== '-' && what.title && titled !== id + what.title) { titled = id + what.title; say('title', id, clean(what.title)); }
+  if (turn !== nextTurn && saidAt - turnedAt > 1500) turn = nextTurn;
+  say('now', turn, player.getPlayerState(), Number(player.getCurrentTime() || 0).toFixed(3), Number(player.getDuration() || 0).toFixed(3),
+    what.isLive ? 1 : 0, id, ...size);
+};
+
+const turnTo = number => { nextTurn = number; turnedAt = performance.now(); startsAt = 0; titled = waits = ''; };
+
+const hear = words => {
+  if (words[0] === 'bye') { leave(); return; }
+  if (!isReady) return;
+  if (words[0] === 'vol') { player.setVolume(Math.round(number(words[1], 100))); if (player.isMuted()) player.unMute(); return; }
+  clearTimeout(held);
+  if (words[0] === 'load' && /^[\w-]{11}$/.test(words[2])) {
+    turnTo(number(words[1], 1e9));
+    const at = number(words[3], 360000), wait = number(words[4], 10);
+    startsAt = wait > 0 ? performance.now() + wait * 1000 : 0;
+    asked = '';
+    player.loadVideoById(at > 0 ? { videoId: words[2], startSeconds: at } : { videoId: words[2] });
+  }
+  else if (words[0] === 'list' && /^[\w-]{2,64}$/.test(words[2])) {
+    turnTo(number(words[1], 1e9));
+    if (asked) waits = words[2]; else askFor(words[2]);
+  }
+  else if (words[0] === 'play') player.playVideo();
+  else if (words[0] === 'pause') player.pauseVideo();
+  else if (words[0] === 'seek') player.seekTo(number(words[1], 360000), true);
+  else if (words[0] === 'hold') { player.pauseVideo(); held = setTimeout(() => player.playVideo(), number(words[1], 10) * 1000); }
+};
+
+// What is in a playlist is only known a moment after asking for it. Measured: while another one is in the player, or on its
+// way, that one comes instead, without a word that it isn't the one that was asked for. So whatever is in it goes out first,
+// and there is only one question at a time. If the one before was never answered, its answer may still come first: then it
+// has to stay the same for a moment. A list that can't be read is never answered either.
+const askFor = list => {
+  isLate = asked !== '';
+  asked = list;
+  waits = seen = '';
+  askedAt = performance.now();
+  player.stopVideo();
+  player.cuePlaylist({ listType: 'playlist', list: asked });
+};
+
+const lookAtList = () => {
+  if (!asked) return;
+  const now = performance.now(), ids = (player.getPlaylist() || []).filter(id => /^[\w-]{11}$/.test(id)).slice(0, 500).join(',');
+  const isIn = player.getPlayerState() === 5 && ids !== '';
+  if (isIn && ids !== seen) { seen = ids; seenAt = now; }
+  const isAnswered = isIn && (!isLate || now - seenAt >= SettlesIn);
+  if (!isAnswered && now - askedAt <= (waits ? SlowIn : ListIn)) return;
+  if (!waits) say('ids', asked, isIn ? ids : '');
+  if (isAnswered || !waits) asked = '';
+  if (waits) askFor(waits);
+};
+
+const open = () => {
+  line = new WebSocket(home.replace(/^http/, 'ws') + 'line');
+  line.onopen = () => {
+    tries = 0;
+    titled = '';
+    if (isReady) say('ready'); // Called again after the line broke. The game loads what plays once more.
+    tell();
+  };
+  line.onmessage = e => hear(String(e.data).split('\t'));
+  line.onclose = () => {
+    // Without the game nobody would stop the music, so this page doesn't outlive it.
+    if (isOver) return;
+    clearTimeout(held);
+    if (isReady) player.pauseVideo();
+    if (++tries > 4) leave(); else setTimeout(open, 300 * tries);
+  };
+};
+
+window.onYouTubeIframeAPIReady = () => {
+  // YouTube's script tells YouTube the address of the page it is in, all of it. So the secret isn't there just then.
+  history.replaceState(null, '', '/');
+  player = new YT.Player('player', {
+    width: '100%', height: '100%',
+    playerVars: { autoplay: 0, origin: location.origin, playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => { isReady = true; say('ready'); tell(); },
+      onStateChange: e => {
+        turn = nextTurn;
+        const early = startsAt - performance.now();
+        if (e.data === 1 && startsAt > 0) {
+          // Loaded before the moment that was agreed with the friend's PC.
+          startsAt = 0;
+          if (early > 40) { player.pauseVideo(); held = setTimeout(() => player.playVideo(), early); }
+        }
+        lookAtList();
+        tell();
+      },
+      onError: e => { turn = nextTurn; tell(); say('error', Math.round(number(e.data, 9999)), turn); },
+      onAutoplayBlocked: () => say('blocked')
+    }
+  });
+  history.replaceState(null, '', home);
+};
+
+const fetchApi = () => {
+  const script = document.createElement('script');
+  script.src = 'https://www.youtube.com/iframe_api';
+  script.onerror = () => { script.remove(); say('offline'); setTimeout(fetchApi, 5000); };
+  document.head.append(script);
+};
+
+open();
+fetchApi();
+setTimeout(() => { if (!isReady) { say('offline'); isOver = true; location.reload(); } }, ApiIn);
+setInterval(() => {
+  if (isReady) lookAtList();
+  if (performance.now() - saidAt >= (isReady && player.getPlayerState() === 1 ? Every : Rest) - 20) tell();
+}, Every);
+</script>
+</body>
+</html>

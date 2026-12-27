@@ -51,6 +51,12 @@ internal abstract class Grab
     /// <summary>Whether a hand that holds a tool, or the open PDA, can take it as well.</summary>
     public virtual bool WithFullHand(int hand) => false;
 
+    /// <summary>
+    /// Whether a hand that something sits in (see HandDesk.Occupy) can take it as well. Only for a place where such things
+    /// are put. Everything else would take the thing out of the hand for something it wasn't closed for.
+    /// </summary>
+    public virtual bool WithThingInHand => false;
+
     /// <summary>Whether an open hand feels a tiny tick when it comes into reach.</summary>
     public virtual bool Ticks => true;
 
@@ -254,7 +260,7 @@ internal static class HandDesk
         bool closed = HelmWheelInput.Closed(index);
         bool tracked = HelmWheelHands.IsTracked(index, now) && HelmWheelHands.TryWrist(index, out Vector3 wrist, out Quaternion turn)
             && Place(hand, index, wrist, turn);
-        if (hand.Occupant != null || ShipHands.IsHolding(index == 0) || HelmWheel.IsHolding(index == 0) || GlideTow.Holds(index))
+        if (ShipHands.IsHolding(index == 0) || HelmWheel.IsHolding(index == 0) || GlideTow.Holds(index))
         {
             Rest(index);
             return;
@@ -263,7 +269,12 @@ internal static class HandDesk
         {
             Drop(hand, index);
         }
-        Entry near = tracked && hand.Held == null ? Nearest(index, hand.At, IsFull(index, player)) : null;
+        Entry near = tracked && hand.Held == null ? Nearest(index, hand.At, IsFull(index, player), hand.Occupant != null) : null;
+        if (hand.Occupant != null && near == null)
+        {
+            Rest(index);
+            return;
+        }
         if (tracked)
         {
             hand.SeenAt = now;
@@ -304,14 +315,15 @@ internal static class HandDesk
         return pda && pda.isInUse;
     }
 
-    private static Entry Nearest(int index, HandPlace at, bool full)
+    private static Entry Nearest(int index, HandPlace at, bool full, bool hasThing)
     {
         Entry best = null;
         float nearest = float.MaxValue;
         bool shipFirst = ShipHands.Reaches(index);
         foreach (Entry entry in Entries)
         {
-            if (!entry.Ready || (full && !entry.Grab.WithFullHand(index)) || (shipFirst && entry.Grab.Rank < Friend))
+            if (!entry.Ready || (full && !entry.Grab.WithFullHand(index)) || (hasThing && !entry.Grab.WithThingInHand)
+                || (shipFirst && entry.Grab.Rank < Friend))
             {
                 continue;
             }

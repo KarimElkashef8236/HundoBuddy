@@ -95,8 +95,6 @@ internal static class ShipPetTests
         Check("eggs: cuddlefish and spadefish aren't dangerous, stalkers and crabsquids are",
             !EggRules.IsDangerous(TechType.Cutefish) && !EggRules.IsDangerous(TechType.Spadefish) && !EggRules.IsDangerous(TechType.Reefback)
             && EggRules.IsDangerous(TechType.Stalker) && EggRules.IsDangerous(TechType.CrabSquid));
-        Check("eggs: both took it, one keeps it", EggRescue.IsMine(1, 2, true) != EggRescue.IsMine(2, 1, true)
-            && EggRescue.IsMine(2, 1, false));
     }
 
     private static void Texts()

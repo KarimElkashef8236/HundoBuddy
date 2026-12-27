@@ -167,6 +167,7 @@ internal struct CueMessage
 {
     public V3 Tip, Way;
     public CueState State;
+    public CueKind Cue;
     public bool IsLeft;
     /// <summary>Metres from the tip to the fist.</summary>
     public double Fist;
@@ -187,7 +188,7 @@ internal struct HandsMessage
 /// </summary>
 internal static class PoolCodec
 {
-    public const byte Version = 1;
+    public const byte Version = 2;
     /// <summary>Entries of the movement packet, beside the tennis's 5 to 7. The other cue is only for somebody who looks on.</summary>
     public const byte CueEntry = 8, HandsEntry = 9, OtherCueEntry = 10;
 
@@ -380,7 +381,7 @@ internal static class PoolCodec
         PutOffsets(ref bits, strike.Side, strike.High);
         bits.Put((uint)strike.Worn, PoolStrike.WornBits);
         bits.Put((uint)strike.Cue, 2);
-        bits.Put(strike.IsStrict);
+        bits.Put(strike.HasSecondTouch);
     }
 
     private static PoolStrike TakeStrike(ref Bits bits)
@@ -392,7 +393,7 @@ internal static class PoolCodec
         TakeOffsets(ref bits, out strike.Side, out strike.High);
         strike.Worn = (int)bits.Take(PoolStrike.WornBits);
         strike.Cue = (CueKind)bits.Take(2);
-        strike.IsStrict = bits.TakeFlag();
+        strike.HasSecondTouch = bits.TakeFlag();
         return strike;
     }
 
@@ -620,6 +621,7 @@ internal static class PoolCodec
         bits.Put((uint)message.State, 3);
         bits.Put(message.IsLeft);
         bits.PutNumber(message.Fist, 0.0, FistReach, 8);
+        bits.Put((uint)message.Cue, 2);
         return Close(ref bits, entry, 0);
     }
 
@@ -637,8 +639,9 @@ internal static class PoolCodec
         read.State = (CueState)bits.Take(3);
         read.IsLeft = bits.TakeFlag();
         read.Fist = bits.TakeNumber(0.0, FistReach, 8);
+        read.Cue = (CueKind)bits.Take(2);
         double length = read.Way.Len;
-        if (read.State > CueState.Lost || !(length > 0.9 && length < 1.1) || !IsClosed(ref bits))
+        if (read.State > CueState.Lost || read.Cue > CueKind.Jump || !(length > 0.9 && length < 1.1) || !IsClosed(ref bits))
         {
             return false;
         }

@@ -10,6 +10,10 @@ namespace HundoBuddy.Pool;
 /// time, and short for a fast one. How much the curve may bend is held back as well: no more than an arm at this speed
 /// does. A slow cue is also drawn a little later than the hand is there, a fiftieth of a second at most: then the
 /// pictures after the touch help as well, and that takes away another third of the error.
+///
+/// SteamVR carries every place ahead to the moment of the picture as if the hand went on straight. A trial stroke that
+/// stops short of the ball would be drawn millimetres too far, in the ball, and strike. So what an arm that slows down
+/// doesn't go is taken off again.
 /// </summary>
 internal sealed class CuePath
 {
@@ -29,6 +33,9 @@ internal sealed class CuePath
     private static double _bend = 5.0;                 // m/s2 at 1 m/s that an arm is expected to change its speed with.
     private static double _oldest = 0.3;               // What the oldest picture still counts, against 1 for the newest.
     private static double _off = 0.003, _offBySpeed = 0.0012; // Metres that the pictures may be off the curve.
+    // Of what SteamVR guesses too far, at most so many seconds are mended, less from the first of these speeds on and none
+    // from the second on: nobody stops a hard stroke short of the ball.
+    private static double _mostMended = 0.030, _mendsUntil = 2.0, _mendsNone = 4.0;
 
     // What is no jump of the tracking. From one picture to the next: what three places tremble, and an arm that gets faster by
     // so many m/s2, more when it is fast already, but only so many metres. Over a gap: metres off the curve, at rest and for
@@ -50,7 +57,7 @@ internal sealed class CuePath
     private readonly Look[] _looks = new Look[Room];
     private int _last = -1, _led;              // Where the newest look is, and how many of the newest have a measured place.
     private Curve _shown, _measured;
-    private double _lead, _jumpAt, _jumpBefore;
+    private double _lead, _tooFar, _jumpAt, _jumpBefore;
 
     /// <summary>Looks since the path began, at most as many as are kept.</summary>
     public int Count { get; private set; }
@@ -113,8 +120,23 @@ internal sealed class CuePath
         }
         IsSmooth = Count > 3 && time - _jumpAt > _afterJump && Off(back) <= _off + _offBySpeed * pace;
         Later = Count > 3 ? Of(_later, Math.Abs(_shown.Speed)) : 0;
+        _tooFar = Count > 3 && _lead > 0 ? TooFar(Math.Min(_lead, _mostMended)) : 0;
         Place = PlaceAt(-Later);
         Speed = SpeedAt(-Later);
+    }
+
+    /// <summary>The bridge, from which the places are measured, has moved. The hand hasn't, so its speed stays.</summary>
+    /// <param name="by">Metres that are added to each shown place, and to each measured one.</param>
+    public void Shift(double by, double byMeasured)
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            ref Look look = ref _looks[(_last - i + Room) % Room];
+            look.Place += by;
+            look.Measured += byMeasured;
+        }
+        _shown.Place += by;
+        Place += by;
     }
 
     /// <summary>Where it will be drawn so many seconds after the last look if the hand goes on like this.</summary>
@@ -151,7 +173,17 @@ internal sealed class CuePath
         return seconds <= within;
     }
 
-    private double PlaceAt(double time) => _shown.Place + time * (_shown.Speed + 0.5 * time * _shown.Bend);
+    private double PlaceAt(double time) => OnCurve(time) - _tooFar;
+
+    private double OnCurve(double time) => _shown.Place + time * (_shown.Speed + 0.5 * time * _shown.Bend);
+
+    /// <summary>Metres that a hand which goes on straight for so many seconds gets further than an arm that swings.</summary>
+    private double TooFar(double lead)
+    {
+        double speed = _measured.Speed, swing = Of(_swing, Math.Abs(speed)), angle = swing * lead;
+        double far = speed * (lead - Math.Sin(angle) / swing) - _measured.Bend * (1 - Math.Cos(angle)) / (swing * swing);
+        return far * Math.Max(0, Math.Min(1, (_mendsNone - Math.Abs(speed)) / (_mendsNone - _mendsUntil)));
+    }
 
     // SteamVR carries a place ahead to the moment of the picture as if the hand went on at the speed that it had. So the shown
     // way is too fast at every touch, and the measured one is late. Both are led to that moment along the swing of an arm.
@@ -192,7 +224,7 @@ internal sealed class CuePath
         double speed = (last.Place - before.Place) / stepBefore, share = step / stepBefore;
         if (step > _longStep)
         {
-            return Math.Abs(place - PlaceAt(step)) > _overGap + _overGapMore * Math.Abs(_shown.Speed);
+            return Math.Abs(place - OnCurve(step)) > _overGap + _overGapMore * Math.Abs(_shown.Speed);
         }
         double trembles = _trembles * Math.Sqrt(1 + (1 + share) * (1 + share) + share * share);
         double gains = 0.5 * (_gains + _gainsMore * Math.Abs(speed)) * step * (step + stepBefore);
@@ -260,7 +292,7 @@ internal sealed class CuePath
             {
                 break;
             }
-            double off = look.Place - PlaceAt(look.Time - now);
+            double off = look.Place - OnCurve(look.Time - now);
             sum += off * off;
         }
         return Math.Sqrt(sum / looks);

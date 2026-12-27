@@ -13,7 +13,7 @@ internal sealed partial class PoolTable
     private const double LookEvery = 0.25, HeardAfter = 12, InviteEvery = 45, SpotEvery = 5; // Seconds.
     private const float NearWall = 4f; // Metres.
     private const string TakenBack = "A window is open. Ask your friend again later.";
-    private static readonly ModVersion FirstWithPool = new(0, 8, 0);
+    private static readonly ModVersion FirstWithPool = new(0, 9, 0);
 
     private static readonly List<ushort> Players = new(), Ids = new();
     private static readonly Dictionary<ushort, double> SeenSince = new();

@@ -4,7 +4,7 @@
 
 Every recording is CC0 1.0 (free for everything), given away by the one who made it. Who that is, and where they are:
   dc_*   Nicholas A. Judy (TDC)          https://archive.org/details/Designers-Choice-Collection-Mechanical , -Sports , -Cloth , -Games
-  bsb_*  Joseph SARDIN                   https://bigsoundbank.com  (s1092, s0808, s2530, s2531, s2532, s0628, s0541, s3061, s3062)
+  bsb_*  Joseph SARDIN                   https://bigsoundbank.com  (s1092, s0808, s2530, s2531, s2532, s0628, s0541, s0795, s3061, s3062)
 
 A sound is a few versions of the same thing, and a version is one or more layers: (recording, second, length, how).
 How:  at      seconds later than the others        pitch   0.8 is lower and longer
@@ -36,6 +36,7 @@ BUTTON, DICE, CHALK = "switch_power_button/dc_power_button.flac", "small_dice_wo
 INDUSTRIAL, ARCADE, TUBE = "switch_industrial/bsb_industrial_switch_%d.mp3", "lever_arcade/dc_arcade_lever.flac", "plastic_tube/bsb_plastic_tube.mp3"
 BELL, SLAP = "bell_counter/bsb_counter_bell_%d.mp3", "leather_glove_slap/dc_glove_slap.flac"
 BOARD = "chalk_board/bsb_chalk_board.mp3"  # Used for its thumps on the wood.
+RATCHET = "lever_ratchet_bsb/bsb_large_ratchet.mp3"
 
 
 def cut(file, second, length, **how):
@@ -81,6 +82,16 @@ SOUNDS = {
                               cut(BOARD, w, 0.10, low=110, high=900, pitch=1.3, gain=-5, at=0.055 + 0.01 * i)]
                              for i, (w, b, c) in enumerate(((9.88, 1.05, 20.595), (11.06, 1.218, 12.30), (9.13, 0.982, 0.07)))]),
     "chalk": (0.6, -35.0, [[cut(CHALK, t, n, low=700, high=6000, raw=True, hold=0.6, rise=0.03)] for t, n in ((0.83, 0.27), (1.125, 0.225), (1.36, 0.265), (3.98, 0.27))]),
+    # At the terminals of the lockers. The slats of the shutters run through their groove, and stop.
+    "shutter": (0.6, -34.0, [[cut(RATCHET, r, 0.15, low=350, high=4500, pitch=0.42, hold=0.6, rise=0.02), cut(BOARD, w, 0.10, low=110, high=1100, gain=-3, at=0.29)]
+                             for r, w in ((2.55, 9.88), (1.26, 11.06), (3.20, 9.13))]),
+    "tick": (0.6, -41.0, [[cut(OVEN, t, 0.07, low=500, high=9000, hold=0.1, pitch=1.15)] for t in (0.07, 16.68, 12.30, 7.055, 20.595)]),
+    # The last thing is in its locker: a heavy door falls shut, on rubber.
+    "thump": (0.8, -33.0, [[cut(BOARD, w, 0.24, low=90, high=700, pitch=0.80), cut(BREAKER, b, 0.10, low=160, high=2500, pitch=0.6, gain=-14, at=0.004)]
+                           for w, b in ((9.13, 4.04), (10.61, 9.38), (11.06, 13.80))]),
+    # No: two low knocks on a tube, the second one lower.
+    "refuse": (0.6, -33.0, [[cut(TUBE, a, 0.09, low=120, high=1300, hold=0.4, pitch=0.80), cut(TUBE, b, 0.10, low=100, high=1300, hold=0.4, pitch=0.60, at=0.14)]
+                            for a, b in ((0.07, 0.17), (0.17, 0.29), (0.29, 0.07))]),
     # For the pool table (PoolBank): into the leather, and along the plastic gully.
     "leather": (1.6, -24.0, [[cut(SLAP, 0.01, 0.34, low=90, high=5000, hold=0.1, pitch=0.8)]]),
     "tube": (1.6, -26.0, [[cut(TUBE, t, 0.10, low=120, high=9000, hold=0.5)] for t in (0.07, 0.17, 0.29)]),

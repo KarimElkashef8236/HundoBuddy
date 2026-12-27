@@ -491,9 +491,11 @@ def pipe(points, r, mat, sides=14, per=6):
     return sweep("pipe", path, [(r * math.cos(2 * math.pi * k / sides), r * math.sin(2 * math.pi * k / sides)) for k in range(sides)], mat, up=(0, 1, 0))
 
 
-def collar(x, z, r, high, out, mat, sides=16):
-    """A ring around something that stands along z. Only its outside: what it holds fills it."""
-    o = lathe("collar", [(r - 0.006, -high / 2), (r - 0.0008, -high / 2), (r, 0.0), (r - 0.0008, high / 2), (r - 0.006, high / 2)], mat, sides=sides)
+def collar(x, z, r, high, out, mat, sides=16, end=0):
+    """A ring around something that stands along z. Only its outside: what it holds fills it. Where that ends within it, the ring is
+    closed: end=1 above, -1 below."""
+    low, up = 0.0 if end < 0 else r - 0.006, 0.0 if end > 0 else r - 0.006
+    o = lathe("collar", [(low, -high / 2), (r - 0.0008, -high / 2), (r, 0.0), (r - 0.0008, high / 2), (up, high / 2)], mat, sides=sides)
     o.data.transform(Matrix.Translation((x, out, z)))
     return o
 
@@ -510,7 +512,7 @@ def burner():
         # The housing: a white shell, a dark seam, and the iron ring that holds the pane.
         round_("shell", [(0.178, 0.0), (0.178, 0.016), (0.172, 0.026), (0.150, 0.040), (0.143, 0.042)], white, FIRE, sides=40),
         round_("seam", [(0.143, 0.042), (0.137, 0.037)], rubber, FIRE, sides=40),
-        round_("ring", [(0.138, 0.036), (0.138, 0.048), (0.134, 0.052), (0.116, 0.052), (0.112, 0.048), (0.110, 0.008)], iron, FIRE, sides=40),
+        round_("ring", [(0.138, 0.036), (0.138, 0.048), (0.134, 0.052), (0.116, 0.052), (0.112, 0.048), (0.110, 0.003)], iron, FIRE, sides=40),
         front("foot", rect(-0.070, 0.070, z - 0.205, z - 0.160, 0.012, 3), 0.024, white, bevel=0.005, segments=2),
         word("HOT", 0.0200, 0.0, z - 0.1925, 0.0242),
     ]
@@ -533,7 +535,7 @@ def burner():
     parts += [collar(PIPE, 0.180, 0.0265, 0.012, out, iron), collar(PIPE, z + 0.250, 0.0265, 0.012, out, iron)]
     for up in (0.02, 0.42):
         parts += clamp(up, out, 0.0235)
-    hat = lathe("hat", [(0.0, 0.040), (0.012, 0.039), (0.036, 0.022), (0.037, 0.018), (0.030, 0.018)], iron, sides=20)
+    hat = lathe("hat", [(0.0, 0.040), (0.012, 0.039), (0.036, 0.022), (0.037, 0.018), (0.0, 0.018)], iron, sides=20)
     hat.data.transform(Matrix.Translation((PIPE, 0.040, 0.590)))
     parts += [hat, collar(PIPE, 0.597, 0.017, 0.040, out, rubber, sides=14), collar(PIPE, 0.572, 0.0265, 0.010, out, iron)]
     return join("Burner", parts)
@@ -582,9 +584,9 @@ def water_maker():
     tube, r = cylinder("tube", 0.0215, FULL + 0.03, clear, sides=20, at=(PIPE, out, FOOT + FULL / 2)), 0.0215
     parts = [tube]
     for z, high in ((FOOT - 0.010, 0.036), (FOOT + FULL + 0.012, 0.036)):
-        parts += [collar(PIPE, z, 0.0285, high, out, white), collar(PIPE, z + (0.022 if z < 0 else -0.022), 0.0262, 0.008, out, rubber)]
+        parts += [collar(PIPE, z, 0.0285, high, out, white, end=-1 if z < 0 else 1), collar(PIPE, z + (0.022 if z < 0 else -0.022), 0.0262, 0.008, out, rubber)]
     parts += clamp(FOOT - 0.010, out, 0.0285) + clamp(FOOT + FULL + 0.012, out, 0.0285)
-    parts += [cylinder("valve", 0.007, 0.018, brass, bevel=0.0015, sides=10, segments=1, at=(PIPE, out, FOOT + FULL + 0.038)), collar(PIPE, FOOT + FULL + 0.050, 0.011, 0.008, out, brass, sides=12)]
+    parts += [cylinder("valve", 0.007, 0.018, brass, bevel=0.0015, sides=10, segments=1, at=(PIPE, out, FOOT + FULL + 0.038)), collar(PIPE, FOOT + FULL + 0.050, 0.011, 0.008, out, brass, sides=12, end=1)]
     # The scale: a white strip with a mark for every tenth, long ones where a salt or a bottle comes out.
     parts.append(front("scale", rect(0.2535, 0.2790, FOOT + 0.012, FOOT + FULL - 0.006 + 0.020, 0.005, 3), 0.0025, clean, bevel=0.0008))
     for k in range(1, 11):

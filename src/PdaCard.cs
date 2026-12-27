@@ -138,7 +138,7 @@ internal static class PdaCard
         {
             for (int i = 0; i < parts.Count; i++)
             {
-                note.SetCount(i, Inventory.main.GetPickupCount(parts[i].techType));
+                note.SetCount(i, ShipCrafting.Count(Inventory.main, parts[i].techType));
             }
         }
         return note;

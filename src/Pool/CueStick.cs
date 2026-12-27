@@ -18,11 +18,15 @@ internal sealed class CueStick
     private const double Deepest = 0.0015, DeeperBySpeed = 0.0004;
     // Up to 60 degrees beside its own line a moving stick still pushes. A hand that holds it still shakes: m/s.
     private const double Sideways = 1.7320508, Shaking = 0.1;
+    // A ball that still goes on along the stick with more than this part of the speed it left with wasn't stopped by anything.
+    private const double GoesOn = 0.6;
     private double before; // The push until this touch.
     public bool Touch;
     // The tip has been free of the ball, so it may push it now; and how fast the two came together.
     private bool isOut;
     private double meet;
+    private double left;            // How fast the ball went along the stick when it left the tip last.
+    private bool hasLeft, hasSlipped;
     private int i;
     // What At gives: tip centre, velocity, direction.
     public readonly double[] r = new double[9];
@@ -44,7 +48,16 @@ internal sealed class CueStick
     public void Clear()
     {
         N = 0; i = 0; qx = qy = qz = ux = uy = uz = 0.0; Touch = false; Touches = 0; First = Last = -1.0;
-        J = Js = 0.0; isOut = false; meet = 0.0;
+        J = Js = 0.0; isOut = hasLeft = hasSlipped = false; meet = 0.0; left = double.PositiveInfinity;
+    }
+
+    /// <summary>The ball has left the tip.</summary>
+    public void Leave(PoolBall b)
+    {
+        Touch = false;
+        left = Math.Max(0.0, b.vx * r[6] + b.vy * r[7] + b.vz * r[8]);
+        hasSlipped = Miscue;
+        hasLeft = true;
     }
 
     /// <summary>The end of the way that is known. After it the stick is gone.</summary>
@@ -160,10 +173,12 @@ internal sealed class CueStick
             meet = un > 0.0 ? un : 1e-9;
             before = J;
             // Only the front of the tip pushes, and only along the stick: one that is swept sideways through the ball
-            // is not a stroke.
+            // is not a stroke. And a ball that nothing has stopped since it left isn't caught again: here the hand brings the
+            // stick back to its full speed within 14 ms, a real one doesn't, and a ball struck beside its middle is slower
+            // than the stick. Struck again, it would go off by twice the angle.
             double along = r[3] * dx + r[4] * dy + r[5] * dz, ahead = along > 0.0 ? along : 0.0,
                 across = Math.Sqrt(Math.Max(0.0, r[3] * r[3] + r[4] * r[4] + r[5] * r[5] - along * along));
-            isOut = ax > 0.0 && across <= Sideways * ahead + Shaking;
+            isOut = ax > 0.0 && across <= Sideways * ahead + Shaking && b.vx * dx + b.vy * dy + b.vz * dz <= GoesOn * left;
         }
         // No hand is stopped by a ball that isn't there. Deeper, or with a longer push, than a stroke at this speed can
         // come: the tip goes through until it has been free again.
@@ -229,6 +244,6 @@ internal sealed class CueStick
         return F;
     }
 
-    /// <summary>More than half of the push was given while the tip slid.</summary>
-    public bool Miscue => Js > 0.5 * J;
+    /// <summary>More than half of the push was given while the tip slid. What comes after the first touch changes nothing.</summary>
+    public bool Miscue => hasLeft ? hasSlipped : Js > 0.5 * J;
 }

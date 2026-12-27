@@ -36,7 +36,7 @@ internal sealed class PoolPc
     public bool IsOn = true;
 
     /// <summary>How often a second its player does something of a kind that can be done at any time.</summary>
-    public double Asks = 0.02, Calls = 0.2, Strikes = 2, GivesUp = 0.001;
+    public double Asks = 0.02, Calls = 0.2, Strikes = 2, Puts = 1, GivesUp = 0.001;
     public bool Plays = true;
     /// <summary>He is alone and plays for both.</summary>
     public bool PlaysBoth;
@@ -227,7 +227,7 @@ internal sealed class PoolPc
         {
             Do("choice", () => Match.Do(who, PoolWish.Choose, (PoolChoice)(1 << _random.Next(6))));
         }
-        else if (now.Hand != CueBallHand.No && Now(1, dt))
+        else if (now.Hand != CueBallHand.No && Now(Puts, dt))
         {
             double x = -1 + 0.5 * _random.NextDouble(), y = 0.4 * _random.NextDouble() - 0.2;
             Do("put", () => Match.Put(who, PoolBalls.Cue, x, y));

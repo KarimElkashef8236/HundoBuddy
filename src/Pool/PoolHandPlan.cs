@@ -28,6 +28,9 @@ internal sealed class PoolHandPlan
 
     public PoolHandPlan(GloveSkins skins) => _bridge = new PoolBridge(skins);
 
+    /// <summary>What it holds.</summary>
+    public CueKind Cue { get; set; }
+
     public Task Does { get; private set; }
     public Vector3 At { get; private set; }
     public Quaternion Way { get; private set; } = Quaternion.identity;
@@ -41,7 +44,7 @@ internal sealed class PoolHandPlan
     public void Fist(TablePlan table, V3 tip, V3 grip, V3 way, Vector3 palm, bool isLeft, float seconds)
     {
         Does = Task.Fist;
-        PoolBridge.Fist(Mix, PoolLookSums.CueHalf(table, (tip - grip).Len));
+        PoolBridge.Fist(Mix, PoolLookSums.CueHalf(table, Cue, (tip - grip).Len));
         Vector3 back = -PoolAxes.ToUnity(way);
         back = back.sqrMagnitude > 1e-6f ? back.normalized : Vector3.forward;
         Vector3 wished = isLeft ? -palm : palm;
@@ -116,9 +119,9 @@ internal sealed class PoolHandPlan
         double behind = V3.Dot(tip - bridge, way);
         if (!stands)
         {
-            bridge = V3.Add(tip, way, -Math.Max(0.02, Math.Min(table.CueLength - 0.05, behind)));
+            bridge = V3.Add(tip, way, -Math.Max(0.02, Math.Min(table.LengthOf(Cue) - 0.05, behind)));
         }
-        _bridge.Step(table, bridge, way, isLeft, stands, PoolLookSums.CueHalf(table, behind), seconds);
+        _bridge.Step(table, Cue, bridge, way, (float)behind, isLeft, stands, seconds);
         Mix.Take(_bridge.Mix);
         At = _bridge.At;
         Way = _bridge.Way;

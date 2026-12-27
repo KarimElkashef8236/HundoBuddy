@@ -59,6 +59,8 @@ internal sealed class PoolSim
     private const double Ease = 1.0;
     // What a ball that hangs over a hole is pushed with, m/s.
     private const double Nudge = 0.03;
+    // Metres. Rubber presses for 3 ms or more: a ball this little above the cloth is pushed onto the slate meanwhile.
+    private const double Hair = 0.0003;
     // Falling on cloth or wood slower than this makes no note, m/s.
     private const double Landing = 0.1;
     public readonly TableBody p;
@@ -71,6 +73,8 @@ internal sealed class PoolSim
     private readonly PoolBall A = new PoolBall(), B = new PoolBall();
     // Left by GapOne: normal and restitution factor.
     private double nX, nY, nZ, soft, now;
+    // Of the cushion that is hit: its friction, and the slip that it throws back. Slip leaves the last three.
+    private double grip, backX, backY, backZ, slipX, slipY, slipZ;
     private readonly double[] v = new double[3], w = new double[3], o = new double[6], q = new double[6],
         v2 = new double[3], w2 = new double[3];
     private readonly PoolBall[] live = new PoolBall[MaxBalls], group = new PoolBall[MaxBalls];
@@ -439,17 +443,25 @@ internal sealed class PoolSim
         }
     }
 
+    /// <summary>How the skin of a ball moves along the nose that it touches.</summary>
+    private void Slip(double nx, double ny, double nz, double vn, double[] v, double[] w)
+    {
+        double R = p.R;
+        slipX = v[0] - vn * nx - R * (w[1] * nz - w[2] * ny);
+        slipY = v[1] - vn * ny - R * (w[2] * nx - w[0] * nz);
+        slipZ = v[2] - vn * nz - R * (w[0] * ny - w[1] * nx);
+    }
+
     private double CushionRates(double nx, double ny, double nz, bool flat, double dP, double[] v, double[] w,
         double[] o)
     {
         double R = p.R, vn = v[0] * nx + v[1] * ny + v[2] * nz;
-        double sx = v[0] - vn * nx - R * (w[1] * nz - w[2] * ny);
-        double sy = v[1] - vn * ny - R * (w[2] * nx - w[0] * nz);
-        double sz = v[2] - vn * nz - R * (w[0] * ny - w[1] * nx);
+        Slip(nx, ny, nz, vn, v, w);
+        double sx = slipX + backX, sy = slipY + backY, sz = slipZ + backZ;
         double s = Math.Sqrt(sx * sx + sy * sy + sz * sz), fx = 0.0, fy = 0.0, fz = 0.0;
         if (s > 1e-12)
         {
-            double mu = p.muW, st = s / (3.5 * dP);
+            double mu = grip, st = s / (3.5 * dP);
             if (st < mu)
             {
                 mu = st;
@@ -479,7 +491,7 @@ internal sealed class PoolSim
         return vn;
     }
 
-    private double HitCushion(PoolBall b, double nx, double ny, double nz, bool flat, double soft)
+    private double HitCushion(PoolBall b, double nx, double ny, double nz, bool flat, double soft, bool isJaw)
     {
         v[0] = b.vx; v[1] = b.vy; v[2] = b.vz; w[0] = b.wx; w[1] = b.wy; w[2] = b.wz;
         double v0 = -(v[0] * nx + v[1] * ny + v[2] * nz);
@@ -487,6 +499,16 @@ internal sealed class PoolSim
         {
             return 0.0;
         }
+        // Never 0, for a ball that comes down on top of the nose.
+        double back = isJaw ? 0.0 : p.eT, flatPart = Math.Max(nx * nx + ny * ny, 1e-12);
+        Slip(nx, ny, nz, -v0, v, w);
+        if (!flat)
+        {
+            // Only along the rail: a ball in the air climbs up a rail that throws its topspin back as well.
+            double along = (slipY * nx - slipX * ny) / flatPart;
+            slipX = -along * ny; slipY = along * nx; slipZ = 0.0;
+        }
+        grip = isJaw ? p.muJ : p.muW; backX = back * slipX; backY = back * slipY; backZ = back * slipZ;
         double e = p.Rubber(v0) * soft;
         double dP = v0 * (1.0 + e) / CushionSteps, work = 0.0, goal = -1.0, vn;
         for (int turn = 0; turn < 4 * CushionSteps; turn++)
@@ -545,7 +567,20 @@ internal sealed class PoolSim
                 v[0] += (Usep - vn) * nx / c; v[1] += (Usep - vn) * ny / c;
             }
         }
-        b.vx = v[0]; b.vy = v[1]; b.vz = v[2]; b.wx = w[0]; b.wy = w[1]; b.wz = w[2];
+        // The rubber folds round the ball, so that its push also turns it, away from the rail. Only here at the end: the
+        // friction above would take that turn back at once, and high-speed films show that it stays.
+        double turned = 2.5 / p.R * p.above * ((v[0] - b.vx) * nx + (v[1] - b.vy) * ny) / flatPart;
+        double tx = -turned * ny, ty = turned * nx, spin = 0.2 * p.R * p.R;
+        double gain = spin * ((2.0 * w[0] + tx) * tx + (2.0 * w[1] + ty) * ty);
+        double most = 0.25 * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz - v[0] * v[0] - v[1] * v[1] - v[2] * v[2])
+            + 0.5 * spin * (b.wx * b.wx + b.wy * b.wy + b.wz * b.wz - w[0] * w[0] - w[1] * w[1] - w[2] * w[2]);
+        if (gain > most)
+        {
+            // It grazes the rail and turns that way already: at most half of what the rest of the hit has cost it.
+            double part = most > 0.0 ? most / gain : 0.0;
+            tx *= part; ty *= part;
+        }
+        b.vx = v[0]; b.vy = v[1]; b.vz = v[2]; b.wx = w[0] + tx; b.wy = w[1] + ty; b.wz = w[2];
         return v0;
     }
 
@@ -904,7 +939,7 @@ internal sealed class PoolSim
             {
                 PoolBall b = group[who];
                 GapOne(b, k);
-                if (!Bounce(b, k, at, b.Mode == BallMode.Table))
+                if (!Bounce(b, k, at, b.z - b.zb - p.R < Hair))
                 {
                     Forget(who, k); continue; // It runs along the rubber and doesn't press on it.
                 }
@@ -946,7 +981,7 @@ internal sealed class PoolSim
     private bool Bounce(PoolBall b, int nose, double time, bool flat)
     {
         V3 at = Middle(b);
-        double u = HitCushion(b, nX, nY, nZ, flat, soft);
+        double u = HitCushion(b, nX, nY, nZ, flat, soft, p.IsJaw[nose]);
         if (u <= 0.0)
         {
             return false;
@@ -1140,7 +1175,7 @@ internal sealed class PoolSim
                 }
                 else if (cue.Touch)
                 {
-                    cue.Touch = false; Log(t0 + step * dt, NoteKind.Free, b, cue.Touches, b.Speed);
+                    cue.Leave(b); Log(t0 + step * dt, NoteKind.Free, b, cue.Touches, b.Speed);
                 }
                 cue.Relax(dt);
             }
@@ -1176,7 +1211,7 @@ internal sealed class PoolSim
                     }
                     else if (f < 0.0 && vn < 0.0 && !IsPressed(b, i, c, f, vn))
                     {
-                        Bounce(b, c, now, b.z - R < 1e-4);
+                        Bounce(b, c, now, b.z - R < Hair);
                     }
                 }
                 b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
@@ -1207,7 +1242,7 @@ internal sealed class PoolSim
             double low = b.z - b.zb - R; int which;
             if (rim[i] >= 0 && HoleDistance(b, out which) < 0.0)
             {
-                b.Mode = BallMode.Rim;
+                b.Mode = BallMode.Rim; Hang(b, which, t0 + h);
             }
             else if (-2e-5 < low && low < 2e-5 && -Lift < b.vz && b.vz < Lift)
             {
@@ -1452,6 +1487,33 @@ internal sealed class PoolSim
         b.x -= f * nx; b.y -= f * ny; b.z -= f * nz;
     }
 
+    /// <summary>
+    /// The middle of this ball is over the hole. If it hangs there, another ball or the two jaws hold it: it gets a push,
+    /// and if that doesn't help it counts as fallen, as the rules say.
+    /// </summary>
+    private void Hang(PoolBall b, int pocket, double time)
+    {
+        if (b.Speed >= 0.002)
+        {
+            b.Still = 0; return;
+        }
+        if (++b.Still <= 200)
+        {
+            return;
+        }
+        b.Still = 0;
+        double[] H = p.Holes[pocket];
+        double dx = H[0] - b.x, dy = H[1] - b.y, d = Math.Sqrt(dx * dx + dy * dy);
+        if (++b.Hung > 2 || d <= 0.0)
+        {
+            Fall(b, pocket, time);
+        }
+        else
+        {
+            b.vx = Nudge * dx / d; b.vy = Nudge * dy / d;
+        }
+    }
+
     private void Fall(PoolBall b, int pocket, double time)
     {
         b.Mode = BallMode.Down; b.Pocket = pocket;
@@ -1560,7 +1622,7 @@ internal sealed class PoolSim
                         double outX = f * nX, outY = f * nY;
                         if (b.vx * nX + b.vy * nY + b.vz * nZ < 0.0)
                         {
-                            Bounce(b, c, now, b.z - R < 1e-6 && HoleDistance(b, out which) > 0.0);
+                            Bounce(b, c, now, b.z - R < Hair && HoleDistance(b, out which) > 0.0);
                         }
                         if (f > -Shallow)
                         {
@@ -1591,30 +1653,7 @@ internal sealed class PoolSim
             }
             if (HoleDistance(b, out which) < 0.0 && rim[i] >= 0)
             {
-                b.Mode = BallMode.Rim;
-                if (b.Speed < 0.002)
-                {
-                    // Its middle is over the hole. If it hangs there, another ball or the two jaws hold it: it gets a
-                    // push, and if that doesn't help it counts as fallen, as the rules say.
-                    if (++b.Still > 200)
-                    {
-                        b.Still = 0;
-                        double[] H = p.Holes[which];
-                        double dx = H[0] - b.x, dy = H[1] - b.y, d = Math.Sqrt(dx * dx + dy * dy);
-                        if (++b.Hung > 2 || d <= 0.0)
-                        {
-                            Fall(b, which, t0 + h);
-                        }
-                        else
-                        {
-                            b.vx = Nudge * dx / d; b.vy = Nudge * dy / d;
-                        }
-                    }
-                }
-                else
-                {
-                    b.Still = 0;
-                }
+                b.Mode = BallMode.Rim; Hang(b, which, t0 + h);
             }
             else
             {
@@ -1643,7 +1682,7 @@ internal sealed class PoolSim
         bool cued = Stick != null && Stick.At(t0), moving = false;
         if (Stick != null && Stick.Touch && !cued)
         {
-            Stick.Touch = false; Log(t0, NoteKind.Free, Balls[Stick.Ball], Stick.Touches, Balls[Stick.Ball].Speed);
+            Stick.Leave(Balls[Stick.Ball]); Log(t0, NoteKind.Free, Balls[Stick.Ball], Stick.Touches, Balls[Stick.Ball].Speed);
         }
         nLive = 0;
         foreach (PoolBall b in Balls)
@@ -1855,6 +1894,8 @@ internal sealed class PoolSim
             for (int x = 0; x < nGroup; x++)
             {
                 PoolBall b = group[x];
+                // Still in the slate, into which the cue or another ball has driven it: the rest of the push is to come.
+                pressed |= b.Mode == BallMode.Air && b.z - b.zb - p.R < -1e-6;
                 int noses = NearNoses(b, (u + 0.02) * h + 1e-5, x);
                 for (int y = 0; y < noses && nGroup == 2 && !pressed; y++)
                 {

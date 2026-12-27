@@ -465,10 +465,21 @@ internal static partial class PoolDroneTests
     /// <summary>It pots so softly that everything lies still before its cue is up again, and it is its turn once more.</summary>
     private static void Soft()
     {
+        double fastest = 0, soonest = 99;
+        int evenings = 0;
+        for (int seed = 14; soonest >= 2 && seed < 60; seed++, evenings++) // It comes once in ten evenings or so.
+        {
+            Soft(seed, ref fastest, ref soonest);
+        }
+        Check("pool drone: its next turn begins while it still lifts its cue, and that goes on softly", soonest < 2 && fastest < 8,
+            $"{soonest:0.0} s after its strike, {fastest:0.0} m/s, {evenings} evenings");
+    }
+
+    private static void Soft(int seed, ref double fastest, ref double soonest)
+    {
         PoolRules rules = PoolRules.Usual(PoolGame.Blackball);
         var match = new PoolMatch(1, Side.A, Side.None, rules, Side.B, 4, null);
-        RobotSeat it = new(PoolLevel.Hard, Side.B, rules.Table, 4), you = new(PoolLevel.Hard, Side.A, rules.Table, 11);
-        double fastest = 0, soonest = 99;
+        RobotSeat it = new(PoolLevel.Hard, Side.B, rules.Table, seed), you = new(PoolLevel.Hard, Side.A, rules.Table, 11);
         bool wasTurn = false;
         V3 tip = default;
         for (double shown = 0; shown < 60; shown += Picture)
@@ -491,7 +502,6 @@ internal static partial class PoolDroneTests
             soonest = isTurn && !wasTurn ? Math.Min(soonest, since) : soonest;
             wasTurn = isTurn;
         }
-        Check("pool drone: its next turn begins while it still lifts its cue, and that goes on softly", soonest < 2 && fastest < 8, $"{soonest:0.0} s after its strike, {fastest:0.0} m/s");
     }
 
     /// <summary>

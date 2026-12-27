@@ -16,7 +16,10 @@ internal sealed class TableBody
     public double nap = 0, napRoll = 0.08, napDrift = 0.02, napSide = 0.03;
     public double eBB = 0.94, tBB = 0.000284, muA = 0.00995, muB = 0.108, muC = 1.088, muScale = 1.0;
     // Rubber: it gives back ec0 up to ecV m/s, then less by ec1, and from ecW on by ec2.
-    public double h = 0.0363, ec0 = 0.95, ecV = 1.0, ec1 = 0.040, ecW = 1e9, ec2 = 0.040, muW = 0.14;
+    public double h = 0.0363, ec0 = 0.95, ecV = 1.0, ec1 = 0.040, ecW = 1e9, ec2 = 0.040;
+    // Its friction on the straight rails and at the jaws of the pockets. On the straight rails it gives way to the side as
+    // well: eT of the slip there is thrown back. And its push meets a ball that many radii above the middle.
+    public double muW = 0.14, muJ = 0.14, eT = 0.0, above = 0.0;
     public double L = 2.54, W = 1.27, rail = 0.15, top = 0.043;
     public double kBB, aBB, kBed, aBed, cR;
     private double ecAtW;

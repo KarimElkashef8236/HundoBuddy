@@ -34,11 +34,13 @@ internal static class Program
         LookoutTests.Run, ShipHandsTests.Run, OutsideScreenTests.Run, ShipMachinesTests.Run, ShipGardenTests.Run,
         PeerMailTests.Run, PhotoWallTests.Run, ShipsLogTests.Run, GlideMapTests.Run, GlideTogetherTests.Run,
         ToolsTogetherTests.Run, ToolsInHandTests.Run, VehiclesTogetherTests.Run, VehiclesInHandTests.Run, WorldTogetherTests.Run,
-        HandDeskTests.Run, HandBarTests.Run, RadioSetTests.Run, HoldTightTests.Run, HelmCrewTests.Run, HomeComfortsTests.Run,
+        HandDeskTests.Run, HandBarTests.Run, RadioSetTests.Run, PcMusicTests.Run, RadioLineTests.Run, ScreenArmTests.Run,
+        ScreenMovesTests.Run, HoldTightTests.Run, HelmCrewTests.Run, HomeComfortsTests.Run,
         CockpitsTests.Run, GiveAndTakeTests.Run, ToolBeltTests.Run, RescueTests.Run, SensesTests.Run,
         PlaytimeTests.Run, HullDockTests.Run, ShipPetTests.Run, BoardGamesTests.Run, ShipOutfitTests.Run,
-        NightSkyTests.Run, BodyTests.Run, QueueTests.Run, KillTests.Run, NoticeTests.Run,
+        NightSkyTests.Run, BodyTests.Run, QueueTests.Run, KillTests.Run, NoticeTests.Run, StoreNetTests.Run, StoreTerminalTests.Run, ShipCraftingTests.Run,
         ChatTests.Run, WireTests.Run, SmallFixTests.Run, SocialTests.Run, OwnSoundTests.Run,
+        TubeTests.Run,
     };
 
     // Shared out first and in this order, so that the four parts take equally long: the shortest of the second row goes with
@@ -114,6 +116,13 @@ internal static class Program
                 case "all-4":
                     RunAll(which[4] - '1', 4);
                     break;
+                case "stores":
+                    StoreNetTests.Run(args.Length > 1 ? int.Parse(args[1]) : 1); // Or many times the rounds: stores 30
+                    StoreTerminalTests.Run();
+                    break;
+                case "crafting":
+                    ShipCraftingTests.Run();
+                    break;
                 case "tennis":
                     TableTennisTests.Run();
                     break;
@@ -122,6 +131,17 @@ internal static class Program
                     break;
                 case "pool":
                     PoolTests.Run(args.Length > 1 ? args[1] : ""); // Or only one of its files: pool PoolEveningTests
+                    break;
+                case "tube":
+                    TubeTests.Run();
+                    break;
+                case "tube-live": // With the real YouTube, see there.
+                    TubeLive.Run(args.Skip(1).ToArray());
+                    return 0;
+                case "radio":
+                    RadioSetTests.Run();
+                    PcMusicTests.Run();
+                    RadioLineTests.Run();
                     break;
                 case "art":
                     ArtTests.Run();
@@ -136,7 +156,7 @@ internal static class Program
                     HookTests.Run(submersedVr: false);
                     break;
                 default:
-                    Console.WriteLine($"Unknown test group '{which}'. Use all, art, tennis, tennis-long, pool, hooks-vr or hooks-flat.");
+                    Console.WriteLine($"Unknown test group '{which}'. Use all, art, stores, crafting, tennis, tennis-long, pool, radio, tube, hooks-vr or hooks-flat.");
                     return 2;
             }
         }

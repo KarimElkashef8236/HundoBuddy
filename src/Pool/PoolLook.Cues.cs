@@ -12,7 +12,8 @@ internal static partial class PoolLook
     // The friend's rest stands this far behind his tip. My own stands where the stroke says.
     private const double FriendsBridge = 0.22;
 
-    private static PoolThing _cue, _otherCue, _rest, _spider, _otherRest;
+    private static readonly PoolThing[] Cues = new PoolThing[3], OtherCues = new PoolThing[3]; // By CueKind. One of each is seen.
+    private static PoolThing _rest, _spider, _otherRest;
     private static Vector3 _dust;
     private static float _dustAt = -100f, _pulse;
     private static int _pocket = 7, _cueFrame = -100;
@@ -20,19 +21,22 @@ internal static partial class PoolLook
 
     private static void BuildCues()
     {
-        _cue = Cue("Cue", isFriends: false);
-        _otherCue = Cue("OtherCue", isFriends: true);
+        foreach (CueKind cue in PoolArt.Held)
+        {
+            Cues[(int)cue] = Cue(cue + "Cue", cue, isFriends: false);
+            OtherCues[(int)cue] = Cue("Other" + cue + "Cue", cue, isFriends: true);
+        }
         _rest = Rest("Rest", "RestCross", false);
         _otherRest = Rest("OtherRest", "RestCross", false);
         _spider = Rest("Spider", "RestSpider", true);
         HideCues();
     }
 
-    private static PoolThing Cue(string name, bool isFriends)
+    private static PoolThing Cue(string name, CueKind cue, bool isFriends)
     {
-        string model = PoolArt.CueOf(_table.Kind, isFriends);
-        float stretch = PoolArt.CueStretch(_table.Kind);
-        return Add(name, PoolTableShape.Cue(_table, isFriends), PoolArt.LooseOrder, place =>
+        string model = PoolArt.CueOf(_table.Kind, cue, isFriends);
+        float stretch = PoolArt.CueStretch(_table.Kind, cue);
+        return Add(name, PoolTableShape.Cue(_table, cue, isFriends), PoolArt.LooseOrder, place =>
         {
             GameObject made = PoolArt.MakeMerged(PoolArt.Cues, model, place, PoolArt.LooseOrder);
             if (made)
@@ -46,10 +50,28 @@ internal static partial class PoolLook
     private static PoolThing Rest(string name, string model, bool isSpider) =>
         Add(name, PoolTableShape.Rest(isSpider), PoolArt.LooseOrder, place => PoolArt.MakeMerged(PoolArt.Cues, model, place, PoolArt.LooseOrder));
 
+    /// <summary>One of my three or of his three. The others are away meanwhile.</summary>
+    private static PoolThing Take(PoolThing[] cues, CueKind cue)
+    {
+        for (int i = 0; i < cues.Length; i++)
+        {
+            cues[i].Show(i == (int)cue);
+        }
+        return cues[(int)cue];
+    }
+
+    private static void PutAway(PoolThing[] cues)
+    {
+        foreach (PoolThing cue in cues)
+        {
+            cue?.Show(false);
+        }
+    }
+
     private static void HideCues()
     {
-        _cue?.Show(false);
-        _otherCue?.Show(false);
+        PutAway(Cues);
+        PutAway(OtherCues);
         _rest?.Show(false);
         _otherRest?.Show(false);
         _spider?.Show(false);
@@ -57,7 +79,9 @@ internal static partial class PoolLook
 
     private static void ForgetCues()
     {
-        _cue = _otherCue = _rest = _otherRest = _spider = null;
+        Array.Clear(Cues, 0, Cues.Length);
+        Array.Clear(OtherCues, 0, OtherCues.Length);
+        _rest = _otherRest = _spider = null;
         _pocket = 7;
         _dustAt = -100f;
     }
@@ -78,9 +102,9 @@ internal static partial class PoolLook
             _cueFrame = Time.frameCount;
             Quaternion way = WayOf(view.Way);
             float solid = Mathf.Clamp01((float)view.Solid);
-            _cue.Put(PoolAxes.ToUnity(view.Tip), way);
-            _cue.Solid(solid);
-            _cue.Show(true);
+            PoolThing mine = Take(Cues, view.Cue);
+            mine.Put(PoolAxes.ToUnity(view.Tip), way);
+            mine.Solid(solid);
             Marks.CueShade(_table, 0, view.Tip, view.Way, true);
             bool isOnRest = view.State == CueState.OnRest;
             PutRest(isOnRest, view.Bridge, view.Way, isLeft);
@@ -146,16 +170,17 @@ internal static partial class PoolLook
         }
         try
         {
-            _otherCue.Show(isThere);
             Marks.CueShade(_table, 1, cue.Tip, cue.Way, isThere);
             bool isOnRest = isThere && cue.State == CueState.OnRest;
             _otherRest.Show(isOnRest);
             if (!isThere)
             {
+                PutAway(OtherCues);
                 return;
             }
-            _otherCue.Put(PoolAxes.ToUnity(cue.Tip), WayOf(cue.Way));
-            _otherCue.Solid(SolidOf(cue));
+            PoolThing his = Take(OtherCues, cue.Cue);
+            his.Put(PoolAxes.ToUnity(cue.Tip), WayOf(cue.Way));
+            his.Solid(SolidOf(cue));
             if (isOnRest)
             {
                 Put(_otherRest, V3.Add(cue.Tip, cue.Way, -FriendsBridge), cue.Way, false, cue.IsLeft);
@@ -178,9 +203,9 @@ internal static partial class PoolLook
         {
             _cueFrame = Time.frameCount;
             HideOwnHands(); // I may have held this cue a moment ago.
-            _cue.Put(PoolAxes.ToUnity(cue.Tip), WayOf(cue.Way));
-            _cue.Solid(SolidOf(cue));
-            _cue.Show(true);
+            PoolThing his = Take(Cues, cue.Cue);
+            his.Put(PoolAxes.ToUnity(cue.Tip), WayOf(cue.Way));
+            his.Solid(SolidOf(cue));
             Marks.CueShade(_table, 0, cue.Tip, cue.Way, true);
             PutRest(cue.State == CueState.OnRest, V3.Add(cue.Tip, cue.Way, -FriendsBridge), cue.Way, cue.IsLeft);
         }
@@ -213,7 +238,7 @@ internal static partial class PoolLook
             }
             Vector3 middle = PoolAxes.ToUnity(PoolLookSums.DotPlace(cueBall.Last, view.Way, _table));
             Face(middle, out Vector3 right, out Vector3 up);
-            double reach = _table.Radius + CueKinds.Of(_table.Kind, CueKind.Usual).TipRadius;
+            double reach = _table.Radius + CueKinds.Of(_table.Kind, view.Cue).TipRadius;
             Marks.Dot(middle, right, up, view.Side, view.High, reach, PoolLookSums.HoldOf(view.FromMiddle), Mathf.Clamp((float)view.Solid, 0.35f, 1f));
         }
         catch (Exception e)
@@ -289,7 +314,7 @@ internal static partial class PoolLook
         if (Time.frameCount - _cueFrame > 2)
         {
             // Nobody draws my cue any more, so it must not stay in the air.
-            _cue.Show(false);
+            PutAway(Cues);
             _rest.Show(false);
             _spider.Show(false);
             HideOwnHands();

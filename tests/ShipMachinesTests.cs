@@ -15,9 +15,9 @@ internal static class ShipMachinesTests
     private static readonly List<KeyValuePair<TechType, int>> Missing = new(), Stray = new();
 
     // As in the game's list of recipes. The plugin reads them from the game.
-    private static readonly MachinePlan Burner = Plan(MachineKind.Burner, "Burner", BaseBioReactor.CanAdd,
+    internal static readonly MachinePlan Burner = Plan(MachineKind.Burner, "Burner", BaseBioReactor.CanAdd,
         (TechType.Titanium, 3), (TechType.WiringKit, 1), (TechType.Lubricant, 1));
-    private static readonly MachinePlan Water = Plan(MachineKind.Water, "Water maker",
+    internal static readonly MachinePlan Water = Plan(MachineKind.Water, "Water maker",
         t => t == TechType.BigFilteredWater || t == TechType.Salt, (TechType.Titanium, 3), (TechType.CopperWire, 1), (TechType.Aerogel, 1));
 
     public static void Run()

@@ -7,7 +7,7 @@ namespace HundoBuddy.Pool;
 /// <summary>What was asked for with a button or a stick in this picture.</summary>
 internal struct HandWishes
 {
-    public bool WantsLineUp, WantsLowOrHigh;
+    public bool WantsLineUp, WantsLowOrHigh, WantsNextCue;
     /// <summary>-1 to the left, 1 to the right: 30 degrees in a blink.</summary>
     public int Turn;
     /// <summary>-1 or 1: the eyes 5 cm lower or higher.</summary>
@@ -25,29 +25,38 @@ internal struct HandWishes
 internal sealed class PoolButtons
 {
     private static float _push = 0.7f, _back = 0.3f; // A stick counts from the first on, and again once it was below the second.
+    private static float _short = 0.4f;              // Seconds. Whoever holds the upper button for longer wants the panel or the menu.
 
-    private bool _trigger, _lower, _otherLower, _isPushed;
+    private bool _trigger, _lower, _otherLower, _isPushed, _upper;
+    private float _upperFor;
 
-    public void Restart() => _trigger = _lower = _otherLower = _isPushed = true;
+    public void Restart()
+    {
+        _trigger = _lower = _otherLower = _isPushed = _upper = true;
+        _upperFor = float.PositiveInfinity;
+    }
 
     /// <param name="isFree">No bridge stands, no menu is open: buttons are wishes.</param>
-    public void Step(in HallHands.Reading cue, in HallHands.Reading other, bool isFree, out HandWishes wishes)
+    public void Step(in HallHands.Reading cue, in HallHands.Reading other, bool isFree, float seconds, out HandWishes wishes)
     {
         wishes = default;
         Vector2 stick = cue.Stick;
         float across = Mathf.Abs(stick.x), along = Mathf.Abs(stick.y), most = Mathf.Max(across, along);
         bool pushes = most > _push && !_isPushed;
         _isPushed = pushes || (_isPushed && most > _back);
+        bool isUpper = cue.Upper || (_upper && !cue.IsSeen), isLetGo = _upper && !isUpper; // Out of sight, a button isn't let go.
+        _upperFor = !isFree || !cue.IsSeen ? float.PositiveInfinity : !isUpper ? _upperFor : _upper ? _upperFor + seconds : 0f;
         if (isFree)
         {
             wishes.WantsCall = cue.Trigger && !_trigger;
             wishes.WantsLineUp = cue.Lower && !_lower;
             wishes.WantsLowOrHigh = other.Lower && !_otherLower;
+            wishes.WantsNextCue = isLetGo && _upperFor < _short;
             wishes.Turn = pushes && across >= along ? stick.x > 0f ? 1 : -1 : 0;
             wishes.Lean = pushes && across < along ? stick.y > 0f ? 1 : -1 : 0;
             wishes.Walk = other.Stick;
         }
-        (_trigger, _lower, _otherLower) = (cue.Trigger, cue.Lower, other.Lower);
+        (_trigger, _lower, _otherLower, _upper) = (cue.Trigger, cue.Lower, other.Lower, isUpper);
     }
 }
 
@@ -114,7 +123,7 @@ internal static class PoolHands
             input.Look = PoolAxes.ToTable(look * new Vector3(0f, 0f, 1f));
         }
         Other.Step(other.IsSeen, frame.Seconds);
-        Buttons.Step(cue, other, input.IsReady && !isPlanted, out wishes);
+        Buttons.Step(cue, other, input.IsReady && !isPlanted, frame.Seconds, out wishes);
         if (Other.IsThere ? other.IsSeen : cue.IsSeen) // Out of sight for a moment, the finger stays where it was.
         {
             _press = Other.IsThere ? way.Point(other.Place + other.Way * fingerTip) : way.Point(cue.Place + cue.Way * (fist - along * _butt));
@@ -205,6 +214,9 @@ internal static class PoolHands
             Haptics.Buzz(Haptics.Hand.Both, 0.015f, Smooth, Mathf.Clamp01(0.3f * strength));
         }
     }
+
+    /// <summary>The hand has another cue.</summary>
+    public static void BuzzCue(float strength) => Play(Pulse(0.012f, Smooth, 0.5f), _isLeft, strength);
 
     public static void Restart()
     {

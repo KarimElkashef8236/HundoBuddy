@@ -2,7 +2,7 @@
 
 Work through these in order. `BepInEx/LogOutput.log` has the details if one fails.
 
-1. **Log:** lines starting `Hooked`, ending at `(370/370)`. Without SubmersedVR there are 233.
+1. **Log:** lines starting `Hooked`, ending at `(371/371)`. Without SubmersedVR there are 234.
 2. **Menu:** you get past the warning screen, and the controllers work in the main menu.
 3. **Solo join:** you can join a server and move around.
 4. **Friend visible:** your friend appears with a body and name, and animates.

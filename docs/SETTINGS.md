@@ -3,7 +3,7 @@
 Most settings are on the HundoBuddy page of the game's options and work at once. All of them are in
 `BepInEx/config/gg.hundobuddy.nitroxvr.cfg`, which is created on first run.
 
-[Controls](#controls) | [Performance](#performance) | [Input](#input) | [Diagnostics](#diagnostics) | [Movement](#movement) | [Cyclops](#cyclops) | [Seaglide](#seaglide) | [Vehicles](#vehicles) | [Tools](#tools) | [World](#world) | [Hands](#hands) | [Together](#together) | [Creatures](#creatures) | [Messages](#messages) | [Sky](#sky) | [Games](#games) | [TableTennis](#tabletennis) | [Pool](#pool) | [Voice](#voice)
+[Controls](#controls) | [Performance](#performance) | [Input](#input) | [Diagnostics](#diagnostics) | [Movement](#movement) | [Cyclops](#cyclops) | [Seaglide](#seaglide) | [Vehicles](#vehicles) | [Tools](#tools) | [World](#world) | [Hands](#hands) | [Together](#together) | [Creatures](#creatures) | [Prayer](#prayer) | [Messages](#messages) | [Sky](#sky) | [Games](#games) | [TableTennis](#tabletennis) | [Pool](#pool) | [Voice](#voice)
 
 ## Controls
 
@@ -235,6 +235,14 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 | Setting | Default | Meaning |
 |---|---|---|
 | `Creatures.ShareKills` | `true` | Make creatures you kill die or cook for everyone |
+
+## Prayer
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Prayer.RemindMe` | `AskMe` | Yes: tells you when it is time to pray, by your PC's clock and the times in your city. AskMe: asks you once, at a quiet moment in a base, a Cyclops or a lifepod, whether you want that and where you are. No: never asks and never tells. Set it back to AskMe to choose another city. See [Prayer times](../GUIDE.md#prayer-times) |
+| `Prayer.WayOfCalculating` | `Automatic` | Whose times count for Fajr and Isha, and with a few of them for Maghrib. Automatic: what is usual in your country, or the Muslim World League where there is nothing for your country. The others are the 23 ways that [AlAdhan](https://aladhan.com/calculation-methods) knows, such as MuslimWorldLeague, NorthAmerica, Makkah, Egypt, Karachi and Turkey |
+| `Prayer.Asr` | `Standard` | When Asr begins. Standard: as the Shafi'i, Maliki and Hanbali schools have it. Hanafi: later |
 
 ## Messages
 

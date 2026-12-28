@@ -3,6 +3,24 @@
 Every version of HundoBuddy, newest first. The download is on the
 [releases page](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest). How each thing works is in the [guide](GUIDE.md).
 
+## [1.1.0](https://github.com/KarimElkashef8236/HundoBuddy/releases/tag/v1.1.0) - 2026-12-28
+
+**Prayer times**
+
+- **HundoBuddy asks you once whether you are Muslim.** If you are, it tells you in the game when it is time to pray, with a line in
+  front of your eyes and two soft tones that only you hear. If you aren't, you never hear of it again.
+- **It goes by your own clock and your own city,** so two friends who live far apart are each told about their own prayers. You
+  see the city and its times first, and can type another one.
+- **The times are looked up once a day,** not each time you start the game, and they follow summer and winter time. Without
+  internet, the ones from the days before are used.
+- It starts with the way of calculating that is usual in your country. 23 ways and the Hanafi Asr are in the options under
+  "Prayer times".
+- No other player sees your answer or your city, and they aren't in the log. After a Yes, your PC asks three free services on
+  the internet for your city and its times. The [guide](GUIDE.md#voices-and-privacy) says what they get to see.
+
+[Prayer times](GUIDE.md#prayer-times) in the guide has the details. Everyone gets their own question, and players with 1.0.0
+and 1.1.0 can play together.
+
 ## [1.0.0](https://github.com/KarimElkashef8236/HundoBuddy/releases/tag/v1.0.0) - 2026-12-28
 
 Made after a five-hour evening on two Quest 3 headsets, in which too many buttons did two things at once. From now on

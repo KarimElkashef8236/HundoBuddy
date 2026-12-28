@@ -1,5 +1,6 @@
 using BepInEx.Configuration;
 using HundoBuddy.Halls;
+using HundoBuddy.Prayers;
 
 namespace HundoBuddy;
 
@@ -33,6 +34,7 @@ internal static class CrewFeatures
         new("PoolTable", PoolTable.Tick, PoolTable.Reset, PoolTable.TurnedOff), // After the tennis, which looks after the wall for both.
         new("NightSky", NightSky.Tick, NightSky.Reset),
         new("QuestProfile", QuestProfile.Tick, QuestProfile.Reset),
+        new("PrayerTimes", PrayerTimes.Tick, PrayerTimes.Reset),
     };
 
     private static volatile bool _sessionEnded;
@@ -63,6 +65,7 @@ internal static class CrewFeatures
         TableTennis.Bind(config);
         PoolTable.Bind(config);
         NightSky.Bind(config);
+        PrayerTimes.Bind(config);
     }
 
     public static void Register()
@@ -90,6 +93,7 @@ internal static class CrewFeatures
         TableTennis.Register();
         PoolTable.Register();
         NightSky.Register();
+        PrayerTimes.Register();
         // Only noted here: Nitrox raises this in the middle of its own cleaning up.
         NitroxBridge.SessionEnded += () => _sessionEnded = true;
     }

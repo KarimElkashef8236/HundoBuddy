@@ -258,7 +258,8 @@ internal static class WorldTogetherTests
             Check("options: every setting that a laser can change is there, in a sensible order",
                 order == "Together:Greet Hands:OffsetUp,Colour Input:KeepNitroxHotkeys Newer:Something Diagnostics:Verbose", order);
             Check("options: the help says what is usual, and what needs a restart",
-                OptionsPage.Help(height) == "Higher.\n\nUsually: 0" && OptionsPage.Help(sections[2][0]) == "Keeps them. Counts after a restart.\n\nUsually: on");
+                OptionsPage.Help(height) == "Higher.\n\nUsually: 0" && OptionsPage.Help(sections[2][0]) == "Keeps them. Counts after a restart.\n\nUsually: on"
+                && OptionsPage.Help(sections[1][1]) == "Which colour.\n\nUsually: Deep blue");
             height.Value = OptionsPage.OnStep(0.23999f, OptionsPage.Step(-0.5f, 0.5f));
             Check("options: a change is in the file at once", File.ReadAllText(path).Contains("OffsetUp = 0.24"));
         }

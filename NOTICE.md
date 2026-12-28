@@ -42,6 +42,16 @@ recordings that their makers gave away under [CC0 1.0](https://creativecommons.o
 - Nicholas A. Judy (TDC), from [Designer's Choice](https://archive.org/details/Designers-Choice-Collection-Mechanical) at the Internet Archive
 - Joseph Sardin, from [BigSoundBank](https://bigsoundbank.com)
 
+## Prayer times
+
+If you ask for them, they come from three free services on the internet. Nothing of theirs is in HundoBuddy.
+
+- Times of prayer: [AlAdhan](https://aladhan.com/prayer-times-api) by the Islamic Network
+- The city of your internet address: [GeoJS](https://www.geojs.io), which uses GeoLite data created by
+  [MaxMind](https://www.maxmind.com)
+- Cities by name: [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api), with data from
+  [GeoNames](https://www.geonames.org), both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
 ## Third-party files in the release zip
 
 `Subnautica_Data/Managed/Valve.Newtonsoft.Json.dll` is an unmodified copy from Valve's

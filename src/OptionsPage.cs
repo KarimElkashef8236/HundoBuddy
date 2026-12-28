@@ -42,6 +42,7 @@ internal static class OptionsPage
         new("Voice", "Talking"),
         new("Sky", "Sky"),
         new("Creatures", "Creatures"),
+        new("Prayer", "Prayer times"),
         new("Messages", "Messages"),
         new("Input", "Keys"),
         new(Diagnostics, "When something is wrong"),
@@ -183,7 +184,8 @@ internal static class OptionsPage
     internal static string Help(ConfigEntryBase setting)
     {
         string usual = setting.DefaultValue is bool on ? on ? "on" : "off"
-            : setting.DefaultValue is float number ? number.ToString("0.##") : setting.DefaultValue.ToString();
+            : setting.DefaultValue is float number ? number.ToString("0.##")
+            : setting.DefaultValue is Enum ? Choice(setting.SettingType, setting.DefaultValue.ToString()) : setting.DefaultValue.ToString();
         return setting.Description.Description + (AfterRestart.Contains(setting.Definition.Key) ? " Counts after a restart." : "") + $"\n\nUsually: {usual}";
     }
 

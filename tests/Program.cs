@@ -45,6 +45,7 @@ internal static class Program
         FriendHoldTests.Run,
         ReachTests.Run,
         QuestProfileTests.Run,
+        PrayerTests.Run,
     };
 
     // About how many seconds the long ones take. All others count as one.

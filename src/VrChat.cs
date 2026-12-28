@@ -30,7 +30,7 @@ internal static class VrChat
     private const int MaxFailures = 5;
 
     // In case SteamVR's Done event comes in just after its closed event.
-    private const float LateDone = 0.3f;
+    internal const float LateDone = 0.3f;
 
     // The game's dialog puts the first one on the right.
     private static readonly string[] Choices = { "Back", "Need help!", "Wait for me", "On my way!", "Write" };
@@ -45,6 +45,7 @@ internal static class VrChat
     private static int _failures;
 
     private static bool _typing, _done;
+    private static Action<string> _askedBy; // Whoever else needs a line of text. Null: it is for the chat.
 
     /// <summary>Finds the parts of Nitrox and SubmersedVR this needs. Looked up once.</summary>
     internal static bool Resolve()
@@ -186,12 +187,48 @@ internal static class VrChat
         }
     }
 
+    /// <summary>Lets you type a line on SteamVR's keyboard, for something else than the chat. False when there is no such keyboard.</summary>
+    /// <param name="answer">Gets what you have typed, or an empty text.</param>
+    internal static bool Type(string prompt, Action<string> answer)
+    {
+        if (!XRSettings.enabled || !Resolve())
+        {
+            return false;
+        }
+        try
+        {
+            ListenForDone();
+            _done = false;
+            _askedBy = answer;
+            _typing = true;
+            _openKeyboard.Invoke(null, new object[] { "", prompt, TypedAnswer });
+            return true;
+        }
+        catch (Exception e)
+        {
+            _typing = false;
+            _askedBy = null;
+            Report("vr-keyboard", "Couldn't open the VR keyboard.", e);
+            return false;
+        }
+    }
+
+    /// <summary>Whether SteamVR's keyboard is open for it still. Another text field may have taken it over.</summary>
+    internal static bool IsTypingFor(Action<string> answer) => _typing && _askedBy == answer;
+
+    /// <summary>
+    /// Whether the keyboard was left with Done. It is known LateDone seconds after it has closed. False may also mean that
+    /// this SteamVR doesn't tell, so better ask before you throw away what was typed.
+    /// </summary>
+    internal static bool WasDone => _done;
+
     private static void StartTyping()
     {
         try
         {
             ListenForDone();
             _done = false;
+            _askedBy = null;
             _typing = true;
             _openKeyboard.Invoke(null, new object[] { "", "Chat", TypedAnswer });
         }
@@ -233,6 +270,13 @@ internal static class VrChat
         _typing = false;
         try
         {
+            if (_askedBy != null)
+            {
+                Action<string> answer = _askedBy;
+                _askedBy = null;
+                answer(text ?? "");
+                return;
+            }
             string message = ChatText.Clean(text);
             if (message.Length > 0)
             {

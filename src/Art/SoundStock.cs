@@ -89,6 +89,23 @@ internal static class SoundStock
         }
     }
 
+    /// <summary>One more, that isn't in the file but was worked out in code. False as long as it is too early for that.</summary>
+    /// <param name="packed">From EffectsGroup.Packed, with SoundMaking.Rate.</param>
+    /// <param name="near">Metres. Up to here it isn't quieter.</param>
+    public static bool Add(string name, byte[] packed, float near)
+    {
+        if (!_isReady || !Guard.On)
+        {
+            return false;
+        }
+        if (!Kinds.ContainsKey(name))
+        {
+            Sound sound = EffectsGroup.Hand(RuntimeManager.CoreSystem, packed, SoundMaking.Rate, near, near * _far);
+            Kinds.Add(name, new Kind { Versions = new[] { sound } });
+        }
+        return true;
+    }
+
     // A few in each frame. All of them at once would be a picture lost.
     private static void HandOver()
     {

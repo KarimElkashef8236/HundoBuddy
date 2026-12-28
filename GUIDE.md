@@ -16,6 +16,7 @@ under your index finger. Everything can be switched off on the **HundoBuddy** pa
 - [The two of you](#the-two-of-you)
 - [A smooth picture](#a-smooth-picture)
 - [Creatures](#creatures)
+- [Prayer times](#prayer-times)
 - [What isn't new](#what-isnt-new)
 - [Voices and privacy](#voices-and-privacy)
 
@@ -368,6 +369,26 @@ panel. To move the cue ball, to walk and to say which pocket, you need both.
 | Feed it | Take a live fish in your right hand and stretch out your arm |
 | High five it | Clap your palm against it. A slow hand strokes it |
 
+## Prayer times
+
+At the first quiet moment in a base, a Cyclops or a lifepod, HundoBuddy asks you whether you are Muslim. After a No it never asks
+again. After a Yes it tells you when it is time to pray.
+
+| You want to | Do this |
+|---|---|
+| Say where you are | HundoBuddy guesses your city, shows you today's times there and asks whether that is right. If not, type the name of your city |
+| Know when it is time | Just play. The name of the prayer and the time stand in front of your eyes for a quarter of a minute, with two soft tones that only you hear. If you join later, you read since when it has been time |
+| Go by your mosque | Options, HundoBuddy, "Prayer times". "Way of calculating" has 23 ways for Fajr and Isha, some of them with a later Maghrib. Asr can be the Hanafi one |
+| Change your city, or your answer | Set "Remind me" there to "Ask me" |
+
+- **It goes by you alone.** Each PC uses its own clock and its own city, so two friends in two countries each hear about their own
+  prayers. Summer and winter time are part of the times.
+- **It starts with what is usual in your country,** or with the Muslim World League where the list has nothing for your country.
+- **The times are looked up once a day,** however often you start the game. A week comes with them, for days without internet.
+- **The times are worked out from the sun** and can be a few minutes from those of your mosque. If they differ, your mosque is right.
+  Where the sun doesn't rise or set for weeks there are no times, and HundoBuddy says so instead of making some up.
+- **If your PC's clock is wrong,** or set to another time zone than your city, it tells you.
+
 ## What isn't new
 
 High fives, handshakes, "look here" markers, throwing, sharing air, the ship's wheel, horn, ladders, doors and
@@ -378,3 +399,9 @@ everything else from before are described in the [changelog](CHANGELOG.md).
 Voices are off until every player has turned them on. They go through your own Nitrox server to the players in your
 session, like everything else in the game. HundoBuddy doesn't store them, but it doesn't encrypt them either. A small
 red lamp means that your microphone is open.
+
+Nothing about prayer times leaves your PC before you have said yes. Then three free services are asked, and like every website
+they see your internet address: [GeoJS](https://www.geojs.io) for the city that address belongs to,
+[Open-Meteo](https://open-meteo.com) for a city that you type, and [AlAdhan](https://aladhan.com) for the times there. They get no
+name, and the place only to about a kilometre. Your answer is kept with the other settings, and your city and its times in
+`%LOCALAPPDATA%\HundoBuddy\prayer.json`. No other player gets any of it, and it isn't written to the log.

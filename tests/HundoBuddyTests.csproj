@@ -19,6 +19,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Tennis\data\*" LogicalName="Tennis.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Pool\data\*" LogicalName="Pool.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Prayer\data\*" LogicalName="Prayer.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\GUIDE.md" LogicalName="Tennis.GUIDE.md" />
     <EmbeddedResource Include="..\docs\SETTINGS.md" LogicalName="Tennis.SETTINGS.md" />
   </ItemGroup>
@@ -31,6 +32,7 @@
     <Reference Include="Assembly-CSharp"><HintPath>$(ManagedDir)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Assembly-CSharp-firstpass"><HintPath>$(ManagedDir)\Assembly-CSharp-firstpass.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(ManagedDir)\Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
 </Project>

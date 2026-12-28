@@ -58,6 +58,9 @@ internal static class ReaperHold
     private static string _words = "";
     private static FMODAsset _sound;
 
+    /// <summary>It tells you how to get out of a reaper.</summary>
+    internal static bool IsShown => Text.IsShown;
+
     public static void Bind(ConfigFile config) => _on = config.Bind("Vehicles", "ReaperRescue", true,
         "When a Reaper Leviathan grabs a Seamoth or Prawn Suit, both of you see a countdown and what helps, and the driver's marker turns red. "
         + "Electricity, gas or any torpedo makes it let go in both games.");

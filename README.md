@@ -125,6 +125,7 @@ drag you to air.
   for you.
 - Voices come from where your friend is. They are off until all of you turn them on.
 - On the way, play four in a row, noughts and crosses or rock-paper-scissors, or give your cuddlefish a high five.
+- It can tell you when it is time to pray, by your own clock and city. It asks you once, and nobody else sees your answer.
 - To end the evening, rest both open hands on the free wheel. When all of you agree, the ship stops and tells you how it was.
 
 There is a lot more. The [guide](GUIDE.md) says how each thing is done, and every part has its own [switch](docs/SETTINGS.md).
@@ -178,7 +179,7 @@ look, then [open an issue](../../issues).
   identical to the last bit, so the balls never drift apart.
 - The table tennis ball weighs 2.7 grams and flies with drag and spin, 250 steps a second.
 - Hand positions are sent about 30 times a second, in packets that an unmodified Nitrox server simply passes on.
-- 370 hooks change the game and the two mods. Each is checked at start, and if one doesn't fit, only its feature is turned off.
+- 371 hooks change the game and the two mods. Each is checked at start, and if one doesn't fit, only its feature is turned off.
 
 [How it works](docs/HOW-IT-WORKS.md) · [Build it](docs/BUILDING.md) · [Tests](tests/README.md) ·
 [Checklist for a real session](docs/TESTING.md)

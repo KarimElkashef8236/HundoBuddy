@@ -298,7 +298,7 @@ internal static class ShipRadio
 
     internal static void Next()
     {
-        if ((Playing ?? (Now == null ? Source : null)) is RadioSource source)
+        if (Steps is RadioSource source)
         {
             RadioSources.Do(source, one => one.Next());
             return;
@@ -310,13 +310,45 @@ internal static class ShipRadio
         }
         else if (now.Mine)
         {
-            NextFile(now);
+            NextFile(now, 1);
         }
         else if (now.Left || !Ask(RadioNote.Says.NextPlease, now))
         {
             Choose(0); // They have left, and their music with them.
         }
     }
+
+    /// <summary>To the one before.</summary>
+    /// <returns>False when only the friend whose files these are could do that: his game knows what was before, and has no word for it.</returns>
+    internal static bool Back()
+    {
+        if (Steps is RadioSource source)
+        {
+            RadioSources.Do(source, one => one.Back());
+            return true;
+        }
+        Set now = Now;
+        if (now?.Note.What != RadioNote.Says.File)
+        {
+            Choose(RadioFace.Further(now == null ? -1 : Piece, -1, RadioRules.Pieces.Length));
+        }
+        else if (now.Mine)
+        {
+            NextFile(now, -1);
+        }
+        else if (now.Left)
+        {
+            Choose(0);
+        }
+        else
+        {
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>The source that the keys for next and back are for, or null.</summary>
+    private static RadioSource Steps => Playing ?? (Now == null ? Source : null);
 
     internal static void Louder(int steps) =>
         Playtime.RadioVolume.Value = Mathf.Clamp01(Mathf.Round(Playtime.RadioVolume.Value * 10f + steps) / 10f);
@@ -357,14 +389,15 @@ internal static class ShipRadio
     }
 
     /// <summary>Goes on with your next file that can be played, or turns the radio off when there is none.</summary>
-    private static void NextFile(Set now)
+    /// <param name="by">1, or -1 for the one before.</param>
+    private static void NextFile(Set now, int by)
     {
         List<RadioFiles.Own> files = RadioFiles.Yours;
         int at = files.FindIndex(file => file.Number == now.Note.Which);
         RadioFiles.Own next = null;
         for (int i = 1; i <= files.Count && next == null; i++)
         {
-            RadioFiles.Own file = files[(at + i + files.Count) % files.Count];
+            RadioFiles.Own file = files[RadioFace.Further(at, by * i, files.Count)];
             next = file.IsBroken ? null : file;
         }
         if (!NitroxBridge.SharedTime(out double seconds))
@@ -404,7 +437,7 @@ internal static class ShipRadio
             }
             if (note.What == RadioNote.Says.NextPlease)
             {
-                NextFile(set);
+                NextFile(set, 1);
             }
             else if (Told.Add(sender))
             {
@@ -534,6 +567,7 @@ internal static class ShipRadio
             }
         }
         TellOwn(now, seconds);
+        FollowHall(ears);
         Play(ears, seconds);
         if (_aboard && (_sounds || RadioSpeaker.Loud > 0.1f) && Playtime.RadioVolume.Value > 0f)
         {
@@ -604,12 +638,11 @@ internal static class ShipRadio
             return;
         }
         RadioSpeaker.Wake();
-        Vector3 place = _ship.transform.InverseTransformPoint(ears), from = SpeakerAt;
+        Vector3 place = _ship.transform.InverseTransformPoint(ears), from;
         float loud, clear;
         if (_aboard)
         {
-            RadioRules.Inside(place, out loud, out clear);
-            loud *= Calm();
+            Aboard(place, out loud, out clear, out from);
         }
         else
         {
@@ -654,8 +687,7 @@ internal static class ShipRadio
             Vector3 place = _ship.transform.InverseTransformPoint(ears);
             if (_aboard)
             {
-                RadioRules.Inside(place, out heard.Loud, out _);
-                heard.Loud *= Calm();
+                Aboard(place, out heard.Loud, out _, out _);
             }
             else
             {
@@ -669,6 +701,31 @@ internal static class ShipRadio
 
     // In the ship's axes: under the ceiling of the bridge, above the wheel. Not a constant, so it can be tried out.
     private static Vector3 SpeakerAt = new(0f, 1.9f, -23f);
+
+    private static float _inHall; // 0 to 1: how much of it comes out of the sets in the hall around you, and not from the bridge.
+
+    /// <summary>
+    /// How it sounds where you are in the ship. While you play there is a set in the same room, so it doesn't come from the
+    /// far end of the ship any more. It goes over from the one to the other in a moment, as the room does.
+    /// </summary>
+    private static void Aboard(Vector3 ears, out float loud, out float clear, out Vector3 from)
+    {
+        RadioRules.Inside(ears, out loud, out clear);
+        from = SpeakerAt;
+        if (_inHall > 0f && RadioStands.TryHear(ears, out Vector3 set))
+        {
+            loud = Mathf.Lerp(loud, RadioPlaces.Loud((set - ears).magnitude), _inHall);
+            clear = Mathf.Lerp(clear, RadioRules.Clear, _inHall);
+            from = Vector3.Lerp(from, set, _inHall);
+        }
+        loud *= Calm();
+    }
+
+    private static void FollowHall(Vector3 ears)
+    {
+        bool isInHall = _aboard && RadioStands.TryHear(_ship.transform.InverseTransformPoint(ears), out _);
+        _inHall = isInHall ? Mathf.MoveTowards(_inHall, 1f, Time.unscaledDeltaTime / RadioPlaces.SwitchTime) : 0f;
+    }
 
     private static bool LoadPiece(long first, long start, double elapsed)
     {
@@ -711,7 +768,7 @@ internal static class ShipRadio
         }
         if (set.Mine)
         {
-            NextFile(set); // It can't be played, or you have just deleted it.
+            NextFile(set, 1); // It can't be played, or you have just deleted it.
             return false;
         }
         if (set.Left)
@@ -741,7 +798,7 @@ internal static class ShipRadio
         {
             if (set.Mine)
             {
-                NextFile(set);
+                NextFile(set, 1);
             }
             else if (set.Left || elapsed > RadioSpeaker.Length * 0.001 + Patience)
             {

@@ -8,6 +8,7 @@ internal struct AroundPanel
     public bool HasSeenCard, HasKept;    // See PageFacts.
     public bool IsTurning, IsFar, IsWindowOpen;
     public bool IsReached;               // A finger is on its way to a button.
+    public bool IsAsked;                 // Somebody who looks on or stands at the pool wants an answer.
     public bool IsPen;                   // The bat is held like a pen.
 }
 
@@ -23,9 +24,9 @@ internal sealed class TennisButtons
     private readonly TennisGame _game;
     private readonly TennisTalk _talk;
     private readonly Action<string> _say;
-    private static double _reachFor = 3; // Seconds.
+    private static double _reachFor = 3, _answersIn = 10; // Seconds.
     private bool _isWindowOpen;
-    private double _reachedAt = double.NaN;
+    private double _reachedAt = double.NaN, _askedAt = double.NaN;
 
     /// <param name="say">A line for the board.</param>
     public TennisButtons(TennisGame game, TennisTalk talk, Action<string> say)
@@ -90,7 +91,26 @@ internal sealed class TennisButtons
         Opened = facts.Opened = TennisPages.StillOpened(facts);
         Page = TennisPages.Choose(facts);
         Buttons = TennisPages.Buttons(Page, facts);
-        _game.IsReady = TennisPages.IsReady(Page, facts) && !IsReaching(around.IsReached, now);
+        bool isWaiting = IsReaching(around.IsReached, now) | IsAnswering(around.IsAsked, now);
+        _game.IsReady = TennisPages.IsReady(Page, facts) && !isWaiting;
+    }
+
+    /// <summary>
+    /// A question can only be read between two rallies, and the computer would serve again a second later. So it waits once
+    /// for an answer. Whoever gives none wants to go on, and is only asked, but not held up any more.
+    /// </summary>
+    private bool IsAnswering(bool isAsked, double now)
+    {
+        if (!isAsked)
+        {
+            _askedAt = double.NaN;
+            return false;
+        }
+        if (double.IsNaN(_askedAt) && _game.IsBallDead)
+        {
+            _askedAt = now;
+        }
+        return now - _askedAt < _answersIn; // Not in the middle of a rally: false as long as nobody has seen it.
     }
 
     /// <summary>
@@ -116,10 +136,11 @@ internal sealed class TennisButtons
         !IsDim && (!_isWindowOpen || Page == PageKind.Cut) && (IsBelow(button) || TennisPages.Has(Buttons, button));
 
     /// <summary>
-    /// What stands on the strip below every page. It isn't one of their buttons: the pages are full, and which room you see
-    /// around you has nothing to do with any of them.
+    /// What stands on the strips below every page. They aren't its buttons: which room you see around you, how high the table
+    /// is and which hand has the bat have nothing to do with any page.
     /// </summary>
-    private bool IsBelow(PanelButton button) => button == PanelButton.Surroundings || (button == PanelButton.Pool && MayPlayPool);
+    private bool IsBelow(PanelButton button) => button is PanelButton.Surroundings or PanelButton.Lower or PanelButton.Higher or PanelButton.Sitting
+        or PanelButton.Standing or PanelButton.LeftHand or PanelButton.RightHand || (button == PanelButton.Pool && MayPlayPool);
 
     /// <summary>Nothing is lost by going over to the other game now: you play alone, both of you warm up, or a match has just ended.</summary>
     public bool MayPlayPool => Page is PageKind.Alone or PageKind.AloneMore or PageKind.WarmUp or PageKind.WarmUpMore or PageKind.Over;

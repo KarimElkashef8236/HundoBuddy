@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using System.Reflection.Emit;
-using HarmonyLib;
 using HundoBuddy;
 using UnityEngine;
 using static HundoBuddyTests.Program;
@@ -21,8 +18,6 @@ internal static class GlideTogetherTests
         Guess();
         Sound();
         Feel();
-        Steering();
-        SwimCode();
         Rope(11f);
         Rope(14.6f); // What the game's own numbers would allow without anything on your back.
         RopeOdd();
@@ -110,43 +105,6 @@ internal static class GlideTogetherTests
         Dictionary<MotorFeel.Pulse, int> low = Run(25f, true, low: true), lowOff = Run(25f, false, low: true);
         Check("glide: a nearly empty battery is felt every ten seconds, while the motor runs",
             low[MotorFeel.Pulse.BatteryLow] == 3 && lowOff[MotorFeel.Pulse.None] == lowOff.Values.Sum(), $"{low[MotorFeel.Pulse.BatteryLow]} times");
-    }
-
-    private static void Steering()
-    {
-        Vector3 look = Vector3.forward, nose = Vector3.right;
-        Vector3 half = GlideSteer.Wanted(look, nose, GlideSteering.Halfway);
-        Check("steering: head, nose and halfway", GlideSteer.Wanted(look, nose, GlideSteering.Head) == look
-            && GlideSteer.Wanted(look, nose, GlideSteering.Nose) == nose
-            && Math.Abs(half.magnitude - 1f) < 1e-4f && Math.Abs(half.x - half.z) < 1e-4f
-            && GlideSteer.Wanted(look, -look, GlideSteering.Halfway) == look);
-        Vector3 steady = look;
-        float worst = 0f;
-        for (int i = 0; i < 90; i++)
-        {
-            Vector3 trembling = new Vector3(i % 8 < 4 ? 0.05f : -0.05f, 0f, 1f).normalized; // About 11 times a second.
-            steady = GlideSteer.Steady(steady, trembling, Step);
-            worst = Math.Max(worst, Math.Abs(steady.x));
-        }
-        Vector3 turned = look;
-        for (int i = 0; i < 45; i++)
-        {
-            turned = GlideSteer.Steady(turned, nose, Step);
-        }
-        Check("steering: a trembling hand flies straight, a turned one turns", worst < 0.025f && turned.x > 0.98f
-            && Math.Abs(GlideSteer.Steady(look, -look, 0.0832f).magnitude - 1f) < 1e-3f, $"{worst:0.000}, {turned.x:0.00}");
-    }
-
-    private static void SwimCode()
-    {
-        MethodInfo read = AccessTools.PropertyGetter(typeof(Transform), "rotation"), ours = AccessTools.Method(typeof(GlideSteer), "Forward");
-        List<CodeInstruction> before = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(UnderwaterMotor), "UpdateMove"));
-        int reads = before.Count(i => i.Calls(read)), length = before.Count;
-        List<CodeInstruction> after = GlideSteer.Move_Transpiler(before).ToList();
-        Check("steering: the game reads the view's rotation once, and gets ours", reads == 1 && after.Count == length
-            && after.Count(i => i.Calls(ours)) == 1 && !after.Any(i => i.Calls(read)), $"{reads}");
-        var other = new List<CodeInstruction> { new(OpCodes.Ldnull), new(OpCodes.Ret) };
-        Check("steering: a game that swims differently is left alone", GlideSteer.Move_Transpiler(other).Select(i => i.opcode).SequenceEqual(new[] { OpCodes.Ldnull, OpCodes.Ret }));
     }
 
     /// <summary>

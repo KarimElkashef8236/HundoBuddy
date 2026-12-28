@@ -32,14 +32,14 @@ internal static class GamesWallTests
 
     // ---------- Reading a model ----------
 
-    private static ModelFile Open(string name) => ModelFile.Read(ModelStock.Load(name));
+    internal static ModelFile Open(string name) => ModelFile.Read(ModelStock.Load(name));
 
-    private static int Find(ModelFile file, string name) => Array.FindIndex(file.Nodes, node => node.Name == name);
+    internal static int Find(ModelFile file, string name) => Array.FindIndex(file.Nodes, node => node.Name == name);
 
     private static bool Has(ModelFile file, params string[] names) => names.All(name => file.Nodes.Count(node => node.Name == name) == 1);
 
     /// <summary>A place in a node's own axes, in the axes of one of its parents, or in the model's.</summary>
-    private static Vector3 Out(ModelFile file, int node, Vector3 place, int until = -1)
+    internal static Vector3 Out(ModelFile file, int node, Vector3 place, int until = -1)
     {
         for (; node != until && node >= 0; node = file.Nodes[node].Parent)
         {
@@ -59,7 +59,7 @@ internal static class GamesWallTests
     }
 
     /// <summary>All corners of a part and of what hangs on it, in the model's axes or in its own.</summary>
-    private static List<Vector3> Corners(ModelFile file, string name, bool isOwn = false)
+    internal static List<Vector3> Corners(ModelFile file, string name, bool isOwn = false)
     {
         int root = Find(file, name);
         var all = new List<Vector3>();

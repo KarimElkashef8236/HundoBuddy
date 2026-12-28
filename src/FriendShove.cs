@@ -162,7 +162,7 @@ internal static class FriendShove
             && player.GetMode() == Player.Mode.Normal && !player.cinematicModeActive && player.IsUnderwaterForSwimming()
             && !player.currentSub && !player.currentEscapePod && !player.currentMountedVehicle && player.IsAlive()
             && !WaitScreen.IsWaiting && HelmControls.HandsFree()
-            && !HandDesk.Has(0) && !HandDesk.Has(1) && !GlideTow.Holds(0) && !GlideTow.Holds(1)
+            && !HandDesk.Has(0) && !HandDesk.Has(1) && !FriendHoldMotor.Moves
             && player.GetOxygenAvailable() > TroubleWatch.LowAirBelow(player.GetOxygenCapacity());
     }
 

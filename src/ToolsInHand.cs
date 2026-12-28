@@ -22,7 +22,6 @@ internal static class ToolsInHand
         ToolThrow.Register();
         ToolAim.Register();
         PdaHand.Register();
-        CannonPress.Register();
     }
 
     public static void Tick()

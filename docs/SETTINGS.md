@@ -3,7 +3,22 @@
 Most settings are on the HundoBuddy page of the game's options and work at once. All of them are in
 `BepInEx/config/gg.hundobuddy.nitroxvr.cfg`, which is created on first run.
 
-[Input](#input) | [Diagnostics](#diagnostics) | [Movement](#movement) | [Cyclops](#cyclops) | [Seaglide](#seaglide) | [Vehicles](#vehicles) | [Tools](#tools) | [World](#world) | [Hands](#hands) | [Together](#together) | [Creatures](#creatures) | [Messages](#messages) | [Sky](#sky) | [Games](#games) | [TableTennis](#tabletennis) | [Pool](#pool) | [Voice](#voice)
+[Controls](#controls) | [Performance](#performance) | [Input](#input) | [Diagnostics](#diagnostics) | [Movement](#movement) | [Cyclops](#cyclops) | [Seaglide](#seaglide) | [Vehicles](#vehicles) | [Tools](#tools) | [World](#world) | [Hands](#hands) | [Together](#together) | [Creatures](#creatures) | [Messages](#messages) | [Sky](#sky) | [Games](#games) | [TableTennis](#tabletennis) | [Pool](#pool) | [Voice](#voice)
+
+## Controls
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Controls.SwimUpAndDown` | `RightStick` | VR: what swims you up and down. RightStick: push the right stick up or down, and the grips only take hold of things. Grips: right grip up, left grip down, as SubmersedVR has it. Reaching for something and missing it then swims you away from it |
+| `Controls.HintsAtYourHand` | `true` | VR: a few words at your hand say what a grip does there, a few times each. Turn it off and your hand only ticks |
+
+## Performance
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Performance.Quest3Profile` | `Auto` | Auto: with a Quest 3 the game draws a slightly smaller picture, shorter shadows and simpler water, so that it runs smoothly. The picture's size follows your graphics card. What you change yourself in the game's options stays as you want it. Off gives everything back |
+| `Performance.Quest3ProfileLeaves` | | Written by HundoBuddy: what you have changed yourself in the game's options, so that Quest3Profile leaves it alone. Switch Quest3Profile off and on to start over |
+| `Performance.RateHints` | `true` | Says once in an evening when your headset asks for more pictures than your PC can make, and which rate would be smoother |
 
 ## Input
 
@@ -25,6 +40,7 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 | `Movement.ShareLeaning` | `true` | Let others see you lean and step around your room, up to 40 cm |
 | `Movement.SmoothRides` | `true` | Show a Cyclops, Seamoth or Prawn Suit another player drives as smoothly as they see it themselves. Turn off to compare with Nitrox's own movement |
 | `Movement.SmoothWalking` | `true` | Walk through a Cyclops as smoothly as through a seabase. Turn off to compare with Nitrox's own movement |
+| `Movement.NormalHeightAfterSitting` | `true` | VR: when you sat while the view was recentred, as at the helm, and then stand up, your view goes back to its normal height in a blink. Otherwise you are half a metre too tall, and the hatch and the ladders are out of reach |
 
 ## Cyclops
 
@@ -81,7 +97,8 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 | `Cyclops.TakeTheWheel` | `true` | Ask a friend for the Cyclops's wheel: close your hand on it while they steer, tap them on the shoulder, or click the seat. They let go of the wheel or get up, and you sit down in their place while the ship sails on |
 | `Cyclops.SonarWave` | `true` | Each ping of the Cyclops's sonar runs out from the little ship on the sonar map next to the helm as a glowing wave, and creatures light up as it passes. You both see it |
 | `Cyclops.SonarGrid` | `Never` | With SonarWave on: when the Cyclops's sonar also draws the game's own grid over your whole view, which shows the ground in the dark. Through the outside cameras you always see it |
-| `Cyclops.HatchWheelByHand` | `true` | In VR, close your grip on the wheel of the Cyclops's lower dive hatch, or just above it, and turn it half round to leave. Clicking on the hatch still works |
+| `Cyclops.HatchWheelByHand` | `true` | In VR, close your grip above the wheel of the Cyclops's lower dive hatch and turn it to leave. Pointing at the hatch and pulling the trigger works as well |
+| `Cyclops.LongerLaser` | `true` | VR: aboard the Cyclops, the laser reaches things you can use from 3 metres away instead of 2 |
 | `Cyclops.FineHatchWheel` | `true` | Show a finer wheel on the Cyclops's lower dive hatch, with rubber grips. Off: the game's own |
 | `Cyclops.HullRails` | `true` | Show a yellow rail on the outside of the Cyclops on either side of its dive hatch. In VR, close your empty hand on one to hold on to it, also while nobody is aboard. Needs the setting Hold on to hull |
 | `Cyclops.TowEye` | `true` | Show a tow eye at the stern of the Cyclops, where a Prawn Suit's hook holds well for water skiing. The hook still holds anywhere on the ship |
@@ -107,17 +124,15 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `Seaglide.TriggerTakes` | `true` | In VR, the right trigger picks up what you point the Seaglide at. When you point at nothing, it is the torch |
+| `Seaglide.SteerWith` | `Hand` | VR: where the Seaglide takes you. Hand: where you point it, so you can look around. Head: where you look |
 | `Seaglide.ClearMap` | `true` | In VR, show the Seaglide's map as a steady, clear model of the sea floor with you, your friends, the Cyclops, vehicles and beacons on it. Turn off for the game's own map |
-| `Seaglide.MapOpens` | `Button` | What opens the Seaglide's map. Button: the map button (A in VR). Always: it is always open. Raise: in VR, hold the Seaglide up in front of your face |
-| `Seaglide.MapOn` | `true` | Whether the map is switched on. The map button changes this, so you find the map as you left it |
-| `Seaglide.MapSize` | `2` | How big the clear map is: 1, 2 or 3. In VR, hold A to change it |
+| `Seaglide.MapInVr` | `false` | VR: whether the Seaglide's map is on. Holding A changes this, so you find the map as you left it |
+| `Seaglide.MapOn` | `true` | Without VR: whether the Seaglide's map is on. The map button changes this, so you find the map as you left it |
 | `Seaglide.Gauge` | `true` | In VR, show the Seaglide's battery as five small windows around the edge of its screen |
-| `Seaglide.Steering` | `Head` | Where the Seaglide takes you in VR. Head: where you look. Nose: where you point the Seaglide, so you can look around freely. Halfway: between the two |
-| `Seaglide.HoldOnToFriends` | `true` | In VR, close your empty hand on the back or shoulder of a friend with a Seaglide, and they pull you along. Open your hand to let go |
+| `Seaglide.HoldOnToFriends` | `true` | In VR, hold on to a friend with a Seaglide, and it pulls you along. Open your hand to let go |
 | `Seaglide.HearFriends` | `true` | Hear the motor of a friend's Seaglide when they come near. It gets louder the closer they are |
 | `Seaglide.FeelMotor` | `true` | In VR, feel the Seaglide's motor softly in your hand while it speeds up. It fades out when you keep going. Two short ticks every ten seconds mean the battery is nearly empty |
-| `Seaglide.BothHands` | `true` | VR: close your left hand at the Seaglide's left handle to hold it with both hands. It goes where they point it, calmer than with one wrist, and a tenth faster |
+| `Seaglide.BothHands` | `true` | VR: close your left hand at the Seaglide's left handle to hold it with both hands. It goes straighter then |
 
 ## Vehicles
 
@@ -159,7 +174,7 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 | `Tools.DoctorScanner` | `true` | Scan your friend with the scanner for a check-up: health, air, food, water, and an opinion |
 | `Tools.NoFriendlyFire` | `true` | Knives don't hurt friends: yours doesn't hurt them, and theirs doesn't hurt you |
 | `Tools.ToolsOnBelt` | `true` | VR: your first four quick slots are on your body: right hip, left hip, right shoulder, left shoulder. Close your empty right hand there to take that tool, and close it there again to put it back |
-| `Tools.BeltReach` | `0.13` | VR: how near your hand has to be to a tool on your belt, in metres. Smaller if you take tools by accident |
+| `Tools.ReachForBelt` | `0.16` | VR: how near your hand has to be to a tool on your belt, in metres. Smaller if you take tools by accident |
 | `Tools.BeltHeight` | `0` | VR: moves the tools at your hips up or down, in metres |
 | `Tools.TorchInOtherHand` | `true` | VR: with the flashlight in your right hand, close your left hand on it to take it over, or close either hand at your left shoulder to wear it as a lamp. Close your empty right hand on it to take it back. The left trigger switches it |
 | `Tools.SwingToCut` | `true` | VR: a real swing of the knife or heat blade through something cuts it, once per swing. The trigger still works |
@@ -172,7 +187,7 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `World.ShareYourAir` | `true` | Under water in VR, hold an empty hand to the face of a friend who is nearly out of air: you both breathe from your tank. You always keep about 10 seconds |
+| `World.ShareYourAir` | `true` | Under water, hold on to a friend whose tank is less than half full, or hold an empty hand to their face: you both breathe from your tank. You always keep about 10 seconds |
 | `World.StrokeTheCuddlefish` | `true` | In VR: lay an empty hand on a cuddlefish to stroke it. It makes a happy sound and a little move, and your friends see it too |
 | `World.SettingsInOptionsMenu` | `true` | Show a HundoBuddy page with all these settings in the game's options menu, so you can change them with the headset on |
 | `World.RideReefbacks` | `true` | Stand or lie still on the back of a reefback for a moment, and it takes you along. In VR you can also hold on to it with an empty hand |
@@ -202,10 +217,12 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 | `Together.ThingsInYourHand` | `true` | VR: pull anything off the PDA to take it in your hand. Point at it, hold the trigger, move off the PDA and let go. B puts it back in your bag. To drop something into the water, use the button that the PDA shows for it |
 | `Together.EatWithYourHands` | `true` | VR: hold food, a drink or a first aid kit in your hand to your mouth to use it. For a live fish, or something you could plant, also pull the trigger |
 | `Together.HandThingsOver` | `true` | VR: close your grip on a tool, a bottle or anything else in a friend's hand to take it. Turn it off and nobody can take things out of your hand |
+| `Together.ThrowAndCatch` | `true` | VR: close your grip on what is in your hand, swing and let go to throw it. Close a hand near something that flies to catch it. Turn it off and nothing leaves your hand that way |
 | `Together.FirstAidForFriends` | `true` | VR: hold a first aid kit in your hand against a hurt friend's body for a moment to heal them. The kit is only used up when it helped |
 | `Together.Cheers` | `true` | VR: when you and a friend each hold a drink, knock them together for a toast. Aboard your Cyclops it goes into the ship's log, once an evening |
 | `Together.DinnerTogether` | `true` | Eat or drink within a minute of a friend, close together aboard a Cyclops, and you both get hungry and thirsty 20 percent slower for 15 minutes |
-| `Together.PullMeOut` | `true` | When you run out of air and a friend could reach you, you pass out instead of dying. They get 40 seconds to pull you to air. You can give up at any time by holding a button. Works at most once every ten minutes, and both of you need it on |
+| `Together.PullMeOut` | `true` | When you run out of air and a friend could reach you, you pass out instead of dying. They get a minute to bring you air. You can give up at any time by holding a button. Works at most once a minute, and both of you need it on |
+| `Together.FriendsCanPullMe` | `true` | A friend who holds on to you in the water pulls you along with their hand. Push your left stick to swim free. When you have passed out, they always can |
 | `Together.HeadsetOff` | `true` | When somebody takes the VR headset off, a cup and "be right back" show over their head, and the others hear when they are in danger |
 | `Together.LowBattery` | `true` | Tells you and your friend once when the battery of your headset or a controller is below 15 percent, if SteamVR knows it |
 | `Together.ShowMyPda` | `true` | What you look at in your PDA is on a card at the PDA in your avatar's hand, and you see what a friend looks at: an item, a blueprint and what it needs, a databank entry. Messages, beacons and photos are never shown |
@@ -240,6 +257,10 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 |---|---|---|
 | `Games.Surroundings` | `DarkHall` | What you see around you while you play table tennis or pool: a calm dark hall, your Cyclops (without what stands in the way of the game), or a games room at the sea floor. Only for you |
 | `Games.NoHunger` | `true` | While you play table tennis or pool, you get neither hungry nor thirsty |
+| `Games.SittingAtTables` | `false` | You sit while you play table tennis or pool. The buttons "I'm sitting" and "I'm standing" at the tables change it |
+| `Games.EyesStandingCm` | `155` | How high your eyes are over the floor at both tables while you stand, in centimetres, from 110 to 195. More makes the tables lower. The buttons "Table lower" and "Table higher" change it |
+| `Games.EyesSittingCm` | `135` | The same while you sit |
+| `Games.BatAndCueHand` | `TheOneThatTakesIt` | Which hand has the bat or the cue: TheOneThatTakesIt, Left or Right. Changing hands at a table sets this for the next time |
 
 ## TableTennis
 
@@ -253,7 +274,6 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 | `TableTennis.RedSide` | `AllRound` | The rubber on the red side of your bat. Spinny is fast and grips more. Slow is calmer: it counts your swing at 70 %, unless the help is off. LongPimples and Anti send spin back turned round, and sound duller. Counts from the next game on |
 | `TableTennis.BlackSide` | `AllRound` | The rubber on the black side of your bat, with the same choice |
 | `TableTennis.BallColour` | `White` | The colour of the ball |
-| `TableTennis.TableHeight` | `0` | Raises or lowers the table for you alone, in centimetres |
 | `TableTennis.StepWithStick` | `true` | Small steps with the stick of your free hand, for small rooms |
 | `TableTennis.Vibration` | `1` | How strongly the bat vibrates |
 
@@ -264,6 +284,7 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 | `Pool.Table` | `true` | A pool table in the Cyclops. Take a cue from the games wall to play |
 | `Pool.Line` | `CueLine` | Off: nothing. CueLine: a line from the cue to the first ball. Path: also where the balls go. Your friend sees on the board what you use |
 | `Pool.TipDot` | `true` | Shows beside the cue ball where the tip meets it |
+| `Pool.HandMagnet` | `Calm` | Calm: the bridge stands where your hand is. Strong: the cue and the bridge come to you from far, as in 0.9.0. Off: only the trigger puts the cue on your hand |
 | `Pool.Steady` | `Off` | Half: a shaking hand moves the line only half as much. Lock: holds the line while you pull the trigger of the cue hand |
 | `Pool.ShowMyLine` | `true` | Your friend may see your line |
 | `Pool.JumpShots` | `true` | A cue that is lifted high can make the ball jump. Off: such a cue doesn't strike |
@@ -272,7 +293,6 @@ Most settings are on the HundoBuddy page of the game's options and work at once.
 | `Pool.Calls` | `true` | A ball only counts if it was meant. Straight pots need no word. Counts from the next game on, for both of you when you begin it |
 | `Pool.Length` | `Normal` | How long a match is: Short, Normal or Long. Counts from the next game on, for both of you when you begin it |
 | `Pool.Cloth` | `Normal` | How far a ball rolls. Snooker has a fast cloth unless you choose Slow. Counts from the next game on, for both of you when you begin it |
-| `Pool.TableHeight` | `0` | Raises or lowers the table for you alone, in centimetres, from -20 to 50 |
 | `Pool.OneHand` | `false` | One controller: its trigger lays the cue on a rest |
 | `Pool.ChalkMatters` | `false` | The tip slips more easily with every shot, until you touch the chalk on the table with it |
 | `Pool.Vibration` | `1` | How strongly the cue vibrates |

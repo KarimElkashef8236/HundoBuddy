@@ -37,6 +37,8 @@ internal static class GlideFriends
         public object Remote;
         public GameObject Body, Model;
         public Transform Hand, Chest;
+        public Transform Hips, LeftAnkle, RightAnkle; // Null when this avatar has other bones.
+        public RemoteMotionSmoother Smoother;
         public Animator View;
         public Seaglide Glide;        // The last one seen in that hand.
         public EngineRpmSFXManager Motor;
@@ -98,7 +100,7 @@ internal static class GlideFriends
         return null;
     }
 
-    private static Friend Find(ushort id)
+    internal static Friend Find(ushort id)
     {
         foreach (Friend friend in Friends)
         {
@@ -137,12 +139,16 @@ internal static class GlideFriends
     // and the bubbles all follow from that.
     public static bool ActiveState_Prefix(Seaglide __instance, ref bool ___activeState, Player ___usingPlayer)
     {
-        if (___usingPlayer is not null || _failures > MaxFailures)
+        if (_failures > MaxFailures)
         {
             return true;
         }
         try
         {
+            if (___usingPlayer is not null)
+            {
+                return !(GlideTow.Pulls && Rests(__instance, ref ___activeState));
+            }
             Friend friend = Of(__instance);
             if (friend == null)
             {
@@ -168,8 +174,20 @@ internal static class GlideFriends
         }
     }
 
-    private static bool Runs(Friend friend) =>
-        Said.TryGetValue(friend.Id, out byte said) ? (said & MotorRuns) != 0 : friend.Guess.Runs && friend.Glide.HasEnergy();
+    /// <summary>Your own, while a friend's Seaglide pulls you: it stays in your hand, but its motor is off.</summary>
+    private static bool Rests(Seaglide mine, ref bool runs)
+    {
+        if (runs)
+        {
+            runs = false;
+            _showTrail(mine, false);
+        }
+        return true;
+    }
+
+    /// <summary>Whether the motor of the Seaglide in this friend's hand runs.</summary>
+    internal static bool Runs(Friend friend) => friend.Holds
+        && (Said.TryGetValue(friend.Id, out byte said) ? (said & MotorRuns) != 0 : friend.Guess.Runs && friend.Glide.HasEnergy());
 
     // Prefix on Seaglide.UpdateEnergy(). The battery is used up in the friend's own game, which shares what is left.
     public static bool Energy_Prefix(Seaglide __instance, Player ___usingPlayer) =>
@@ -390,6 +408,25 @@ internal static class GlideFriends
         }
         var friend = new Friend { Id = id, Remote = remote, Body = body, Model = model, Hand = hand, View = view };
         friend.Chest = model.transform.Find(ChestPath);
+        friend.Smoother = body.GetComponent<RemoteMotionSmoother>();
+        if (friend.Chest)
+        {
+            foreach (Transform bone in friend.Chest.GetComponentsInChildren<Transform>(true)) // The hips hang on the chest here.
+            {
+                switch (bone.name)
+                {
+                    case "hips":
+                        friend.Hips = bone;
+                        break;
+                    case "ankle_L":
+                        friend.LeftAnkle = bone;
+                        break;
+                    case "ankle_R":
+                        friend.RightAnkle = bone;
+                        break;
+                }
+            }
+        }
         Friends.Add(friend);
         return friend;
     }

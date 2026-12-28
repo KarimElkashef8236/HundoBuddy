@@ -28,6 +28,7 @@ internal static partial class TableTennis
     private const string Section = "TableTennis";
     private static readonly ModVersion FirstWithRubbers = new(0, 8, 0); // Also the first that lets the winner of the lot choose.
     private const float LookEvery = 0.25f; // Seconds between two looks at who is there.
+    private const float StandsStill = 3f, AwaitsServe = 8f; // Seconds. Whoever waits for a serve stands still and bends his knees.
 
     private static readonly TennisTalk Talk = new(Environment.TickCount);
     private static readonly TennisGame Game = new(() => TennisHub.Now);
@@ -41,7 +42,6 @@ internal static partial class TableTennis
     private static ConfigEntry<ServeRules> _serveRules;
     private static ConfigEntry<BatKind> _redSide, _blackSide;
     private static ConfigEntry<BallColour> _ballColour;
-    private static ConfigEntry<int> _tableHeight;
     private static ConfigEntry<float> _vibration;
 
     private static bool _isAt; // You have a bat in the hand.
@@ -68,11 +68,11 @@ internal static partial class TableTennis
         _blackSide = config.Bind(Section, "BlackSide", BatKind.AllRound, "The rubber on the black side of your bat, with the same choice.");
         KeepOldBat(config);
         _ballColour = config.Bind(Section, "BallColour", BallColour.White, "The colour of the ball.");
-        _tableHeight = config.Bind(Section, "TableHeight", 0, new ConfigDescription(
-            "Raises or lowers the table for you alone, in centimetres.", new AcceptableValueRange<int>(-20, 20)));
         _stepWithStick = config.Bind(Section, "StepWithStick", true, "Small steps with the stick of your free hand, for small rooms.");
         _vibration = config.Bind(Section, "Vibration", 1f, new ConfigDescription(
             "How strongly the bat vibrates.", new AcceptableValueRange<float>(0f, 1.5f)));
+        TableEyes.Bind(config); // This and the next one are for the pool as well.
+        PlayingHand.Bind(config);
     }
 
     /// <summary>Up to 0.7.0 one choice was for both sides. Whoever had made it keeps it.</summary>
@@ -110,6 +110,7 @@ internal static partial class TableTennis
         TennisHub.OnBroken = Broken;
         TennisWire.OnTable = HeardTable;
         TennisWire.MatchWith = MatchWith;
+        RegisterLooking();
         // Only noted: this comes in the middle of reading a message.
         HandSync.PeerFound += () => _isSomebodyNew = true;
         // With Nitrox, leaving closes the game at once, and no session ends.
@@ -144,6 +145,7 @@ internal static partial class TableTennis
         CarryOut(now);
         SendAll();
         ShowTable();
+        LookOn(now);
         TennisWire.Tick();
         Save(Time.unscaledTime);
     }
@@ -152,13 +154,15 @@ internal static partial class TableTennis
     public static void Reset()
     {
         Leave(null);
+        LookAway();
+        Calls.Clear();
         Talk.Clear();
         Safely(ClearTable);
         TennisPlace.Reset();
         TennisWire.Reset();
         Players.Clear();
         SeenSince.Clear();
-        _isSomebodyNew = _isAnnounced = _isHeadsetSaid = false;
+        _isSomebodyNew = _isAnnounced = false;
         _announcedShip = null;
         _sign = null;
         SaveNow();
@@ -185,7 +189,7 @@ internal static partial class TableTennis
 
     // ---------- Coming and going ----------
 
-    /// <param name="hand">0 is the left one. It keeps the bat until you leave.</param>
+    /// <param name="hand">0 is the left one. It has the bat, unless you have changed hands the last time.</param>
     internal static void TakeBat(int hand)
     {
         SubRoot ship = TennisPlace.Ship;
@@ -205,13 +209,15 @@ internal static partial class TableTennis
             return;
         }
         Settle();
-        TennisHands.IsLeft = hand == 0;
+        int plays = HandFor(hand);
+        TennisHands.IsLeft = plays == 0;
         LoadFit();
         if (!TennisStand.Take(ship, end, false))
         {
             GameMessages.Show("You can't play right now. Close all windows and hold both controllers.");
             return;
         }
+        LookAway(); // From here on it is my own game that is drawn and heard here.
         _isAt = true;
         Talk.Join(TennisHub.Now);
         try
@@ -224,6 +230,10 @@ internal static partial class TableTennis
             if (Game.Kind == GameKind.None)
             {
                 KnockUp();
+            }
+            if (plays != hand)
+            {
+                Say(plays == 0 ? "Bat in your left hand, as last time" : "Bat in your right hand, as last time");
             }
         }
         catch (Exception e)
@@ -245,7 +255,7 @@ internal static partial class TableTennis
         }
         TennisHub.Vibration = _vibration.Value;
         TennisHub.MayStep = _stepWithStick.Value;
-        TennisStand.TableHeight = _tableHeight.Value / 100f;
+        TennisStand.Patience = !Game.IsBallDead ? float.PositiveInfinity : Game.Picture.IsBallHeld ? AwaitsServe : StandsStill;
         TennisLook.Ball = _ballColour.Value;
     }
 
@@ -293,7 +303,7 @@ internal static partial class TableTennis
         Safely(ClearTable); // Shown again in this frame if a friend goes on playing.
         ForgetPages();
         ForgetWatches();
-        _isPoolAsked = false;
+        _question = null;
         if (said != null)
         {
             GameMessages.Show(said);
@@ -318,7 +328,8 @@ internal static partial class TableTennis
     private static void ShowTable()
     {
         // Never in the middle of a pool table: a friend with an older HundoBuddy may play tennis while you play pool.
-        bool isShown = TennisPlace.TableRoot && (_isAt || (Talk.IsFriendAtTable && !TennisStand.HasGuest));
+        bool isAtPool = TennisStand.HasGuest && HallWatcher.Kind != HallKind.Tennis;
+        bool isShown = TennisPlace.TableRoot && (_isAt || (Talk.IsFriendAtTable && !isAtPool));
         if (TennisPlace.TableRoot)
         {
             TennisLook.WantModels(); // Early, or the first match begins at the plain table.
@@ -326,10 +337,6 @@ internal static partial class TableTennis
         if (isShown)
         {
             BuildTable();
-            if (!_isAt)
-            {
-                TennisBoard.Tell(!CanPlayHere ? NeedsHeadset : Talk.FreeEnd == Side.None ? "The table is taken" : "Take the other bat");
-            }
         }
         if (isShown == _isTableShown)
         {

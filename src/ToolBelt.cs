@@ -22,7 +22,7 @@ internal static class ToolBelt
         new("BeltTools", BeltTools.Tick, BeltTools.Reset),
         new("TorchClip", TorchClip.Tick, TorchClip.Reset),
         new("BladeSwing", BladeSwing.Tick, BladeSwing.Reset),
-        new("GlideTwoHands", GlideTwoHands.Tick, GlideTwoHands.Reset),
+        new("GlideTwoHands", () => { }, GlideTwoHands.Reset),
         new("OwnHands", () => { }, OwnHands.Reset),
         new("BarHands", () => { }, BarHands.Reset),
     };

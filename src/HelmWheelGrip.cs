@@ -29,7 +29,8 @@ internal sealed class WheelGrip
 
     private bool _wasClosed = true; // Until it was seen open. A grip that was closed before you sat down takes nothing.
     private bool _open, _reaching;
-    private float _openedAt, _tookAt;
+    private bool _spent = true; // This closing of the hand has taken something, or came too early for anything.
+    private float _openedAt, _tookAt, _closedAt;
 
     /// <summary>The hand has the wheel.</summary>
     public bool Holding { get; private set; }
@@ -40,17 +41,31 @@ internal sealed class WheelGrip
     /// <summary>Once per frame. True when the hand takes hold.</summary>
     /// <param name="near">Whether a hand that closes here gets the wheel.</param>
     /// <param name="keep">Whether a hand that has it can keep it.</param>
-    public bool Step(bool closed, bool near, bool keep, float now)
+    /// <param name="early">
+    /// Seconds. A hand that closed on nothing still takes what it comes to within that time. Nobody closes a hand at the
+    /// very moment it arrives. At the helm it is 0: there, a fist that comes to the wheel is a button.
+    /// </param>
+    public bool Step(bool closed, bool near, bool keep, float now, float early = 0f)
     {
         bool pressed = closed && !_wasClosed;
         _wasClosed = closed;
         _reaching = near && !closed;
         if (pressed)
         {
+            _closedAt = now;
+            _spent = near;
             Claimed = Holding = near;
             _tookAt = now;
             _open = false;
             return near;
+        }
+        _spent |= closed && now - _closedAt > early;
+        if (closed && near && !_spent)
+        {
+            _spent = Claimed = Holding = true;
+            _tookAt = now;
+            _open = false;
+            return true;
         }
         Holding &= closed && keep;
         if (!closed && Claimed)
@@ -282,8 +297,8 @@ internal sealed class WheelTurn
 /// </summary>
 internal sealed class HornSlap
 {
-    private const float Hit = 0.15f;      // Metres short of the rim. The horn's face is 7 of them, and a palm is thick.
-    private const float Out = 0.22f;
+    private const float Hit = 0.22f;      // Metres short of the rim. The horn's face is 7 cm before it, a palm is thick, and an arm is short.
+    private const float Out = 0.3f;
     private const float Width = 0.12f;    // From the middle of the wheel.
     private const float MinSpeed = 0.4f;  // Metres per second.
     private const float MaxSpeed = 15f;   // The hand was moved, not swung.

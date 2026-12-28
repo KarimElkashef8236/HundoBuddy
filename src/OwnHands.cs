@@ -93,7 +93,8 @@ internal readonly struct HandAxes
 
 /// <summary>
 /// Draws your own hands where they belong when that isn't on the controller: the left one on the Seaglide's handle, or
-/// closed around a torch. SubmersedVR puts them on the controllers late in each frame, and this comes right after.
+/// closed around a torch, and the right one turned with the Seaglide in it. SubmersedVR puts them on the controllers late
+/// in each frame, and this comes right after.
 ///
 /// Whoever wants something says so every frame. When they stop, for whatever reason, the hands go back by themselves.
 /// What friends get to see is the hand as it is drawn, see HandSync and FingerCapture, so it also works for friends
@@ -113,7 +114,7 @@ internal static class OwnHands
 
     public static Transform RightTarget { get; private set; }
 
-    private static readonly HookGuard Guard = new("drawing your left hand around what it holds");
+    private static readonly HookGuard Guard = new("drawing your hands around what they hold");
     private static int _closeAt = -100, _hangAt = -100, _turnAt = -100;
     private static Transform _thing;
     private static Vector3 _place;
@@ -148,7 +149,7 @@ internal static class OwnHands
     }
 
     /// <summary>The right hand is turned a little further than its controller, around the palm. Say it every frame.</summary>
-    /// <param name="turn">In the world.</param>
+    /// <param name="turn">In the axes of the wrist.</param>
     public static void TurnRight(Quaternion turn)
     {
         _rightTurn = turn;
@@ -176,7 +177,7 @@ internal static class OwnHands
             if (turned)
             {
                 Vector3 palm = HelmWheelHands.Palm(1), middle = ___rightHand.position + ___rightHand.rotation * palm;
-                Quaternion turn = _rightTurn * ___rightHand.rotation;
+                Quaternion turn = ___rightHand.rotation * _rightTurn;
                 Put(___rightHand, ___rightElbow, middle - turn * palm, turn);
             }
             if (_share > 0f)

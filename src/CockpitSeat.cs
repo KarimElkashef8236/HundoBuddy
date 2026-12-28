@@ -27,11 +27,10 @@ internal static class CockpitSeat
 
     private static ConfigEntry<float> _seamothForward, _seamothHeight, _prawnForward, _prawnHeight;
     private static ConfigEntry<float> _forward, _height; // Those of the vehicle you are in.
-    private static bool _entered, _seated, _moved, _adjusting, _hadX, _hadClick;
+    private static bool _entered, _seated, _adjusting, _hadX, _hadClick;
     private static int _ticked = -100;
     private static float _satAt = -100f;
     private static float _newForward, _newHeight;
-    private static Vector3 _seat, _usualPlace; // Where your view is now, from the place the game gave it.
     private static string _said;
     private static int _saidAt;
     private static string _text;
@@ -166,12 +165,10 @@ internal static class CockpitSeat
         _seated = false;
         StopAdjusting();
         Head.Stand();
-        if (_moved && MainCameraControl.main)
+        if (ViewHeight.MoveOf(ViewHeight.Who.Cockpit) != Vector3.zero)
         {
-            MainCameraControl.main.cameraUPTransform.localPosition = _usualPlace;
+            ViewHeight.Move(ViewHeight.Who.Cockpit, Vector3.zero);
         }
-        _moved = false;
-        _seat = Vector3.zero;
     }
 
     // ---------- Moving the seat ----------
@@ -268,19 +265,10 @@ internal static class CockpitSeat
     private static void MoveSeat()
     {
         var wanted = new Vector3(0f, _adjusting ? _newHeight : _height.Value, _adjusting ? _newForward : _forward.Value);
-        if (wanted == _seat || !MainCameraControl.main)
+        if (wanted != ViewHeight.MoveOf(ViewHeight.Who.Cockpit))
         {
-            return;
+            ViewHeight.Move(ViewHeight.Who.Cockpit, wanted);
         }
-        // Your view and your hands hang from this. The game only turns it.
-        Transform view = MainCameraControl.main.cameraUPTransform;
-        if (!_moved)
-        {
-            _moved = true;
-            _usualPlace = view.localPosition;
-        }
-        _seat = wanted;
-        view.localPosition = _usualPlace + wanted;
     }
 
     public static void Reset()

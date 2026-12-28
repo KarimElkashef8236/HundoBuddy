@@ -825,18 +825,31 @@ internal static class HallRulesTests
 
     private static void Panel()
     {
-        var layout = new TennisPanelLayout { Below = 2 };
-        TennisBoardLayout.Spot left = layout.BelowSpot(TennisPanelLayout.BelowLeft), right = layout.BelowSpot(TennisPanelLayout.BelowRight);
-        Check("strip: two buttons beside each other", layout.Hit(0, left.X, left.Y) == TennisPanelLayout.BelowLeft && layout.Hit(0, right.X, right.Y) == TennisPanelLayout.BelowRight
-            && left.X + left.Width / 2f < right.X - right.Width / 2f);
-        bool isInside = new[] { left, right }.All(one => Math.Abs(one.X) + one.Width / 2f <= TennisPanelLayout.Strip.Width / 2f
-            && Math.Abs(one.Y - TennisPanelLayout.Strip.Y) + one.Height / 2f <= TennisPanelLayout.Strip.Height / 2f);
-        Check("strip: they lie on it, and it lies below the panel", isInside && TennisPanelLayout.Strip.Y + TennisPanelLayout.Strip.Height / 2f < -TennisPanelLayout.Height / 2f - 10f);
-        layout.Below = 1;
-        TennisBoardLayout.Spot alone = layout.BelowSpot(TennisPanelLayout.BelowLeft);
-        Check("strip: one alone gets all of it", alone.Width > 2f * left.Width && layout.Hit(0, right.X, right.Y) == TennisPanelLayout.BelowLeft);
-        layout.Below = 0;
-        Check("strip: without it nothing is there", layout.Hit(0, 0f, TennisPanelLayout.Strip.Y) == -1);
+        var layout = new TennisPanelLayout();
+        string wrong = "";
+        for (int strip = 0; strip < TennisPanelLayout.Strips; strip++)
+        {
+            int first = TennisPanelLayout.BelowFirst + strip * TennisPanelLayout.OnStrip;
+            TennisBoardLayout.Spot sheet = TennisPanelLayout.Strip(strip);
+            for (int count = 0; count <= TennisPanelLayout.OnStrip; count++)
+            {
+                layout.Below[strip] = count;
+                for (int i = 0; i < count; i++)
+                {
+                    TennisBoardLayout.Spot one = layout.BelowSpot(first + i);
+                    bool isHit = layout.Hit(0, one.X, one.Y) == first + i && layout.Hit(0, one.X - one.Width / 2f, one.Y + one.Height / 2f) == first + i;
+                    bool isInside = Math.Abs(one.X) + one.Width / 2f <= sheet.Width / 2f - 3f && Math.Abs(one.Y - sheet.Y) + one.Height / 2f <= sheet.Height / 2f - 3f;
+                    bool isApart = i == 0 || one.X - one.Width / 2f - layout.BelowSpot(first + i - 1).X - layout.BelowSpot(first + i - 1).Width / 2f > 7f;
+                    wrong += isHit && isInside && isApart ? "" : $" {strip}, {i} of {count}";
+                }
+                wrong += layout.Hit(0, 0f, sheet.Y) >= 0 == count > 0 ? "" : $" {strip}, {count}";
+            }
+            layout.Below[strip] = 0;
+        }
+        Check("strips: up to three buttons beside each other, each found by the finger on it", wrong == "", wrong);
+        TennisBoardLayout.Spot upper = TennisPanelLayout.Strip(0), lower = TennisPanelLayout.Strip(1);
+        Check("strips: they lie below the panel and apart from each other", upper.Y + upper.Height / 2f < -TennisPanelLayout.Height / 2f - 10f
+            && lower.Y + lower.Height / 2f < upper.Y - upper.Height / 2f - 10f);
 
         Vector3 point = new(1f, 0.2f, 0f), near = new(1.05f, 0.2f, 0f), far = new(0.2f, 0.3f, 0f);
         Check("a guest's button is felt in the hand that has pressed it", HallPanel.IsLeftNearer(point, near, true, far, true) && !HallPanel.IsLeftNearer(point, far, true, near, true)

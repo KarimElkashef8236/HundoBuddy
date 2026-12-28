@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -57,7 +56,7 @@ internal abstract class Grab
     /// </summary>
     public virtual bool WithThingInHand => false;
 
-    /// <summary>Whether an open hand feels a tiny tick when it comes into reach.</summary>
+    /// <summary>Whether an open hand feels a tick when it comes into reach.</summary>
     public virtual bool Ticks => true;
 
     /// <summary>
@@ -65,14 +64,30 @@ internal abstract class Grab
     /// out of sight for a moment. Not for anything that goes by where the hand is.
     /// </summary>
     public virtual bool OnlyNeedsTheGrip => false;
+
+    /// <summary>A few words next to an open hand that is in reach, such as "Close your grip to hold on". Null for none.</summary>
+    /// <param name="key">Which hint it is. Each is shown a few times (see HandHint).</param>
+    public virtual string Hint(int hand, out string key)
+    {
+        key = null;
+        return null;
+    }
+
+    /// <summary>
+    /// The hand closed and got nothing at all. What the log should say when it was meant for this, such as "0.72 m from
+    /// his chest". Null when it was nowhere near. Only asked while this is ready.
+    /// </summary>
+    public virtual string Missed(int hand, HandPlace at) => null;
 }
 
 /// <summary>
 /// Decides what a closing hand takes hold of, for everything that isn't fixed to the inside of a ship (see ShipHands).
 ///
-/// The grips already make you swim up and down, and by now many things can be grabbed. If each of them watched the grips
-/// itself, one fist could do three things at once. So each only says how near a hand is, and this gives the hand to one
-/// of them until it opens. As long as it belongs to something, that grip doesn't make you swim.
+/// By now many things can be grabbed. If each of them watched the grips itself, one fist could do three things at once.
+/// So each only says how near a hand is, and this gives the hand to one of them until it opens. In a vehicle the grips
+/// are also "up" and "down". As long as one belongs to something here, it isn't (see ButtonReferee).
+///
+/// Nobody closes a hand at the very moment it arrives. So a fist that comes a little early still takes what it comes to.
 /// </summary>
 internal static class HandDesk
 {
@@ -82,6 +97,9 @@ internal static class HandDesk
     private const int MaxFailures = 5;
     private const float TickEvery = 0.6f;
     private const float BlindFor = 10f; // Seconds that a hold which only needs the grip lasts without seeing the hand.
+    // The same for the others. A headset loses sight of a hand all the time: behind your back, at your hip, too close.
+    private const float BlindElse = 1.5f;
+    private const float EarlyForThings = 0.35f, EarlyForFriends = 0.6f; // Seconds that a hand may close too soon.
 
     private sealed class Entry
     {
@@ -98,26 +116,19 @@ internal static class HandDesk
         public HandPlace At;
         public object Occupant;
         public int TookAt = -100;
-        public float NextTick, SeenAt;
+        public float NextTick, SeenAt, ClosedAt = -100f, FistAt = -100f;
+        public bool WasClosed = true, Misses, HasTaken;
     }
 
     private static readonly List<Entry> Entries = new();
     private static readonly Hand[] Hands = { new(), new() };
-    private static AccessTools.FieldRef<Vector3> _move;
     private static object _only;
-    private static bool _canRead; // SteamVR knows its buttons. In the main menu it doesn't yet.
-    private static int _inputFailures;
+
+    /// <summary>Whether SteamVR knows its buttons. In the main menu it doesn't yet.</summary>
+    public static bool CanRead { get; private set; }
 
     /// <summary>Called once per thing, from Register.</summary>
     public static void Add(string name, Grab grab) => Entries.Add(new Entry { Name = name, Grab = grab });
-
-    public static void Register()
-    {
-        if (Hooks.SubmersedVr)
-        {
-            Hooks.Add(Hooks.Game, "GameInput", "UpdateMove", typeof(HandDesk), postfix: nameof(UpdateMove_Postfix));
-        }
-    }
 
     /// <summary>Whether this hand holds on to one of these things, or took one a moment ago.</summary>
     public static bool Has(int hand) => Hands[hand].Held != null || Time.frameCount - Hands[hand].TookAt <= 1;
@@ -128,8 +139,26 @@ internal static class HandDesk
     /// <summary>Whether this hand has something of HundoBuddy's in it or on it, so it can't do anything else.</summary>
     public static bool Busy(int hand) => _only != null || Hands[hand].Occupant != null || Has(hand);
 
+    /// <summary>
+    /// This closed hand has taken something already, though it may have nothing any more: a tool from your belt goes on in
+    /// the game's own hands. So it takes nothing else before it has been open.
+    /// </summary>
+    public static bool HasTaken(int hand) => Hands[hand].HasTaken;
+
+    /// <summary>When this hand closed, in unscaled time.</summary>
+    public static float ClosedAt(int hand) => Hands[hand].ClosedAt;
+
     /// <summary>Whether this hand's grip belongs to the desk right now, so it doesn't mean "up" or "down".</summary>
     public static bool Claims(int hand) => Hands[hand].Grip.Claimed;
+
+    /// <summary>Whether a game such as table tennis has both hands.</summary>
+    public static bool HasBoth => _only != null;
+
+    /// <summary>Whether this hand is closed around something, or has just closed, so its trigger is only a finger.</summary>
+    public static bool IsFist(int hand, float now, float within) => Has(hand) || now - Hands[hand].FistAt < within;
+
+    /// <summary>Whether this hand is open and would take something if it closed, so a pulled trigger may be the start of that.</summary>
+    public static bool MayClose(int hand, float now) => Hands[hand].Grip.Trigger(now) == TriggerUse.Wait;
 
     /// <summary>What sits in this hand, such as a clipped torch. Null when nothing does.</summary>
     public static object Occupant(int hand) => Hands[hand].Occupant;
@@ -189,7 +218,7 @@ internal static class HandDesk
         bool fine = _only == null && player && Inventory.main && XRSettings.enabled && !WaitScreen.IsWaiting && player.IsAlive()
             && (!player.cinematicModeActive || seated);
         bool able = fine && HelmControls.HandsFree() && HelmWheelInput.Ready();
-        _canRead |= able;
+        CanRead |= able;
         if (fine && !able && KeepsUnderPda(player))
         {
             return;
@@ -258,9 +287,11 @@ internal static class HandDesk
         Hand hand = Hands[index];
         float now = Time.unscaledTime;
         bool closed = HelmWheelInput.Closed(index);
-        bool tracked = HelmWheelHands.IsTracked(index, now) && HelmWheelHands.TryWrist(index, out Vector3 wrist, out Quaternion turn)
-            && Place(hand, index, wrist, turn);
-        if (ShipHands.IsHolding(index == 0) || HelmWheel.IsHolding(index == 0) || GlideTow.Holds(index))
+        hand.HasTaken &= closed;
+        // An unseen hand still has a place: SteamVR guesses it, and it goes with you.
+        bool placed = HelmWheelHands.TryWrist(index, out Vector3 wrist, out Quaternion turn) && Place(hand, index, wrist, turn);
+        bool tracked = HelmWheelHands.IsTracked(index, now) && placed;
+        if (ShipHands.IsHolding(index == 0) || HelmWheel.IsHolding(index == 0))
         {
             Rest(index);
             return;
@@ -272,15 +303,17 @@ internal static class HandDesk
         Entry near = tracked && hand.Held == null ? Nearest(index, hand.At, IsFull(index, player), hand.Occupant != null) : null;
         if (hand.Occupant != null && near == null)
         {
-            Rest(index);
+            Rest(index, EarlyForFriends); // A fist with a bottle in it can still come to a friend who has passed out.
             return;
         }
         if (tracked)
         {
             hand.SeenAt = now;
         }
-        bool keeps = tracked || (hand.Held != null && hand.Held.Grab.OnlyNeedsTheGrip && now - hand.SeenAt < BlindFor);
-        bool took = hand.Grip.Step(closed, near != null, keeps && hand.Held != null, now);
+        bool keeps = tracked || (hand.Held != null && (placed || hand.Held.Grab.OnlyNeedsTheGrip) && now - hand.SeenAt < BlindTime(hand.Held.Grab));
+        bool took = hand.Grip.Step(closed, near != null, keeps && hand.Held != null, now,
+            EarlyFor(near?.Grab.Rank));
+        FollowMiss(hand, index, closed, tracked, now);
         if (hand.Held != null && !hand.Grip.Holding)
         {
             LetGo(hand, index, opened: keeps && !closed);
@@ -296,6 +329,41 @@ internal static class HandDesk
         else if (!closed)
         {
             ComesNear(hand, index, near, now);
+        }
+    }
+
+    // A lever has to know where the hand is, or it moves the ship by itself.
+    private static float BlindTime(Grab grab) => grab.OnlyNeedsTheGrip ? BlindFor : grab.Rank == Control ? 0f : BlindElse;
+
+    /// <summary>A hand that closed and still has nothing when it can't get anything any more. The log says how far away it was.</summary>
+    private static void FollowMiss(Hand hand, int index, bool closed, bool tracked, float now)
+    {
+        if (closed && !hand.WasClosed)
+        {
+            hand.ClosedAt = now;
+            hand.Misses = true;
+        }
+        hand.WasClosed = closed;
+        hand.Misses &= !hand.Grip.Holding && !hand.Grip.Claimed && hand.Occupant == null;
+        if (!hand.Misses || (closed && now - hand.ClosedAt < EarlyForFriends))
+        {
+            return;
+        }
+        hand.Misses = false;
+        foreach (Entry entry in Entries)
+        {
+            try
+            {
+                string why = entry.Ready ? entry.Grab.Missed(index, hand.At) : null;
+                if (why != null)
+                {
+                    HandLog.Say(entry.Name, $"{(index == 0 ? "left" : "right")} hand closed on nothing, {why}{(tracked ? "" : ", hand not seen")}.");
+                }
+            }
+            catch (Exception e)
+            {
+                Failed(entry, e);
+            }
         }
     }
 
@@ -354,6 +422,8 @@ internal static class HandDesk
     {
         hand.Near = entry;
         hand.TookAt = Time.frameCount;
+        hand.FistAt = Time.unscaledTime;
+        hand.HasTaken = true;
         try
         {
             if (entry.Grab.Take(index, hand.At))
@@ -387,6 +457,11 @@ internal static class HandDesk
 
     private static void ComesNear(Hand hand, int index, Entry near, float now)
     {
+        if (near != null)
+        {
+            string text = near.Grab.Hint(index, out string key);
+            HandHint.Near(index, key, text);
+        }
         if (ReferenceEquals(near, hand.Near))
         {
             return;
@@ -395,7 +470,7 @@ internal static class HandDesk
         if (near != null && near.Grab.Ticks && now >= hand.NextTick)
         {
             hand.NextTick = now + TickEvery;
-            Haptics.Buzz((Haptics.Hand)index, 0.02f, 150f, 0.2f);
+            Haptics.InReach(index);
         }
     }
 
@@ -422,11 +497,20 @@ internal static class HandDesk
         }
     }
 
-    /// <summary>Something is in the way of the hand. A grip that stays closed takes nothing afterwards either.</summary>
-    private static void Rest(int index)
+    /// <summary>
+    /// Seconds that a hand may close before it arrives. While nothing is near, nobody knows yet what it will come to, so the
+    /// longest time counts. It is asked again once something is.
+    /// </summary>
+    internal static float EarlyFor(int? rank) => rank == null || rank >= Friend ? EarlyForFriends : EarlyForThings;
+
+    /// <summary>Something is in the way of the hand.</summary>
+    /// <param name="early">Seconds that a grip which stays closed can still take something afterwards.</param>
+    private static void Rest(int index, float early = 0f)
     {
         Hand hand = Hands[index];
-        hand.Grip.Step(!_canRead || HelmWheelInput.Closed(index), false, false, Time.unscaledTime);
+        hand.WasClosed = !CanRead || HelmWheelInput.Closed(index);
+        hand.Misses = false;
+        hand.Grip.Step(hand.WasClosed, false, false, Time.unscaledTime, early);
         Drop(hand, index);
     }
 
@@ -434,25 +518,5 @@ internal static class HandDesk
     {
         entry.Failures++;
         Plugin.LogOnce("hand-desk-" + entry.Name, $"{entry.Name}: taking hold of it went wrong. It is left alone if this keeps happening. {e}");
-    }
-
-    // Postfix on GameInput.UpdateMove(), which turns the grips into "up" and "down" for everything that moves.
-    public static void UpdateMove_Postfix()
-    {
-        bool left = Claims(0), right = Claims(1);
-        if ((!left && !right) || _inputFailures > MaxFailures)
-        {
-            return;
-        }
-        try
-        {
-            _move ??= AccessTools.StaticFieldRefAccess<Vector3>(AccessTools.Field(typeof(GameInput), "moveDirection"));
-            _move().y = WheelGrip.Buttons(HelmWheelInput.Up(0), HelmWheelInput.Down(0), left, HelmWheelInput.Up(1), HelmWheelInput.Down(1), right);
-        }
-        catch (Exception e)
-        {
-            _inputFailures++;
-            Plugin.LogOnce("hand-desk-input", $"Couldn't keep a closed hand from swimming up or down: {e}");
-        }
     }
 }

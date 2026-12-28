@@ -110,6 +110,9 @@ internal sealed class TennisGame
     /// <summary>Nothing is lost if this ends now.</summary>
     public bool IsBallDead => Match == null || !TennisPages.IsRally(Match.Truth.Phase);
 
+    /// <summary>The bat may go to the other hand: between two rallies, and at any time while nobody counts.</summary>
+    public bool MayChangeHands => Kind is not (GameKind.Points or GameKind.Computer) || (IsBallDead && Match is not { IsTossing: true });
+
     // ---------- What is played ----------
 
     /// <param name="help">As the match was made with, like the bat.</param>

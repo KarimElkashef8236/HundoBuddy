@@ -87,6 +87,10 @@ internal sealed partial class TennisMatch : IMatchState
     {
         bool isLong = !(input.Shown - _shown <= LongFrame);
         _longFrameAt = isLong ? input.Shown : _longFrameAt;
+        if (input.IsLeft != _input.IsLeft)
+        {
+            _serve.OtherHand();
+        }
         _input = input;
         _shownBefore = isLong ? input.Shown : _shown; // After a long one there is nothing that it has to go on from.
         _shown = input.Shown;

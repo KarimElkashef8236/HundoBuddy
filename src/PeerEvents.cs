@@ -88,6 +88,12 @@ internal static class PeerEvents
     public const byte PoolTouches = 0x7A; // The tip has met the ball again: a push or a double hit.
     public const byte PoolSeen = 0x7B; // Strikes and touches once more, for somebody who only looks on.
 
+    // Since 1.0.0.
+    public const byte Throw = 0x7C; // Something flies from hand to hand.
+    public const byte TennisSeen = 0x7D; // The table tennis ball once more, for somebody who only looks on.
+    public const byte FriendHold = 0x7E; // A hand has hold of a friend in the water.
+    public const byte TableHand = 0x7F; // The bat or the cue changes hands.
+
     /// <param name="sender">The player it came from.</param>
     /// <param name="data">One byte with a meaning of the event's own.</param>
     public delegate void Handler(ushort sender, byte data, Vector3 position, Quaternion rotation);

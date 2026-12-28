@@ -13,9 +13,12 @@ namespace HundoBuddy;
 /// and puts you on the other deck, and Nitrox tells the others. Until then you never left the floor, so letting go
 /// halfway does nothing.
 ///
+/// The upper end is a hole in the floor, and its rungs begin at your knees. So the air above it counts too, up to a
+/// little below your eyes (see ShipSpot).
+///
 /// Everyone aboard hears a hand close around a rung, as a soft knock.
 /// </summary>
-internal sealed class LadderSpot : HandSpot
+internal sealed class LadderSpot : ShipSpot
 {
     // Metres. The zones you click on are a little behind the rungs.
     private const float Margin = 0.2f, WalkedOff = 0.5f, OtherDeck = 1f;
@@ -27,7 +30,8 @@ internal sealed class LadderSpot : HandSpot
     private readonly SubRoot _ship;
     private readonly ConfigEntry<bool> _on;
     private readonly ReachBox _box;
-    private readonly float _end; // How high it leads, in the ship's axes.
+    private readonly float _top; // Of the box, in the ship's axes.
+    private readonly float _end; // How high it leads.
     private readonly LadderClimb _climb = new();
     private Vector3 _from;
 
@@ -37,10 +41,23 @@ internal sealed class LadderSpot : HandSpot
         _ship = ship;
         _on = on;
         _box = ReachBox.Of(box, ship.transform);
+        _top = TopOf(box, ship.transform);
         _end = ship.transform.InverseTransformPoint(trigger.cinematicController.endTransform.position).y;
     }
 
-    public static void Add(SubRoot ship, List<HandSpot> spots, ConfigEntry<bool> on)
+    /// <summary>The highest corner of a box, in the ship's axes.</summary>
+    private static float TopOf(BoxCollider box, Transform ship)
+    {
+        float top = float.MinValue;
+        for (int corner = 0; corner < 8; corner++)
+        {
+            var way = new Vector3((corner & 1) - 0.5f, ((corner >> 1) & 1) - 0.5f, ((corner >> 2) & 1) - 0.5f);
+            top = Math.Max(top, ship.InverseTransformPoint(box.transform.TransformPoint(box.center + Vector3.Scale(box.size, way))).y);
+        }
+        return top;
+    }
+
+    public static void Add(SubRoot ship, List<ShipSpot> spots, ConfigEntry<bool> on)
     {
         foreach (CinematicModeTrigger trigger in ship.GetComponentsInChildren<CinematicModeTrigger>(true))
         {
@@ -57,7 +74,33 @@ internal sealed class LadderSpot : HandSpot
     /// <summary>You just came off a ladder, and may still be closing a hand around a rung that isn't there any more.</summary>
     public static bool Resting(float now) => now < _restUntil;
 
-    public override float Distance(Vector3 palm) => _box.Distance(palm, Margin);
+    public override string Name => "ladder";
+
+    public override string Hint(int hand, out string key)
+    {
+        bool down = Rise < 0f;
+        key = down ? "ladder-down" : "ladder-up";
+        return (down ? "Climb down: close your grip and push up," : "Climb up: close your grip and pull down,") + OrPoint;
+    }
+
+    public override string Doing(int hand, out string key)
+    {
+        bool down = Rise < 0f;
+        key = down ? "ladder-push" : "ladder-pull";
+        return down ? "Push up, one hand after the other." : "Pull down, one hand after the other.";
+    }
+
+    /// <summary>Where a palm counts as being, for somebody with their eyes this high.</summary>
+    internal static Vector3 Sunk(Vector3 palm, float top, bool down, float eyes)
+    {
+        palm.y = down ? SpotZone.Sunk(palm.y, top, eyes - SpotZone.UnderLadder) : palm.y;
+        return palm;
+    }
+
+    public override float Distance(Vector3 palm) => _box.Distance(Sunk(palm, _top, Rise < 0f, Eyes.y), Margin);
+
+    public override float Outside(Vector3 palm) =>
+        Math.Max(0f, _box.Distance(Sunk(palm, _top, Rise < 0f, Eyes.y), float.MaxValue) - Margin);
 
     // On a short ladder a raised hand reaches the zone of the upper end from below, and that one leads to where you are.
     // With SubmersedVR's full animations the game moves your view along the ladder itself, which doesn't go with pulling.
@@ -98,6 +141,7 @@ internal sealed class LadderSpot : HandSpot
             case LadderClimb.Feel.There:
                 _climb.End();
                 _restUntil = now + Arrived;
+                Note(hand, "climbed");
                 _trigger.OnHandClick(Player.main.guiHand);
                 if (Math.Abs(Rise) > OtherDeck) // The game doesn't let you go while you are using a tool.
                 {
@@ -109,9 +153,7 @@ internal sealed class LadderSpot : HandSpot
         }
     }
 
-    public override void LetGo(int hand, Vector3 palm, bool opened)
-    {
-    }
+    public override void LetGo(int hand, Vector3 palm, bool opened) => Note(hand, "let go of a rung");
 }
 
 /// <summary>

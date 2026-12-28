@@ -18,15 +18,6 @@ internal static class GlideMapRules
 
     // ---------- Buttons ----------
 
-    /// <summary>What the right trigger does while you hold a Seaglide.</summary>
-    /// <param name="canTake">Whether you point at something you can take.</param>
-    /// <param name="otherButton">The normal "take" button went down in the same moment, and has already done it.</param>
-    /// <param name="answers">What you point at reacts to the trigger by itself: a button on a screen, or a cuddlefish.</param>
-    public static TriggerDoes Trigger(bool canTake, bool otherButton, bool answers) =>
-        answers ? TriggerDoes.Nothing : !canTake ? TriggerDoes.Torch : otherButton ? TriggerDoes.Nothing : TriggerDoes.Take;
-
-    public enum TriggerDoes { Nothing, Torch, Take }
-
     /// <summary>Whether A was meant for the item you point at, and not for the map.</summary>
     /// <param name="justTaken">It can't be picked up any more, because this very press has put it in your bag.</param>
     public static bool IsForA(bool pickupable, bool justTaken) => pickupable || justTaken;
@@ -199,48 +190,72 @@ internal static class GlideMapRules
     public static float Follow(float off, float slow, float fast, float fastFrom, float seconds) =>
         1f - Mathf.Exp(-Mathf.Lerp(slow, fast, off / fastFrom) * Mathf.Max(0f, seconds));
 
+    // ---------- Where it hangs ----------
+
+    /// <summary>Which way the map is held out: where you go, or where you look while that is straight up or down.</summary>
+    /// <param name="last">The way it had, for when both are.</param>
+    public static Vector3 Heading(Vector3 way, Vector3 look, Vector3 last)
+    {
+        way.y = look.y = 0f;
+        return way.magnitude > 0.35f ? way.normalized : look.magnitude > 0.35f ? look.normalized : last;
+    }
+
+    /// <summary>Moves a place down until what is there leaves the way ahead free.</summary>
+    /// <param name="away">From your eyes to the place.</param>
+    /// <param name="ahead">Which way you go. One metre long.</param>
+    /// <param name="radius">Of what is there.</param>
+    /// <param name="free">How much has to be free beside the way, for each metre along it.</param>
+    public static Vector3 OutOfTheWay(Vector3 away, Vector3 ahead, float radius, float free)
+    {
+        float along = Vector3.Dot(away, ahead), need = radius + along * free;
+        Vector3 down = Vector3.down - ahead * Vector3.Dot(Vector3.down, ahead);
+        if (along <= 0f || down.sqrMagnitude < 0.01f)
+        {
+            return away; // Behind you, or you go straight up or down.
+        }
+        down.Normalize();
+        Vector3 aside = away - ahead * along;
+        float below = Vector3.Dot(aside, down), beside = aside.sqrMagnitude - below * below;
+        float least = need * need - beside;
+        return least > 0f && below < Mathf.Sqrt(least) ? away + down * (Mathf.Sqrt(least) - below) : away;
+    }
+
     // ---------- The gauge ----------
 
     /// <summary>How many of the lamps are lit. The last one stays on until the battery is really empty.</summary>
     public static int Lamps(float charge, int all) => charge <= 0f ? 0 : Mathf.Clamp(Mathf.CeilToInt(charge * all - 0.001f), 1, all);
 }
 
-/// <summary>Tells a short press of the map button from holding it. A press that meant something else is left alone.</summary>
+/// <summary>
+/// Tells a short press of a button from holding it. Holding counts as soon as it was long enough, not when you let go, so
+/// you feel when that is.
+/// </summary>
 internal sealed class GlideButton
 {
     public enum Step { None, Short, Long }
 
-    public const float HoldFor = 0.45f, NextAfter = 0.8f;
+    public const float HoldFor = 0.45f; // Seconds.
 
-    private bool _down, _counts, _wasLong;
-    private float _nextLong;
+    private bool _down, _counts;
+    private float _since;
 
-    /// <param name="mayStart">Whether a press that starts now is meant for the map, and not for something you point at.</param>
-    /// <param name="mayGoOn">False when something else has come in between, such as the PDA.</param>
-    public Step Update(float now, bool held, bool mayStart, bool mayGoOn)
+    /// <param name="free">False when something else is going on, such as the PDA. That also spoils a press that has begun.</param>
+    public Step Update(float now, bool held, bool free)
     {
-        if (!held)
+        bool ends = _down && !held;
+        if (held && !_down)
         {
-            bool isShort = _down && _counts && !_wasLong && mayGoOn;
-            _down = false;
-            return isShort ? Step.Short : Step.None;
+            _counts = true;
+            _since = now;
         }
-        if (!_down)
-        {
-            _down = true;
-            _counts = mayStart;
-            _wasLong = false;
-            _nextLong = now + HoldFor;
-            return Step.None;
-        }
-        _counts &= mayGoOn;
-        if (!_counts || now < _nextLong)
+        _down = held;
+        _counts &= free;
+        if (!_counts || !(ends || now - _since >= HoldFor))
         {
             return Step.None;
         }
-        _wasLong = true;
-        _nextLong = now + NextAfter;
-        return Step.Long;
+        _counts = false;
+        return ends ? Step.Short : Step.Long; // Also when one long frame made a short press look longer.
     }
 
     /// <summary>
@@ -250,45 +265,5 @@ internal sealed class GlideButton
     {
         _down = true;
         _counts = false;
-    }
-}
-
-/// <summary>Whether the Seaglide is held up in front of your face. Takes a moment, so a passing hand doesn't count.</summary>
-internal sealed class GlideRaise
-{
-    // Up when nearer than this and this close to the middle of your view, down again when further or more to the side.
-    private static float _near = 0.46f, _far = 0.52f, _middle = 41f, _side = 48f;
-    private static float _settle = 0.2f;
-
-    private float _changing = -1f;
-
-    public bool Raised { get; private set; }
-
-    /// <param name="away">Metres between the Seaglide and your eyes.</param>
-    /// <param name="angle">Degrees between it and the middle of your view.</param>
-    public bool Update(float now, float away, float angle)
-    {
-        bool wants = Raised ? away < _far && angle < _side : away < _near && angle < _middle;
-        if (wants == Raised)
-        {
-            _changing = -1f;
-            return Raised;
-        }
-        if (_changing < 0f)
-        {
-            _changing = now;
-        }
-        if (now - _changing >= _settle)
-        {
-            Raised = wants;
-            _changing = -1f;
-        }
-        return Raised;
-    }
-
-    public void Lower()
-    {
-        Raised = false;
-        _changing = -1f;
     }
 }

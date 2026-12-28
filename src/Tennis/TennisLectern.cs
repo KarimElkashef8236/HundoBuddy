@@ -14,11 +14,12 @@ internal static class TennisLectern
 {
     private static readonly HookGuard Guard = new("the stand of the panel");
     private static readonly TennisMade Made = new();
-    private static readonly CourtShade Shade = new();
+    private static readonly CourtShade Shade = new(), SecondShade = new();
 
     private static Transform _root; // Beside the panel, and on whenever it is.
     private static ModelThing _thing;
-    private static Transform _tray, _below, _fork, _tube, _foot;
+    private static ModelThing _second; // The frame of the second strip, which is the same as that of the first.
+    private static Transform _tray, _below, _lower, _fork, _tube, _foot;
     private static HallLight _light;
     private static Vector3 _place;
     private static float _lean, _turn;
@@ -79,7 +80,9 @@ internal static class TennisLectern
                 Stand();
             }
             Switch(_below, TennisPanel.HasStrip);
+            Switch(_lower, TennisPanel.HasStrip);
             Shade.Lay(_thing.Renderers, CourtLight.Share);
+            SecondShade.Lay(_second.Renderers, CourtLight.Share);
         }
         catch (Exception e)
         {
@@ -92,12 +95,15 @@ internal static class TennisLectern
     {
         _light = light;
         _thing = ModelStock.MakeInHall(TennisFrame.Model, _root, light, TennisFrame.Order, "Lectern");
+        _second = ModelStock.MakeInHall(TennisFrame.Model, _root, light, TennisFrame.Order, "Below");
         _tray = Part("Tray");
         _below = Part("Below");
+        _lower = _second.Find("Below");
         _fork = Part("Fork");
         _tube = Part("Tube");
         _foot = Part("Foot");
         Shade.Forget();
+        SecondShade.Forget();
 
         static Transform Part(string name) =>
             _thing.Find(name) ?? throw new InvalidOperationException($"The model {TennisFrame.Model} has no part {name}.");
@@ -107,7 +113,8 @@ internal static class TennisLectern
     {
         Quaternion turn = StandSums.Turn(_turn);
         _tray.localPosition = _below.localPosition = _place;
-        _tray.localRotation = _below.localRotation = turn * CourtSums.Tilt(_lean);
+        _tray.localRotation = _below.localRotation = _lower.localRotation = turn * CourtSums.Tilt(_lean);
+        _lower.localPosition = _place + _lower.localRotation * new Vector3(0f, -TennisPanelLayout.StripStep / 1000f, 0f);
         // The root of a guest's table may have another height over the floor than ours.
         float floor = CourtSums.OnFloor(new Vector3(0f, HallRoom.Floor - _root.parent.localPosition.y, 0f), _isOnCarpet).y;
         CourtSums.Post post = CourtSums.Stand(_place, _lean, _turn, floor);
@@ -136,14 +143,20 @@ internal static class TennisLectern
 
     private static void Drop()
     {
-        if (_thing != null && _thing.Root)
-        {
-            _thing.Root.gameObject.SetActive(false); // Unity only takes it away at the end of the frame.
-            _thing.Remove();
-        }
-        _thing = null;
+        Drop(ref _thing);
+        Drop(ref _second);
         _light = null;
-        _tray = _below = _fork = _tube = _foot = null;
+        _tray = _below = _lower = _fork = _tube = _foot = null;
+    }
+
+    private static void Drop(ref ModelThing thing)
+    {
+        if (thing != null && thing.Root)
+        {
+            thing.Root.gameObject.SetActive(false); // Unity only takes it away at the end of the frame.
+            thing.Remove();
+        }
+        thing = null;
     }
 
     /// <summary>Also when the ship was destroyed before.</summary>

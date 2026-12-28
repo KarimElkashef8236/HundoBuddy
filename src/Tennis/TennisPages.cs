@@ -86,14 +86,14 @@ internal static class TennisPages
     private static readonly PanelButton[] Machine =
         { PanelButton.Machine, PanelButton.Again, PanelButton.SitsWrong, PanelButton.Back, PanelButton.GameMenu, PanelButton.Leave };
     private static readonly PanelButton[] WarmUp =
-        { PanelButton.PlayForPoints, PanelButton.SitsWrong, PanelButton.Lower, PanelButton.Higher, PanelButton.NextPage, PanelButton.Leave };
+        { PanelButton.PlayForPoints, PanelButton.SitsWrong, PanelButton.StandHere, PanelButton.NextPage, PanelButton.Leave };
     private static readonly PanelButton[] WarmUpKept =
-        { PanelButton.PlayForPoints, PanelButton.GoOn, PanelButton.Lower, PanelButton.Higher, PanelButton.NextPage, PanelButton.Leave };
+        { PanelButton.PlayForPoints, PanelButton.GoOn, PanelButton.SitsWrong, PanelButton.StandHere, PanelButton.NextPage, PanelButton.Leave };
     private static readonly PanelButton[] WarmUpMore = { PanelButton.StandHere, PanelButton.SitsWrong, PanelButton.GameMenu, PanelButton.NextPage };
     private static readonly PanelButton[] Alone =
         { PanelButton.Friendly, PanelButton.Club, PanelButton.Strong, PanelButton.Machine, PanelButton.NextPage, PanelButton.Leave };
     private static readonly PanelButton[] AloneMore =
-        { PanelButton.Lower, PanelButton.Higher, PanelButton.SitsWrong, PanelButton.StandHere, PanelButton.GameMenu, PanelButton.NextPage };
+        { PanelButton.SitsWrong, PanelButton.StandHere, PanelButton.GameMenu, PanelButton.NextPage };
 
     /// <summary>The page for these facts. What needs an answer comes before what you opened yourself.</summary>
     public static PageKind Choose(in PageFacts f)

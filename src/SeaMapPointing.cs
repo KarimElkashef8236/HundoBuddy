@@ -86,6 +86,7 @@ internal static class SeaMapPointing
                 ___activeHitDistance = 0f;
             }
             _offeredAt = Time.frameCount;
+            ButtonReferee.PointsAtOurs();
             Offer(PointedAt);
         }
         catch (Exception e)

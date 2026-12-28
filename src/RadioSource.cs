@@ -124,6 +124,9 @@ internal abstract class RadioSource
 
     public abstract void Next();
 
+    /// <summary>To what played before this.</summary>
+    public abstract void Back();
+
     /// <summary>Once, when the plugin starts, also for single-player.</summary>
     public virtual void Start()
     {

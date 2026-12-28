@@ -64,6 +64,7 @@ internal static class HandSync
     private static bool _rigResolved;
     private static FieldInfo _rigInstance, _rigLeft, _rigRight, _rigLeftController, _rigRightController;
     private static readonly ControllerTracking LeftTracking = new(), RightTracking = new();
+    private static readonly LastSeen LeftSeen = new(), RightSeen = new();
 
     public static void Tick()
     {
@@ -391,6 +392,14 @@ internal static class HandSync
         rp = AvatarEyes + frameInv * (rp - eyes.position);
         lq = frameInv * lq;
         rq = frameInv * rq;
+        if (_rigLeftController != null)
+        {
+            LeftSeen.Bridge(LeftTracking.Sees(_rigLeftController.GetValue(rig) as GameObject, now), ref lp, ref lq);
+        }
+        if (_rigRightController != null)
+        {
+            RightSeen.Bridge(RightTracking.Sees(_rigRightController.GetValue(rig) as GameObject, now), ref rp, ref rq);
+        }
 
         pose.Lx = lp.x; pose.Ly = lp.y; pose.Lz = lp.z;
         pose.Rx = rp.x; pose.Ry = rp.y; pose.Rz = rp.z;

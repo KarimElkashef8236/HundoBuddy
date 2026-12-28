@@ -48,6 +48,16 @@ internal static class BodyTests
         Check("tracking: a short dropout is bridged", ControllerTracking.Counts(false, 60.2f, ref last));
         Check("tracking: a longer one isn't", !ControllerTracking.Counts(false, 60.4f, ref last));
         Check("tracking: and it comes back at once", ControllerTracking.Counts(true, 60.5f, ref last) && last == 60.5f);
+        var hand = new LastSeen();
+        Vector3 place = new Vector3(1f, 2f, 3f), never = place;
+        var turn = new Quaternion(0f, 1f, 0f, 0f);
+        hand.Bridge(false, ref never, ref turn);
+        hand.Bridge(true, ref place, ref turn);
+        Vector3 madeUp = new Vector3(9f, 9f, 9f), back = new Vector3(1.1f, 2f, 3f);
+        var madeUpTurn = new Quaternion(0f, 0f, 0f, 1f);
+        hand.Bridge(false, ref madeUp, ref madeUpTurn);
+        hand.Bridge(true, ref back, ref turn);
+        Check("tracking: friends see a lost hand stay where it was, and then where it is", never == place && madeUp == place && madeUpTurn.y == 1f && back.x == 1.1f);
     }
 
     // A friend's back bends until his head is where his eyes are. See RemoteVrHands.Bow.cs.

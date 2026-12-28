@@ -19,6 +19,7 @@ internal static class HelmWheelHands
 {
     private const float SlideTime = 0.14f; // Seconds from the real hand to the rim, and back.
     private const float FingersRest = 0.6f; // Seconds after which the fingers are surely back to normal.
+    private const float StaysFor = 2f;   // Seconds that a lost hand stays where it was seen last. Whoever asks decides how long that counts.
     private const int MaxFailures = 5;
 
     private sealed class Hand
@@ -27,6 +28,10 @@ internal static class HelmWheelHands
         public Vector3 Palm;             // From the wrist to the middle of the palm, in the hand's own directions.
         public readonly ControllerTracking Tracking = new();
         public RemoteFingers Fingers;
+
+        public Vector3 SeenPlace;        // Where SteamVR saw it last, in the axes of the rig.
+        public Quaternion SeenWay;
+        public float SeenAt = -100f;
 
         public bool Holding;
         public Vector3 Position;         // On the wheel, in the axes of the wheel bone.
@@ -128,9 +133,38 @@ internal static class HelmWheelHands
             rotation = Quaternion.identity;
             return false;
         }
-        Quaternion move = _rigGoesTo.rotation * Quaternion.Inverse(hand.Rig.rotation);
-        position = _rigGoesTo.position + move * (hand.Target.position - hand.Rig.position);
-        rotation = move * hand.Target.rotation;
+        Quaternion toRig = Quaternion.Inverse(hand.Rig.rotation), way = toRig * hand.Target.rotation;
+        Vector3 place = toRig * (hand.Target.position - hand.Rig.position);
+        float now = Time.unscaledTime;
+        if (!hand.Target.parent || hand.Tracking.Sees(hand.Target.parent.gameObject, now))
+        {
+            hand.SeenPlace = place;
+            hand.SeenWay = way;
+            hand.SeenAt = now;
+        }
+        else if (now - hand.SeenAt < StaysFor)
+        {
+            place = hand.SeenPlace; // SteamVR puts a controller it has lost at the middle of your room.
+            way = hand.SeenWay;
+        }
+        position = _rigGoesTo.position + _rigGoesTo.rotation * place;
+        rotation = _rigGoesTo.rotation * way;
+        return true;
+    }
+
+    /// <summary>
+    /// Your eyes, moved ahead just as <see cref="TryWrist"/> moves the hand. Not measured from the controller: SteamVR may
+    /// have lost that one, and then the way from it to your eyes is made up.
+    /// </summary>
+    internal static bool TryEyes(int index, Transform eyes, out Vector3 position)
+    {
+        Transform rig = Hands[index].Rig;
+        if (!rig || !_rigGoesTo)
+        {
+            position = eyes.position;
+            return false;
+        }
+        position = _rigGoesTo.position + _rigGoesTo.rotation * (Quaternion.Inverse(rig.rotation) * (eyes.position - rig.position));
         return true;
     }
 

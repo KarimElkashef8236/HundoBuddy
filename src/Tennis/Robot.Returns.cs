@@ -13,6 +13,9 @@ internal sealed partial class Robot
     private const double Reaches = 0.15;          // Metres that an arm is longer than the way it runs.
     private const double FastestBat = 14.0;
     private const int Higher = 4, FreeTries = Higher + 4, SmashTries = 5;
+    // In one frame. A try took 0.2 ms in the tests, and more in the game. Down to 35 frames a second all of them are done before
+    // it moves. Below that it starts a frame late, which is better than one long frame just when you watch the ball.
+    private const int TriesAtOnce = 2;
 
     private enum Plan : byte { None, Aims, Strikes, Leaves }
 
@@ -46,16 +49,11 @@ internal sealed partial class Robot
             Expect(view);
         }
         bool isSeen = shown >= _ballZero + SeesAfter;
-        // One try in each frame, because they cost time. When it has to move there is no more time to spread them.
-        while (_plan == Plan.Aims)
+        for (int i = 0; i < TriesAtOnce && _plan == Plan.Aims; i++)
         {
             Try();
-            if (!isSeen)
-            {
-                break;
-            }
         }
-        if (isSeen && _plan != Plan.None)
+        if (isSeen && _plan != Plan.None && _plan != Plan.Aims)
         {
             Go(Math.Max(_ballZero + SeesAfter, _shown));
             _plan = Plan.None;

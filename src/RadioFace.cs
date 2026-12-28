@@ -61,6 +61,25 @@ internal static class RadioFace
     /// <summary>The middle of a knob's flat end, in the axes of the set, in metres. 0 is the volume, 1 the tuning.</summary>
     internal static Vector3 Knob(int which) => new((which == 0 ? -KnobsX : KnobsX) * 0.001f, KnobsY * 0.001f, -Front - KnobStandsOut);
 
+    // ---------- The large keys ----------
+
+    internal const int BoardKeys = 6;
+    private const float BoardHigh = 60f, BoardWide = 118f, BoardApart = 9f, BoardTop = -188f; // The last is the middle of the upper row.
+
+    /// <summary>The lower edge of the large keys.</summary>
+    internal const float BoardLow = BoardTop - BoardHigh * 1.5f - BoardApart;
+
+    /// <summary>
+    /// One of the large keys that hang below a set in the games room: three beside each other, two rows. They are in the
+    /// plane with the words, so a finger that slips off one goes through nothing else.
+    /// </summary>
+    internal static HelmPadLayout.Spot BoardKey(int key) =>
+        Spot((key % 3 - 1) * (BoardWide + BoardApart), BoardTop - key / 3 * (BoardHigh + BoardApart), BoardWide, BoardHigh);
+
+    /// <summary>What lies behind all of them.</summary>
+    internal static readonly HelmPadLayout.Spot Board =
+        Spot(0f, (BoardTop + BoardHigh * 0.5f + BoardLow) * 0.5f, Width + 8f, BoardTop + BoardHigh * 0.5f - BoardLow + 8f);
+
     // ---------- Turning towards whoever reads it ----------
 
     // Degrees that the yoke lets it lean: negative when you look up at it.
@@ -95,6 +114,19 @@ internal static class RadioFace
     /// <summary>So many pieces further, round and round. From below 0, which is none of them, to the first or the last.</summary>
     internal static int Further(int at, int by, int count) =>
         count <= 0 ? -1 : (((at < 0 && by > 0 ? -1 : at < 0 ? 0 : at) + by) % count + count) % count;
+
+    /// <summary>
+    /// What the key for the source goes on to: each source, then the game's pieces, then your own files. In the one that
+    /// plays it stops at what plays there, so whoever goes all the way round changes nothing.
+    /// </summary>
+    /// <param name="at">Where the needle is in the whole list, or -1.</param>
+    /// <param name="playing">What plays, or -1.</param>
+    internal static int NextSource(int at, int playing, int sources, int pieces, int files)
+    {
+        int KindOf(int one) => one < 0 ? -1 : one < sources ? one : one < sources + pieces ? sources : sources + 1;
+        int kinds = sources + (files > 0 ? 2 : 1), kind = (KindOf(at) + 1) % kinds;
+        return KindOf(playing) == kind ? playing : kind <= sources ? kind : sources + pieces;
+    }
 
     // ---------- A source's own list ----------
 
@@ -135,6 +167,23 @@ internal static class RadioFace
         }
         Vector3 inPalm = wrist + turn * (HandBar.KnobInHand * side) - knob, inTips = wrist + turn * (InFingertips * side) - knob;
         return Mathf.Sqrt(Mathf.Min(Vector3.Dot(inPalm, inPalm), Vector3.Dot(inTips, inTips)));
+    }
+
+    /// <summary>
+    /// Whether the fingers of this hand are before a key or a row. Then it is there to press that, also when it closes its
+    /// grip meanwhile, as many do to stretch a finger. All of it as for Miss.
+    /// </summary>
+    /// <param name="size">Of the set. The hand is as large as it is.</param>
+    internal static bool IsBeforeKey(bool isLeft, Vector3 wrist, Quaternion turn, float size)
+    {
+        Vector3 tips = (wrist + turn * (InFingertips * (isLeft ? -1f : 1f))) / size;
+        float x = tips.x * 1000f * Unit, y = tips.y * 1000f * Unit;
+        bool isBefore = Spot(0f, KeysY, 2f * KeysApart + 60f, 50f).Contains(x, y);
+        for (int i = 0; i < Rows; i++)
+        {
+            isBefore |= Row(i).Contains(x, y);
+        }
+        return isBefore;
     }
 
     /// <summary>How far a hand has turned about the knob, in degrees, clockwise for whoever reads the set.</summary>

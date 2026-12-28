@@ -12,12 +12,6 @@ internal static class StandSums
     /// <summary>The room's floor, and where your walking copy's origin is while it stands on it.</summary>
     internal const float Floor = -0.81f, StandInHeight = 0.75f;
 
-    /// <summary>The height of your eyes when SteamVR doesn't know the real floor.</summary>
-    internal const float UsualEyes = 1.50f;
-
-    /// <summary>Eyes lower or higher than this over the floor are a mistake in SteamVR's room, not a person.</summary>
-    internal const float LowestEyes = 0.7f, HighestEyes = 2.3f;
-
     // The middle of the table, and how far one can go along its ends: the same for both.
     private const float MiddleX = -0.05f, MiddleZ = -1.43f, LowZ = -3.2f, HighZ = 0.3f;
 
@@ -30,6 +24,7 @@ internal static class StandSums
     internal const float StickSpeed = 1.2f, StickEase = 0.1f, StickDead = 0.2f;
 
     private const float LevelHead = 0.34f; // The sine of 20 degrees.
+    private const float UprightHead = 0.42f; // The sine of 25 degrees.
 
     /// <summary>Whether somebody at this end stands on the port side.</summary>
     internal static bool IsLeft(Side end, bool areEndsChanged) => (end == Side.A) != areEndsChanged;
@@ -62,20 +57,14 @@ internal static class StandSums
     }
 
     /// <summary>
-    /// How high the VR rig has to be so that the room's floor is your real floor.
+    /// How high the VR rig has to be so that your eyes are as high over the room's floor as you have chosen.
     ///
-    /// SteamVR measures the head from its zero, which SubmersedVR sets a second after the start, wherever the headset is
-    /// then, even on a desk. So a low zero is fine as long as the head comes out at a person's height.
+    /// SteamVR also says how high they are over your real floor, but that isn't true: the floor of a Quest 3 jumps by three
+    /// quarters of a metre when the room is centred anew. Whoever believed it stood with his eyes at the edge of the table.
     /// </summary>
-    /// <param name="zero">SteamVR's zero over the real floor. NaN when nobody knows.</param>
-    /// <param name="head">The head over that zero.</param>
-    /// <param name="table">The setting: how much higher you want the table.</param>
-    internal static float Height(float zero, float head, float table)
-    {
-        float eyes = zero + head;
-        bool isPerson = eyes >= LowestEyes && eyes <= HighestEyes;
-        return Floor + (isPerson ? zero : UsualEyes - head) - table;
-    }
+    /// <param name="head">The head in SteamVR's axes.</param>
+    /// <param name="eyes">Metres over the floor.</param>
+    internal static float Height(float head, float eyes) => Floor + eyes - head;
 
     /// <summary>Where the rig has to be over the ground so that the head is at the spot. Its height is left alone.</summary>
     internal static Vector3 RigFor(Vector3 spot, Vector3 head, Quaternion rig, float height)
@@ -92,6 +81,9 @@ internal static class StandSums
 
     /// <summary>Whether a head looks straight ahead, whichever way that is, and not down at the panel to read it.</summary>
     internal static bool LooksAhead(Quaternion head) => Math.Abs((head * new Vector3(0f, 0f, 1f)).y) < LevelHead;
+
+    /// <summary>Whether a head is held so that its eyes are as high as they can be. Looking down lowers them.</summary>
+    internal static bool IsUpright(Quaternion head) => Math.Abs((head * new Vector3(0f, 0f, 1f)).y) < UprightHead;
 
     /// <summary>The nearest place for your walking copy, on the floor.</summary>
     internal static Vector3 OnFloor(float x, float z, bool isLeft) => new Vector3(

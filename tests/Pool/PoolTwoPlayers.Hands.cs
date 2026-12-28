@@ -119,10 +119,9 @@ internal static partial class PoolTwoPlayers
                 _hands.LineHigh = _hands.Radius + _hands.High + Math.Tan(steep) * _hands.BridgeBehind;
                 _hands.FistBehind = Math.Max(0.45, 0.32 / Math.Cos(steep));
             }
+            _hands.IsGripped = isSteep;
             _hands.Disturb = (double time, ref CueInput input) =>
             {
-                input.IsHighHeld = isSteep;
-                input.Bridge.z += isSteep ? 0.02 : 0;
                 input.IsPlantHeld &= time < _ends - 0.1;
                 _input = input;
             };

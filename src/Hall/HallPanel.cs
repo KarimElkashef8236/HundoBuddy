@@ -29,8 +29,9 @@ internal static class HallPanel
     public static void Show(string title, params PanelButton[] buttons) => TennisPanel.Show(title, buttons);
 
     /// <summary>
-    /// One or two buttons on a strip below the panel, whatever page it shows. PanelButton.Surroundings says by itself which
-    /// room is chosen; whoever gets it from <see cref="TryPressed"/> calls <see cref="HallRoom.Next"/>.
+    /// One or two buttons on a strip below the panel, whatever page it shows, and below that always the height of the table.
+    /// PanelButton.Surroundings says by itself which room is chosen; whoever gets it from <see cref="TryPressed"/> calls
+    /// <see cref="HallRoom.Next"/>.
     /// </summary>
     public static void ShowBelow(PanelButton left, PanelButton right = PanelButton.None) => TennisPanel.ShowBelow(left, right);
 
@@ -42,10 +43,12 @@ internal static class HallPanel
     /// <summary>A finger is on its way to a button. As of the last <see cref="TryPressed"/>.</summary>
     public static bool IsReached => TennisPanel.IsReached;
 
-    public static bool TryPressed(bool canPress, float now, out PanelButton button)
+    /// <param name="hands">The fingertips of both hands, for whoever may press with either.</param>
+    /// <param name="with">Hears which of them has pressed, before the hand is asked for.</param>
+    public static bool TryPressed(bool canPress, float now, out PanelButton button, Vector3[] hands = null, Action<int> with = null)
     {
         button = PanelButton.None;
-        return TennisStand.Guest is IHallGuest guest && TennisPanel.TryPressed(guest.PressPoint, canPress, now, out button);
+        return TennisStand.Guest is IHallGuest guest && TennisPanel.TryPressed(guest.PressPoint, canPress, now, out button, hands, with);
     }
 
     /// <summary>Puts it away, if it is a guest's. The tennis's stays.</summary>
@@ -58,7 +61,7 @@ internal static class HallPanel
     }
 
     /// <summary>The hand that is nearer to what presses. Asked in the one moment in which something was pressed.</summary>
-    private static bool IsLeftPressing()
+    internal static bool IsLeftPressing()
     {
         if (TennisStand.Guest is not IHallGuest guest || !TennisStand.TryToTable(out ToTable table))
         {

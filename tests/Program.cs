@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -32,46 +33,62 @@ internal static class Program
         ShipFiresTests.Run, ShipSystemsTests.Run, HelmWheelTests.Run, HelmControlsTests.Run, ShipInteriorTests.Run,
         ShipCrewTests.Run, ShipLifeTests.Run, ShipHomeTests.Run, ShipWorkshopTests.Run, SeaMapTests.Run,
         LookoutTests.Run, ShipHandsTests.Run, OutsideScreenTests.Run, ShipMachinesTests.Run, ShipGardenTests.Run,
-        PeerMailTests.Run, PhotoWallTests.Run, ShipsLogTests.Run, GlideMapTests.Run, GlideTogetherTests.Run,
+        PeerMailTests.Run, PhotoWallTests.Run, ShipsLogTests.Run, GlideMapTests.Run, GlideTogetherTests.Run, GlideDriveTests.Run,
         ToolsTogetherTests.Run, ToolsInHandTests.Run, VehiclesTogetherTests.Run, VehiclesInHandTests.Run, WorldTogetherTests.Run,
-        HandDeskTests.Run, HandBarTests.Run, RadioSetTests.Run, PcMusicTests.Run, RadioLineTests.Run, ScreenArmTests.Run,
+        HandDeskTests.Run, ButtonTests.Run, HandBarTests.Run, RadioSetTests.Run, RadioHallTests.Run, PcMusicTests.Run, RadioLineTests.Run, ScreenArmTests.Run,
         ScreenMovesTests.Run, HoldTightTests.Run, HelmCrewTests.Run, HomeComfortsTests.Run,
-        CockpitsTests.Run, GiveAndTakeTests.Run, ToolBeltTests.Run, RescueTests.Run, SensesTests.Run,
+        CockpitsTests.Run, GiveAndTakeTests.Run, ThrowsTests.Run, ToolBeltTests.Run, RescueTests.Run, SensesTests.Run,
         PlaytimeTests.Run, HullDockTests.Run, ShipPetTests.Run, BoardGamesTests.Run, ShipOutfitTests.Run,
         NightSkyTests.Run, BodyTests.Run, QueueTests.Run, KillTests.Run, NoticeTests.Run, StoreNetTests.Run, StoreTerminalTests.Run, ShipCraftingTests.Run,
         ChatTests.Run, WireTests.Run, SmallFixTests.Run, SocialTests.Run, OwnSoundTests.Run,
         TubeTests.Run,
+        FriendHoldTests.Run,
+        ReachTests.Run,
+        QuestProfileTests.Run,
     };
 
-    // Shared out first and in this order, so that the four parts take equally long: the shortest of the second row goes with
-    // the longest of the first one.
-    private static readonly string[] Longest =
+    // About how many seconds the long ones take. All others count as one.
+    private static readonly Dictionary<string, int> Seconds = new()
     {
-        "PoolRobotTests", "PoolTwoPlayers", "PoolEveningTests", "PoolStrokeTests",
-        "SwingTests", "PoolAidsTests", "PoolTouchTests", "RobotTests",
+        ["PoolTwoPlayers"] = 45, ["PoolDroneTests"] = 42, ["PoolGloveTests"] = 40, ["PoolRobotTests"] = 38, ["PoolCushionTests"] = 17, ["PoolEveningTests"] = 38,
+        ["PoolOnlookTests"] = 27, ["PoolStrokeTests"] = 26, ["PcMusicTests"] = 26, ["PoolAcceptanceTests"] = 21, ["RobotTests"] = 19,
+        ["TubeTests"] = 16, ["PoolAidsTests"] = 15, ["StoreNetTests"] = 15, ["PoolTouchTests"] = 15, ["SwingTests"] = 13, ["LyingTests"] = 12,
+        ["PoolLookTests"] = 9, ["PlaceTests"] = 9, ["MatchTests"] = 7, ["BoardGamesTests"] = 7, ["ShotLogTests"] = 7, ["CueChoiceTests"] = 6,
+        ["TwoPlayers"] = 6, ["PoolPushTests"] = 5, ["OwnBallTests"] = 5, ["LookTests"] = 5, ["PoolFaultTests"] = 5,
     };
 
-    private static int PlaceOf(Action run)
+    private static int SecondsOf(Action run) => Seconds.TryGetValue(run.Method.DeclaringType.Name, out int seconds) ? seconds : 1;
+
+    /// <summary>The longest first, each to the part that has the least to do so far.</summary>
+    private static List<Action> ShareOf(int part, int parts)
     {
-        int place = Array.IndexOf(Longest, run.Method.DeclaringType.Name);
-        return place >= 0 ? place : Longest.Length;
+        var load = new int[parts];
+        var share = new List<Action>();
+        foreach (Action run in All.Concat(TableTennisTests.Parts).Concat(PoolTests.Parts).OrderByDescending(SecondsOf))
+        {
+            int least = Array.IndexOf(load, load.Min());
+            load[least] += SecondsOf(run);
+            if (least == part)
+            {
+                share.Add(run);
+            }
+        }
+        return share;
     }
 
     private static void RunAll(int part, int parts)
     {
+        // Many tests need what is in Nitrox, whichever part they come to be in.
+        WireTests.LoadNitrox();
+        _ = HundoBuddy.NitroxBridge.Ready && HundoBuddy.NitroxBridge.RemoteReady;
         bool isTimed = Environment.GetEnvironmentVariable("HUNDO_TIMES") != null;
-        Action[] order = All.Concat(TableTennisTests.Parts).Concat(PoolTests.Parts).OrderBy(PlaceOf).ToArray();
-        for (int i = 0; i < order.Length; i++)
+        foreach (Action run in ShareOf(part, parts))
         {
-            if (i % parts != part)
-            {
-                continue;
-            }
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            order[i]();
+            run();
             if (isTimed)
             {
-                Console.WriteLine($"TIME {clock.Elapsed.TotalSeconds:0.0} {order[i].Method.DeclaringType.Name}");
+                Console.WriteLine($"TIME {clock.Elapsed.TotalSeconds:0.0} {run.Method.DeclaringType.Name}");
             }
         }
     }
@@ -104,17 +121,19 @@ internal static class Program
         string which = args.Length > 0 ? args[0] : "all";
         try
         {
-            switch (which)
+            // "all-3/12" is the third of twelve parts, to run side by side.
+            string[] share = which.StartsWith("all-") ? which.Substring(4).Split('/') : new[] { "1", "1" };
+            switch (which.StartsWith("all-") ? "all" : which)
             {
                 case "all":
-                    RunAll(0, 1);
+                    RunAll(int.Parse(share[0]) - 1, int.Parse(share[1]));
                     break;
-                // The same in four parts, to run side by side.
-                case "all-1":
-                case "all-2":
-                case "all-3":
-                case "all-4":
-                    RunAll(which[4] - '1', 4);
+                case "only": // Only these, while working on something: only ButtonTests,PoolCushionTests
+                    WireTests.LoadNitrox();
+                    foreach (Action run in ShareOf(0, 1).Where(r => Array.IndexOf(args[1].Split(','), r.Method.DeclaringType.Name) >= 0))
+                    {
+                        run();
+                    }
                     break;
                 case "stores":
                     StoreNetTests.Run(args.Length > 1 ? int.Parse(args[1]) : 1); // Or many times the rounds: stores 30

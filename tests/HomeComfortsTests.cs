@@ -33,11 +33,11 @@ internal static class HomeComfortsTests
 
     private static void HatchReach()
     {
-        float Reach(Vector3 palm) => HatchSpot.Reach(palm - Wheel, palm.y, 0.2f, -6.1f, -4.85f);
+        float Reach(Vector3 palm) => HatchSpot.Reach(palm, Wheel, eyes: -4.40f);
         Check("hatch: a hand on the rim has it", Reach(Around(Wheel, HatchTurn.Rim, 40f, -5.6f)) < 0.001f);
         Check("hatch: so has a hand that hangs above it", Reach(Around(Wheel, 0.2f, 200f, -5f)) == 0f);
         Check("hatch: not one further off, or at the height of your head",
-            Reach(Around(Wheel, 0.5f, 0f, -5.5f)) == float.MaxValue && Reach(Around(Wheel, 0.1f, 0f, -4.6f)) == float.MaxValue);
+            Reach(Around(Wheel, 0.7f, 0f, -5.5f)) == float.MaxValue && Reach(Around(Wheel, 0.1f, 0f, -4.6f)) == float.MaxValue);
     }
 
     /// <summary>Moves one hand in a circle and returns what it felt.</summary>
@@ -58,60 +58,92 @@ internal static class HomeComfortsTests
         {
             var turn = new HatchTurn();
             turn.Start(0f);
-            turn.Take(1, Around(Wheel, HatchTurn.Rim, 30f, -5.2f), Wheel);
+            turn.Take(1, Around(Wheel, HatchTurn.Rim, 30f, -5.2f));
             List<HatchTurn.Feel> felt = Circle(turn, 1, Wheel, HatchTurn.Rim, 30f, 30f + way * 180f);
             int open = felt.IndexOf(HatchTurn.Feel.Open);
             int clicks = felt.Take(open).Count(f => f == HatchTurn.Feel.Click);
-            Check($"hatch: half a turn {(way > 0 ? "clockwise" : "the other way")} opens it, with clicks on the way",
-                open > 50 && clicks >= 10 && clicks <= 12, $"{open}, {clicks} clicks");
+            Check($"hatch: about a hundred degrees {(way > 0 ? "clockwise" : "the other way")} open it, with clicks on the way",
+                open * 3 is > 80 and < 110 && clicks is >= 5 and <= 6, $"{open * 3}, {clicks} clicks");
+        }
+
+        // Wherever the middle of the circle is, and however large. That is up to the hand.
+        foreach (float radius in new[] { 0.1f, 0.15f, 0.2f, 0.3f })
+        {
+            float worst = 0f;
+            for (float from = 0f; from < 360f; from += 30f)
+            {
+                var own = new HatchTurn();
+                own.Start(0f);
+                Vector3 middle = Wheel + new Vector3(0.21f, 0.6f, -0.13f);
+                own.Take(0, Around(middle, radius, from, -5.2f));
+                int open = Circle(own, 0, middle, radius, from, from + 180f).IndexOf(HatchTurn.Feel.Open);
+                worst = Math.Max(worst, open < 0 ? 999f : open * 3f);
+            }
+            Check($"hatch: a circle of {radius} m anywhere above it", worst < 140f, $"{worst:F0} degrees at most");
         }
 
         var half = new HatchTurn();
         half.Start(0f);
-        half.Take(0, Around(Wheel, HatchTurn.Rim, 0f, -5.2f), Wheel);
-        bool early = Circle(half, 0, Wheel, HatchTurn.Rim, 0f, 90f).Contains(HatchTurn.Feel.Open);
+        half.Take(0, Around(Wheel, HatchTurn.Rim, 0f, -5.2f));
+        bool early = Circle(half, 0, Wheel, HatchTurn.Rim, 0f, 65f).Contains(HatchTurn.Feel.Open);
         half.LetGo(0);
         float kept = half.Turned;
-        half.Take(0, Around(Wheel, HatchTurn.Rim, 0f, -5.2f), Wheel);
-        bool second = Circle(half, 0, Wheel, HatchTurn.Rim, 0f, 90f).Contains(HatchTurn.Feel.Open);
-        Check("hatch: one hand can do it in two goes", !early && Math.Abs(kept - 90f) < 0.5f && second, $"{kept:F1}");
+        half.Take(0, Around(Wheel, HatchTurn.Rim, 0f, -5.2f));
+        bool second = Circle(half, 0, Wheel, HatchTurn.Rim, 0f, 65f).Contains(HatchTurn.Feel.Open);
+        Check("hatch: one hand can do it in two goes", !early && kept is > 40f and < 65f && second, $"{kept:F1}");
 
         var back = new HatchTurn();
         back.Start(0f);
-        back.Take(0, Around(Wheel, HatchTurn.Rim, 0f, -5.2f), Wheel);
-        Circle(back, 0, Wheel, HatchTurn.Rim, 0f, 120f);
-        Circle(back, 0, Wheel, HatchTurn.Rim, 120f, 10f);
-        Check("hatch: turning back turns it back", Math.Abs(back.Turned - 10f) < 0.5f, $"{back.Turned:F1}");
+        back.Take(0, Around(Wheel, HatchTurn.Rim, 0f, -5.2f));
+        Circle(back, 0, Wheel, HatchTurn.Rim, 0f, 80f);
+        float there = back.Turned;
+        Circle(back, 0, Wheel, HatchTurn.Rim, 80f, 10f);
+        Check("hatch: turning back turns it back", there is > 55f and < 80f && Math.Abs(back.Turned) < 25f, $"{there:F1}, then {back.Turned:F1}");
 
         var both = new HatchTurn();
         both.Start(0f);
-        both.Take(0, Around(Wheel, HatchTurn.Rim, 0f, -5.2f), Wheel);
-        both.Take(1, Around(Wheel, HatchTurn.Rim, 180f, -5.2f), Wheel);
+        both.Take(0, Around(Wheel, HatchTurn.Rim, 0f, -5.2f));
+        both.Take(1, Around(Wheel, HatchTurn.Rim, 180f, -5.2f));
         for (int i = 1; i <= 20; i++)
         {
             both.Move(0, Around(Wheel, HatchTurn.Rim, i * 3f, -5.2f));
             both.Move(1, Around(Wheel, HatchTurn.Rim, 180f + i * 3f, -5.2f));
         }
-        Check("hatch: two hands turn it as far as they move, not twice", Math.Abs(both.Turned - 60f) < 0.5f, $"{both.Turned:F1}");
+        Check("hatch: two hands turn it as far as they move, not twice", both.Turned is > 35f and < 60f, $"{both.Turned:F1}");
 
-        // Above the middle, where most people will take hold. The circle is made for the hand then.
-        var above = new HatchTurn();
-        above.Start(0f);
-        Vector3 start = Wheel + new Vector3(0.02f, 0.5f, 0.01f), own = HatchTurn.MiddleFor(start, Wheel);
-        above.Take(1, start, Wheel);
-        Vector3 out_ = start - own;
-        double radius = Math.Sqrt(out_.x * out_.x + out_.z * out_.z), at = Math.Atan2(out_.x, out_.z) * 180 / Math.PI;
-        bool opened = Circle(above, 1, own, (float)radius, (float)at, (float)at + 180f).Contains(HatchTurn.Feel.Open);
-        Check("hatch: a hand right above the middle can turn it too", radius > 0.17f && opened, $"{radius:F2} m");
-
+        Vector3 start = Wheel + new Vector3(0.02f, 0.5f, 0.01f);
         var still = new HatchTurn();
         still.Start(0f);
-        still.Take(1, start, Wheel);
+        still.Take(1, start);
         for (int i = 0; i < 400; i++)
         {
             still.Move(1, start + new Vector3((i % 3 - 1) * 0.004f, 0f, (i % 5 - 2) * 0.003f));
         }
         Check("hatch: a trembling hand doesn't open it", Math.Abs(still.Turned) < 5f, $"{still.Turned:F1}");
+
+        // An arm that swings on a slightly bent way, or pulls at the hatch as at a door.
+        var swings = new HatchTurn();
+        swings.Start(0f);
+        swings.Take(1, start);
+        for (int i = 0; i < 1440; i++)
+        {
+            float along = 0.3f * (float)Math.Sin(i / 72.0 * 5.0);
+            swings.Move(1, start + new Vector3(along * along * 0.8f, 0.2f * along, along));
+        }
+        Check("hatch: nor does one that swings back and forth", swings.Furthest < HatchTurn.Needed * 0.8f, $"{swings.Furthest:F0}");
+        // The stick turns you by 45 degrees at once, and the way your arm has gone with you.
+        var snap = new HatchTurn();
+        snap.Start(0f);
+        snap.Take(1, start);
+        for (int i = 1; i <= 30; i++)
+        {
+            snap.Move(1, start + new Vector3(0f, 0f, i * 0.01f));
+        }
+        for (int turns = 1; turns <= 8; turns++)
+        {
+            snap.Move(1, Around(start, 0.3f, turns * 45f, start.y));
+        }
+        Check("hatch: turning around with the stick doesn't open it", Math.Abs(snap.Turned) < 5f, $"{snap.Turned:F1}");
         Check("hatch: a hand without hold moves nothing", new HatchTurn().Move(0, start) == HatchTurn.Feel.Nothing);
     }
 

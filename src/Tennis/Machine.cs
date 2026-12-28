@@ -11,7 +11,7 @@ internal enum MachineProgram : byte { Easy, Topspin, Backspin, Mixed }
 /// A ball counts when the first stroke after its bounce brings it back to the other half. The next ball takes its place. But
 /// one that lies on the bat may stay there: the machine waits for it.
 /// </summary>
-internal sealed class Machine
+internal sealed class Machine : IMachineFace
 {
     /// <summary>Balls in a series.</summary>
     internal const int Series = 20;
@@ -92,6 +92,14 @@ internal sealed class Machine
     public bool IsEndless { get; set; }
 
     public Picture Picture => _picture;
+
+    /// <summary>The ball that flies in this picture, for whoever looks on. False while it lies in the machine or on the bat.</summary>
+    public bool TryFlight(out Flight ball, out double time)
+    {
+        ball = _ball;
+        time = _shown - _zero;
+        return _ball != null && !_lying.HasBall && !_picture.IsBallHeld;
+    }
 
     public void Frame(in FrameInput input)
     {
@@ -183,7 +191,9 @@ internal sealed class Machine
     }
 
     /// <summary>Where every ball starts.</summary>
-    public V3 Mouth => new V3(-Sides.Sign(_me) * 1.60, 0, 0.25);
+    public V3 Mouth => MouthFor(_me);
+
+    internal static V3 MouthFor(Side me) => new V3(-Sides.Sign(me) * 1.60, 0, 0.25);
 
     private Launch Next()
     {

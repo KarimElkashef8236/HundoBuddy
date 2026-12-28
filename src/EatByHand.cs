@@ -40,15 +40,17 @@ internal static class EatByHand
     // Seconds until something goes down by itself.
     private static float _after = 0.6f;
 
-    // Metres per second. Somebody who throws a fish may pull the trigger while it flies past their face.
-    private static float _swing = 1f;
+    // Metres per second. Somebody who throws a fish may pull the trigger while it flies past their face. And a hand that brings
+    // something to a mouth comes to rest there, while one that winds up for a throw goes on.
+    private static float _swing = 1f, _calm = 0.3f;
 
     private sealed class Hand
     {
         public Pickupable Item; // At your mouth, or null.
         public InventoryItem Entry;
         public Bite Bite;
-        public float Since;
+        public float There; // Seconds that it was held there calmly.
+        public readonly PaceMeter Pace = new();
         public Vector3 At; // Where the palm was, seen from the eyes.
         public bool Swings;
         public int Ticks;
@@ -112,6 +114,7 @@ internal static class EatByHand
         Hand hand = Hands[index];
         hand.Swings = IsSwing(hand.At, palm, Time.unscaledDeltaTime, _swing);
         hand.At = palm;
+        float now = Time.unscaledTime, pace = hand.Pace.Add(now, palm).magnitude;
         Pickupable item = InHand.Thing(index);
         float distance = Vector3.Distance(palm, new Vector3(0f, -_down, _forward));
         if (!item || distance > (hand.Item ? _letGo : _reach))
@@ -119,12 +122,11 @@ internal static class EatByHand
             Leave(hand);
             return;
         }
-        float now = Time.unscaledTime;
         if (item != hand.Item)
         {
             hand.Item = item;
             hand.Entry = HandCarry.InBag(item);
-            hand.Since = now;
+            hand.There = 0f;
             hand.Ticks = 0;
             hand.Done = ActionFor(hand.Entry) == ItemAction.None;
             hand.Bite = hand.Done ? Bite.Never : Judge(item);
@@ -133,7 +135,11 @@ internal static class EatByHand
         {
             return;
         }
-        if (now - hand.Since >= _after)
+        if (MeansIt(palm, pace, ThrowHands.IsFirm(index), _calm))
+        {
+            hand.There += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+        }
+        if (hand.There >= _after)
         {
             hand.Done = hand.Bite != Bite.Ask; // The trigger may still come.
             if (hand.Bite == Bite.Soon)
@@ -145,12 +151,19 @@ internal static class EatByHand
                 Say(Why(item, hand.Bite), now);
             }
         }
-        else if (hand.Bite == Bite.Soon && now - hand.Since >= _after * 0.3f * (hand.Ticks + 1))
+        else if (hand.Bite == Bite.Soon && hand.There >= _after * 0.3f * (hand.Ticks + 1))
         {
             hand.Ticks++;
             Haptics.Buzz((Haptics.Hand)index, 0.03f, 90f, 0.2f + 0.15f * hand.Ticks);
         }
     }
+
+    /// <summary>
+    /// Whether a hand at your mouth is there for that. The hand that throws winds up beside the ear, and that is as near as the
+    /// mouth. So a moving hand doesn't count, and neither does one that is closed for a throw and is behind your eyes.
+    /// </summary>
+    /// <param name="palm">Seen from the eyes.</param>
+    internal static bool MeansIt(Vector3 palm, float pace, bool firm, float calm) => pace < calm && !(firm && palm.z < 0f);
 
     /// <summary>Whether a hand goes faster than anybody eats.</summary>
     internal static bool IsSwing(Vector3 from, Vector3 to, float seconds, float speed) => Vector3.Distance(from, to) > speed * seconds;
@@ -296,7 +309,9 @@ internal static class EatByHand
         try
         {
             bool left = Hands[0].Item && HelmInput.LeftTriggerDown() && AskedFor(0);
-            bool right = Hands[1].Item && GameInput.GetButtonDown(GameInput.Button.RightHand) && AskedFor(1);
+            // The game isn't told of the trigger while the hand is closed around something, see ButtonReferee.
+            bool pulls = GameInput.GetButtonDown(GameInput.Button.RightHand) || (HandDesk.Has(1) && HelmInput.RightTrigger.Down());
+            bool right = Hands[1].Item && pulls && AskedFor(1);
             return !left && !right;
         }
         catch (Exception e)

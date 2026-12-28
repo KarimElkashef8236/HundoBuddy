@@ -207,7 +207,7 @@ internal static class ShipSmoke
             Camera camera = MainCamera.camera;
             if (camera)
             {
-                _share = Follow(_share, SmokeShare(EyeHeight + camera.transform.localPosition.y), Time.deltaTime);
+                _share = Follow(_share, SmokeShare(EyeHeight + ViewHeight.Raised), Time.deltaTime);
                 ___fx.intensity *= _share;
             }
         }

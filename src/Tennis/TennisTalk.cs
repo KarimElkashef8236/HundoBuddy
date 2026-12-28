@@ -60,6 +60,7 @@ internal sealed partial class TennisTalk
         public bool IsAboard, HasTable, IsOther; // IsOther: another version of these messages.
         public byte Spot;
         public HelpLevel Help;
+        public double LooksUntil = double.NegativeInfinity; // He looks on at my game: see TennisTalk.Crowd.cs.
     }
 
     private readonly List<Friend> _friends = new();

@@ -170,6 +170,21 @@ internal static class EndTests
         buttons.See(near, 8.4);
         Check("no serve while a finger is on its way to a button, but a hand that only hangs there stops nothing",
             before && isHeldBack && isOver && after && !game.IsReady, $"{before} {isHeldBack} {isOver} {after} {game.IsReady}");
+
+        // Somebody who looks on wants to play. That can only be answered between two rallies.
+        var asked = new AroundPanel { HasSeenCard = true, IsAsked = true };
+        buttons.See(new AroundPanel { HasSeenCard = true }, 12);
+        bool isFree = game.IsReady;
+        buttons.See(asked, 12.1);
+        bool waits = !game.IsReady;
+        buttons.See(asked, 22);
+        waits &= !game.IsReady;
+        buttons.See(asked, 22.2);
+        bool playsOn = game.IsReady;
+        buttons.See(new AroundPanel { HasSeenCard = true }, 23);
+        buttons.See(asked, 24);
+        Check("a question of somebody who looks on holds up the next serve, but only once and for ten seconds",
+            game.IsBallDead && isFree && waits && playsOn && !game.IsReady, $"{game.IsBallDead} {isFree} {waits} {playsOn} {game.IsReady}");
     }
 
     /// <summary>The ship's log can't take anything back, so it must not hear of a match that can still go on.</summary>

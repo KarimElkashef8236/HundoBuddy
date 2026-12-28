@@ -613,28 +613,34 @@ internal static class PoolCushionTests
     /// <summary>The middle of a ball right over the nose, or right below it: there the rubber has no way out that is level.</summary>
     private static void OnTheNose()
     {
-        string wrong = "";
+        var cases = new List<(TableSize Table, double Up, double Vz)>();
         foreach (TableSize table in new[] { TableSize.Pool8, TableSize.Snooker12 })
         {
             TableBody body = Body(table);
             foreach (double up in new[] { -0.02, -0.01, 0, 0.004, body.h - body.R, body.h, body.top + body.R })
             {
-                foreach (double vz in new[] { -1.0, 0, 0.3, 2 })
-                {
-                    PoolBall ball = Ball(body, 0.3, 0.5 * body.W, 0.2, 0);
-                    ball.z += up;
-                    ball.vz = vz;
-                    ball.Mode = BallMode.Air;
-                    PoolSim sim = Start(body, ball);
-                    while (sim.Tick < 3000 && sim.Step(1))
-                    {
-                    }
-                    bool isThere = Math.Abs(ball.x) < 99 && Math.Abs(ball.y) < 99 && Math.Abs(ball.z) < 9999 && Math.Abs(ball.wx) < 9999; // Not so when it isn't a number.
-                    wrong += isThere ? "" : $"{table} {up * 1000:0.0} mm up, {vz} m/s; ";
-                }
+                cases.AddRange(new[] { -1.0, 0, 0.3, 2 }.Select(vz => (table, up, vz)));
             }
         }
-        Check("pool cushion: a ball right over the nose is still somewhere afterwards", wrong.Length == 0, wrong);
+        var wrong = new string[cases.Count];
+        Parallel.For(0, cases.Count, Four, i =>
+        {
+            (TableSize table, double up, double vz) = cases[i];
+            TableBody body = Body(table);
+            PoolBall ball = Ball(body, 0.3, 0.5 * body.W, 0.2, 0);
+            ball.z += up;
+            ball.vz = vz;
+            ball.Mode = BallMode.Air;
+            PoolSim sim = Start(body, ball);
+            // One that sits deep in the slate, where no game brings it, stays pressed against the rubber. That is slow to work
+            // out, and after a third of a second nothing new happens to it.
+            while (sim.Tick < 3000 && sim.MicroTicks < 330 && sim.Step(1))
+            {
+            }
+            bool isThere = Math.Abs(ball.x) < 99 && Math.Abs(ball.y) < 99 && Math.Abs(ball.z) < 9999 && Math.Abs(ball.wx) < 9999; // Not so when it isn't a number.
+            wrong[i] = isThere ? "" : $"{table} {up * 1000:0.0} mm up, {vz} m/s; ";
+        });
+        Check("pool cushion: a ball right over the nose is still somewhere afterwards", wrong.All(w => w.Length == 0), string.Concat(wrong));
     }
 
     // ---------- The shot of 60 seconds ----------

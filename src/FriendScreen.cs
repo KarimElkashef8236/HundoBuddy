@@ -335,6 +335,7 @@ internal static class FriendScreen
             _dot.rectTransform.anchoredPosition = _at;
         }
         _pointedAt = Time.frameCount;
+        ButtonReferee.PointsAtOurs(); // So that A presses it with a tool in your hand, too.
         Offer(onPicture);
         if (Trigger.Comes(_hasRig, now))
         {

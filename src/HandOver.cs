@@ -22,10 +22,10 @@ internal static class HandOver
     internal const int Ask = 1, Given = 2, No = 3, Full = 4, Able = 5;
 
     /// <summary>What a friend's game can do, in a message that says Able.</summary>
-    internal const int Gives = 1, TakesFirstAid = 2;
+    internal const int Gives = 1, TakesFirstAid = 2, Catches = 4;
 
     private const int KindBits = 7, GiversLeft = 8, TakersLeft = 16;
-    private const int MostTickets = 128;
+    internal const int MostTickets = 128;
     private const float TellAfter = 2f; // Seconds. A newcomer's game has to load first.
     private const float AnswerWithin = 3f, ArriveWithin = 8f;
 
@@ -72,7 +72,7 @@ internal static class HandOver
         if (now >= _tellAt)
         {
             _tellAt = float.PositiveInfinity;
-            int able = (_on.Value ? Gives : 0) | (FirstAid.IsOn ? TakesFirstAid : 0);
+            int able = (_on.Value ? Gives : 0) | (FirstAid.IsOn ? TakesFirstAid : 0) | (Throws.IsOn ? Catches : 0);
             PeerEvents.Send(PeerEvents.Give, Able, new Vector3(able, 0f, 0f), Quaternion.identity);
         }
         if (_waiting && now - _askedAt > AnswerWithin)
@@ -207,13 +207,35 @@ internal static class HandOver
         {
             return false;
         }
-        // Whoever pulls the trigger is working with it, or about to throw it. A Seaglide runs without the trigger.
+        if (type == TechType.Seaglide && Swims(player.currentSub, player.currentEscapePod, player.transform.position.y - Ocean.GetOceanLevel()))
+        {
+            return false; // Their game may be too old to know that.
+        }
+        // Whoever pulls the trigger is working with it, or about to throw it. A Seaglide also runs by the stick.
         bool isTool = hand == 1 && Inventory.main.GetHeld() == item;
         return !isTool || (!GameInput.GetButtonHeld(GameInput.Button.RightHand) && !GlideTogether.MotorRuns
             && !(item.GetComponent<PlayerTool>() is { isInUse: true }));
     }
 
+    /// <summary>
+    /// Somebody in the water is not asked for their Seaglide. Without it they are left behind, and a hand that closes there
+    /// wants to be pulled along (see GlideTow).
+    /// </summary>
+    /// <param name="height">Metres over the sea. A swimmer's hand can come out of it a little.</param>
+    internal static bool Swims(bool inShip, bool inPod, float height) => !inShip && !inPod && height < 1f;
+
     private static bool Give(ushort friend, Pickupable item, int hand, out Guid id)
+    {
+        bool gone = Give(friend, item, out id);
+        if (gone)
+        {
+            InHand.PutAway(hand); // ShipHands sees by itself that its power cell has left the bag.
+        }
+        return gone;
+    }
+
+    /// <summary>Puts a thing from your bag into a friend's, wherever they are. False when nothing has changed.</summary>
+    internal static bool Give(ushort friend, Pickupable item, out Guid id)
     {
         id = default;
         object remote = NitroxBridge.FindRemote(friend);
@@ -229,12 +251,7 @@ internal static class HandOver
         {
             TankAir.TakenOff_Postfix(tank); // Says how much air is left in it.
         }
-        bool gone = NitroxBridge.Giving.Give(remote, item, out id);
-        if (gone)
-        {
-            InHand.PutAway(hand); // ShipHands sees by itself that its power cell has left the bag.
-        }
-        return gone;
+        return NitroxBridge.Giving.Give(remote, item, out id);
     }
 
     // ---------- In the game of whoever takes it ----------
@@ -242,8 +259,7 @@ internal static class HandOver
     /// <summary>It comes through the server, a moment after the answer. Only then can the hand have it.</summary>
     private static void LookForIt(float now)
     {
-        GameObject thing = NitroxBridge.FindObject(_coming);
-        InventoryItem entry = thing && thing.TryGetComponent(out Pickupable item) ? HandCarry.InBag(item) : null;
+        InventoryItem entry = Arrived(_coming);
         if (entry == null)
         {
             if (now > _comingUntil)
@@ -253,12 +269,25 @@ internal static class HandOver
             return;
         }
         _coming = default;
-        Haptics.Buzz((Haptics.Hand)_comingTo, 0.08f, 100f, 0.8f);
+        IntoHand(_comingTo, entry);
+    }
+
+    /// <summary>The bag's entry for a thing that a friend gave you, or null while it is still on its way.</summary>
+    internal static InventoryItem Arrived(Guid id)
+    {
+        GameObject thing = NitroxBridge.FindObject(id);
+        return thing && thing.TryGetComponent(out Pickupable item) ? HandCarry.InBag(item) : null;
+    }
+
+    /// <summary>Puts what has just come into your bag from a friend into the hand it was meant for.</summary>
+    internal static void IntoHand(int hand, InventoryItem entry)
+    {
+        Haptics.Buzz((Haptics.Hand)hand, 0.08f, 100f, 0.8f);
         ItemSounds.PickUp(entry.item.GetTechType(), Player.main.transform.position);
         QuickSlots slots = Inventory.main.quickSlots;
         int slot = slots.GetSlotByItem(entry);
         bool isDrawn = slot >= 0 && slots.GetActiveSlotID() == slot; // The game draws a new tool when it holds nothing itself.
-        if (isDrawn && (_comingTo == 0 || HandDesk.Holds(1) || GlideTow.Holds(1)))
+        if (isDrawn && (hand == 0 || HandDesk.Holds(1)))
         {
             // But in the right hand, which knows nothing of the bottle that may be there. Chosen or already drawn: put it away.
             slots.Deselect();
@@ -267,7 +296,7 @@ internal static class HandOver
         }
         if (!isDrawn)
         {
-            InHand.PutBest(_comingTo, entry);
+            InHand.PutBest(hand, entry);
         }
     }
 
@@ -285,6 +314,12 @@ internal static class HandOver
 
         public override int Rank => HandDesk.Friend;
 
+        public override string Hint(int hand, out string key)
+        {
+            key = "friend-thing";
+            return "Close your grip to take it from your friend";
+        }
+
         public override bool Ready(Player player) =>
             _on.Value && Trade.On && !_waiting && _coming == default && Abilities.Count > 0 && !player.currentMountedVehicle && MainCamera.camera;
 
@@ -300,7 +335,7 @@ internal static class HandOver
                 }
                 for (int side = 0; side < 2; side++)
                 {
-                    float distance = Look(friend, side == 0, at.Palm, hand, out TechType type);
+                    float distance = Look(friend, side == 0, at.Palm, out TechType type);
                     if (distance < best)
                     {
                         best = distance;
@@ -312,7 +347,7 @@ internal static class HandOver
             return best < float.MaxValue ? best * 0.5f : best;
         }
 
-        private static float Look(FriendBodies.Friend friend, bool left, Vector3 palm, int hand, out TechType type)
+        private static float Look(FriendBodies.Friend friend, bool left, Vector3 palm, out TechType type)
         {
             type = TechType.None;
             Vector3 place;
@@ -331,9 +366,10 @@ internal static class HandOver
             }
             type = FriendCarry.Shows(friend.Id, left);
             Pickupable tool = type == TechType.None && !left ? FriendBodies.Held(friend) : null;
-            if (tool && tool.GetTechType() == TechType.Seaglide && GlideTow.Wants(hand, friend.Id))
+            if (tool && tool.GetTechType() == TechType.Seaglide
+                && Swims(NitroxBridge.SubRootOf(friend.Remote), NitroxBridge.Rescues.PodOf(friend.Remote), place.y - Ocean.GetOceanLevel()))
             {
-                tool = null; // Close to their body you want to be pulled along. From an outstretched arm you still get it.
+                tool = null;
             }
             type = tool ? tool.GetTechType() : type;
             return type == TechType.None ? float.MaxValue : distance;

@@ -3,6 +3,79 @@
 Every version of HundoBuddy, newest first. The download is on the
 [releases page](https://github.com/KarimElkashef8236/HundoBuddy/releases/latest). How each thing works is in the [guide](GUIDE.md).
 
+## [1.0.0](https://github.com/KarimElkashef8236/HundoBuddy/releases/tag/v1.0.0) - 2026-12-28
+
+Made after a five-hour evening on two Quest 3 headsets, in which too many buttons did two things at once. From now on
+HundoBuddy is made for the Quest 3. Everyone should have 1.0.0. You both need it to hold on to each other, to throw things
+and to watch each other play.
+
+**One press, one meaning**
+
+[Your controllers](GUIDE.md#your-controllers) has the whole list.
+
+- **A grip is your hand, and nothing else.** On foot and in the water it no longer swims you up or down, so reaching for
+  something and missing it doesn't carry you away. In a vehicle and at the helm, a grip that holds nothing still does.
+- **The right stick, up and down, swims you up and down,** also in the Prawn Suit and at the helm.
+- **The right trigger uses your tool. A and the left trigger take, open and press** what the laser points at.
+- **Your hand tells you.** It ticks when it is near enough to take hold of something, and a few words say what happens then.
+  You may close it a little too early.
+- **On the screen for a docked vehicle** both triggers and A press the buttons, and the tool in your hand stays quiet. B and
+  X no longer open the storage there.
+- "Swim up and down" under "Your controllers" in the options brings the old way back.
+
+**The two of you under water**
+
+- **Hold on to your friend.** Close a grip on their back, arm, hips or legs, and they come along with your hand. Before, it
+  only worked on somebody who had passed out, and only in one small place.
+- **Pull them out.** You have a minute instead of 40 seconds, and it can happen again a minute later instead of ten.
+- **Give air** by holding on to them, or with a hand at their face. When no air flows, you read why.
+- **Hang on to a friend's Seaglide.** Brushing a rock no longer tears you off. With a Seaglide each, either of you can drive.
+- **Throw things,** with either hand: close the grip, swing, open it. A throw that goes roughly to your friend goes right to
+  them, and they catch it with a closing or an open hand. A throw counts at a low picture rate as well. Nothing gets lost
+  when nobody catches it, and when a throw doesn't count, you usually read why.
+
+**The Seaglide works like one**
+
+- **Pull the trigger and it goes where you point it,** so you can look around. The left stick still works. At the surface it
+  takes you under.
+- **A is the light, holding A is the map.** The trigger no longer switches anything.
+- It lies in the hand so that a relaxed wrist points it straight ahead.
+
+**Everything aboard the Cyclops is in reach**
+
+- **The dive hatch** opens with the laser from 3 metres, or by turning the air above its wheel, standing or sitting.
+- **The hatch over the docking bay** no longer opens under somebody who runs across it.
+- **Ladders, doors and power cells** can be reached at any height of yours.
+- **Your height goes back to normal** by itself after you have sat at the helm.
+
+**Table tennis and pool**
+
+- **No more dwarfs.** Your eyes are as high as you choose, 155 cm over the floor standing and 135 sitting, whatever the
+  headset takes for the floor. The buttons for that are below every page of both panels.
+- **Change hands at the table,** by taking the bat or the cue with the other hand, or with a button.
+- **A calm pool hand.** The bridge stands where your hand is, and the cue no longer swings onto a hand that only goes by.
+  "Aiming help" has the old, strong magnet too.
+- **Watch your friend play,** also against the computer. "Watch" at the wall with the bats puts you beside the table, and
+  "Play me" asks for the other bat, and the computer waits with its serve for the answer. From the ship you see the game
+  as well.
+- **A radio in the game room,** at each side of the long wall, with large keys. It is the same radio as on the bridge.
+
+**Smoother on the Quest 3**
+
+- **HundoBuddy sees the headset** and makes the picture a little cheaper: slightly smaller, with shorter shadows and simpler
+  water. The size follows your graphics card, and what you have set yourself stays.
+- **It says once when another rate would be smoother.** That evening one PC made 60 pictures a second for a headset that
+  asked for 120.
+
+**Mended**
+
+- When the headset loses sight of a controller for a moment, that hand stays where it was. You keep hold of your friend, the
+  Seaglide or the hatch, instead of your hand jumping to the middle of the room.
+- An arm that swings through a panel at the tables presses nothing. Before, it could open the game's menu or make you leave.
+- A fragment that your friend has scanned away disappears from your scanner room's list, too. The error it left in the log
+  is gone.
+- Tools that hung crooked in the hand after a death are put right, and tried again when that failed.
+
 ## [0.9.0](https://github.com/KarimElkashef8236/HundoBuddy/releases/tag/v0.9.0) - 2026-12-27
 
 Everyone should have 0.9.0. You both need it to play pool together, and to hear YouTube on the ship's radio.

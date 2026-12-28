@@ -21,8 +21,9 @@ internal enum BlackoutNews : byte
 internal static class BlackoutRules
 {
     // Not constants, so they can be tried out while the game runs.
-    internal static float Longest = 40f;        // Seconds you are out at most.
-    internal static float Between = 600f;       // Seconds from one time to the next.
+    internal static float Longest = 60f;        // Seconds you are out at most.
+    internal static float Between = 60f;        // Seconds from one time to the next.
+    internal static float Notice = 5f;          // Seconds until a friend has understood, turned round and set off.
     internal static float HoldToGiveUp = 1.5f;  // Seconds.
     internal static float AtLeastWhenHeld = 20f; // Whoever has you in hand gets this long to reach air.
 
@@ -32,10 +33,13 @@ internal static class BlackoutRules
     /// <summary>What a friend swims, sits in or stands in. It decides how fast they are and what the message says.</summary>
     internal const int Swimming = 0, WithSeaglide = 1, InVehicle = 2, Aboard = 3;
 
-    /// <summary>Seconds a friend needs to get to you.</summary>
+    /// <summary>
+    /// Seconds a friend needs to get to you. Nobody sets off at once and in a straight line, so there is something on top.
+    /// Without it, people waited for somebody who was still on the way when it was over.
+    /// </summary>
     /// <param name="delay">Seconds until they are in the water at all.</param>
     internal static float Needs(float distance, float speed, float delay) =>
-        delay + Mathf.Max(0f, distance - ArmLength) / Mathf.Max(speed, Slowest);
+        distance <= ArmLength && delay <= 0f ? 0f : Notice + delay + Mathf.Max(0f, distance - ArmLength) / Mathf.Max(speed, Slowest);
 
     /// <summary>How fast somebody swims for long: the water holds them back more, the faster they are.</summary>
     internal static float Speed(float most, float push, float drag) => drag > 0f ? Mathf.Min(most, push / drag) : most;
@@ -52,8 +56,13 @@ internal static class BlackoutRules
     internal static float GivingUp(float before, bool pressed, float time) =>
         Mathf.Clamp01(before + (pressed ? time / HoldToGiveUp : -4f * time / HoldToGiveUp));
 
-    /// <summary>How dark it is, from 0 to 1: from black when you pass out to nearly dark, so you can see who comes.</summary>
-    internal static float Darkness(float since) => Mathf.Lerp(1f, Blackout.Dark, since / 2.5f);
+    /// <summary>
+    /// How dark it is, from 0 to 1: from black when you pass out to nearly dark, so you can see who comes. Lighter once
+    /// somebody has you.
+    /// </summary>
+    /// <param name="held">From 0 to 1.</param>
+    internal static float Darkness(float since, float held) =>
+        Mathf.Lerp(1f, Mathf.Lerp(Blackout.Dark, Blackout.DarkWhenHeld, held), since / 2.5f);
 
     /// <summary>Heartbeats per minute. Slower and slower, and calmer once somebody has you.</summary>
     internal static float Pulse(float left) => Mathf.Lerp(34f, 52f, left / Longest);
@@ -74,13 +83,7 @@ internal static class BlackoutRules
     }
 
     internal static string TooSoon(float sinceLast) =>
-        $"Nobody can pull you out twice within {Round(Between / 60f)} minutes. The last time was {Minutes(sinceLast)} ago.";
-
-    private static string Minutes(float seconds)
-    {
-        int minutes = (int)(seconds / 60f);
-        return minutes < 1 ? "less than a minute" : minutes == 1 ? "a minute" : $"{minutes} minutes";
-    }
+        $"You had passed out only {Round(sinceLast)} seconds before. Nobody can pull you out twice in a minute.";
 
     /// <summary>What you read while you are out.</summary>
     /// <param name="friend">Who is nearest, or who has you.</param>
@@ -89,7 +92,7 @@ internal static class BlackoutRules
     {
         string who = friend == null ? "Nobody can come right now."
             : held ? $"{friend} has you."
-            : needs < 1.5f ? $"{friend} is {Round(distance)} m away."
+            : needs < Notice + 1.5f ? $"{friend} is {Round(distance)} m away."
             : $"{friend} is {Round(distance)} m away, about {Round(needs)} seconds.";
         return $"You passed out.\n<size=70%>{who}\n{left} seconds left.\n\nHold {button} to give up.</size>";
     }
@@ -103,14 +106,6 @@ internal static class BlackoutRules
     }
 
     private static int Round(float number) => (int)Math.Round(number);
-
-    // ---------- Which of your hands have somebody, one bit for each ----------
-
-    internal static int WithHand(int hands, int hand) => hands | (1 << hand);
-
-    internal static int WithoutHand(int hands, int hand) => hands & ~(1 << hand);
-
-    internal static bool HasHand(int hands, int hand) => (hands & (1 << hand)) != 0;
 
     // ---------- Messages ----------
 

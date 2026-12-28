@@ -10,12 +10,14 @@ namespace HundoBuddy;
 /// SubmersedVR hangs your hands on other bones than the game does. The animation that puts each tool into the palm knows
 /// the bones from before, so that works. But when you die while you steer, sleep or sit, the game makes the animation
 /// look up its bones again. It doesn't find the hands then, and for the rest of the session every tool hangs crooked
-/// and a hand's width off. So after you wake up it looks them up once more, with the hands back where they were.
+/// and a hand's width off. So after you wake up it looks them up once more, with the hands back where they were, and then
+/// checks that it helped.
 /// </summary>
 internal static class ArmsAfterDeath
 {
     private const float Wait = 1f;       // Seconds after you wake up. The screen is still dark.
     private const float Nudge = 0.0005f; // Metres. Half a millimetre, for one frame.
+    private const int Tries = 2;
 
     /// <summary>Queues the hook. Only with SubmersedVR.</summary>
     public static void Register() =>
@@ -26,30 +28,38 @@ internal static class ArmsAfterDeath
 
     private static IEnumerator Check(Player player)
     {
-        yield return new WaitForSecondsRealtime(Wait);
-        yield return null; // Now it's before this frame's animation.
-        Transform socket = Socket();
-        Animator animator = player ? player.playerAnimator : null;
-        if (!socket || !animator || !animator.isActiveAndEnabled)
+        for (int tried = 0; tried <= Tries; tried++)
         {
-            yield break;
+            yield return new WaitForSecondsRealtime(Wait);
+            yield return null; // Now it's before this frame's animation.
+            Transform socket = Socket();
+            Animator animator = player ? player.playerAnimator : null;
+            if (!socket || !animator || !animator.isActiveAndEnabled)
+            {
+                yield break;
+            }
+            Vector3 was = socket.localPosition, nudged = was + new Vector3(Nudge, 0f, 0f);
+            socket.localPosition = nudged;
+            yield return new WaitForEndOfFrame();
+            if (!socket || !animator)
+            {
+                yield break;
+            }
+            if (socket.localPosition != nudged) // The animation has put it right, so it knows the hand.
+            {
+                if (tried > 0)
+                {
+                    Plugin.Log.LogInfo("Your tools sit right in your hands again.");
+                }
+                yield break;
+            }
+            socket.localPosition = was;
+            if (tried < Tries)
+            {
+                LookUpAgain(animator);
+            }
         }
-        Vector3 nudged = socket.localPosition + new Vector3(Nudge, 0f, 0f);
-        socket.localPosition = nudged;
-        yield return new WaitForEndOfFrame();
-        if (!socket || !animator || socket.localPosition != nudged)
-        {
-            yield break; // The animation has put it right, so it still knows the hand.
-        }
-        try
-        {
-            LookUpAgain(animator);
-            Plugin.Log.LogInfo("Your tools sit right in your hands again.");
-        }
-        catch (Exception e)
-        {
-            Plugin.LogOnce("arms-after-death", $"Couldn't put your tools right in your hands after you woke up. {e}");
-        }
+        Plugin.Log.LogInfo("The animation still leaves your tools where they are. If they hang crooked, load the world again.");
     }
 
     /// <summary>Where tools hang in the right hand.</summary>
@@ -60,6 +70,18 @@ internal static class ArmsAfterDeath
     }
 
     private static void LookUpAgain(Animator animator)
+    {
+        try
+        {
+            LookUpBones(animator);
+        }
+        catch (Exception e)
+        {
+            Plugin.LogOnce("arms-after-death", $"Couldn't put your tools right in your hands after you woke up. {e}");
+        }
+    }
+
+    private static void LookUpBones(Animator animator)
     {
         // Looking up the bones also forgets everything the animation was told.
         AnimatorControllerParameter[] told = animator.parameters;

@@ -97,6 +97,17 @@ internal sealed partial class Serve
         Bat.Take();
     }
 
+    /// <summary>The bat has gone to the other hand, so the ball is in the one that had the bat. Nothing that is remembered of a hand counts.</summary>
+    public void OtherHand()
+    {
+        _lastStep = double.NaN;
+        _hasClosedAt = _hasGrabbedAt = double.NegativeInfinity;
+        if (IsOnBat)
+        {
+            BackInHand(); // It would fall off, and nobody has dropped it.
+        }
+    }
+
     /// <summary>Once a frame, before the hit test: holds and throws the ball. Never takes one back that is in the air.</summary>
     public void Step(double shown, in FreeHand hand, in BatPose bat, bool batTrigger)
     {

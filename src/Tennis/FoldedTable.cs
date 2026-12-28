@@ -86,6 +86,9 @@ internal sealed partial class FoldedTable
     /// <summary>It goes with the ship.</summary>
     public bool Exists => _root;
 
+    /// <summary>The handle of a bat, or a cue from its tip on. Null when this wall has none.</summary>
+    public Transform Hanging(bool isCue, int which) => (isCue ? _cues : _bats)[which];
+
     /// <summary>The nearest bat that hangs there, or -1, and how far this place in the world is from it, in metres.</summary>
     public int NearestBat(Vector3 place, out float distance)
     {

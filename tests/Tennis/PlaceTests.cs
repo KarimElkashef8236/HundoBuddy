@@ -158,6 +158,7 @@ internal static class PlaceTests
         const ushort me = 712;
         var ids = new byte[3][];
         float[] going = new float[21], bat = new float[7], copy = new float[7], hand = new float[7];
+        float[][] into = { bat, copy, hand, new float[7], new float[7] };
         bool isSame = true, isWhole = true;
         for (int n = 0; n < 2000; n++)
         {
@@ -178,7 +179,7 @@ internal static class PlaceTests
             }
             double head = Math.Floor(Chance.NextDouble() * (1L << 53));
             object packet = Relay(NitroxBridge.Tennis.Packet(head, ids, going, entries));
-            isWhole &= NitroxBridge.Tennis.TakeStream(packet, bat, copy, hand, out byte found, out ushort sender, out double gotHead, out bool isEmpty)
+            isWhole &= NitroxBridge.Tennis.TakeStream(packet, into, out byte found, out ushort sender, out double gotHead, out bool isEmpty)
                 && isEmpty && sender == me && gotHead == head && found == (1 | (kinds & 1) << 1 | (kinds & 2) << 1);
             for (int i = 0; i < 7; i++)
             {
@@ -188,12 +189,42 @@ internal static class PlaceTests
         Check("tennis place: 2,000 bats come through Nitrox's own packets to the last bit", isSame);
         Check("tennis place: with their sender, their number and nothing left over", isWhole);
 
-        CheckForOthers(ids, going, bat, copy, hand, Relay);
+        CheckForOnlookers(into, Relay);
+        CheckForOthers(ids, going, into, Relay);
         CheckTable();
     }
 
+    /// <summary>What a player sends for who looks on: the other end's bat and the ball, with his own bat or without it.</summary>
+    private static void CheckForOnlookers(float[][] into, Func<object, object> relay)
+    {
+        const ushort me = 65535;
+        var ids = new[]
+        {
+            NitroxBridge.Tennis.Entry(NitroxBridge.Tennis.OtherBat, me), NitroxBridge.Tennis.Entry(NitroxBridge.Tennis.Ball, me),
+            NitroxBridge.Tennis.Entry(NitroxBridge.Tennis.Bat, me),
+        };
+        var going = new float[21];
+        for (int i = 0; i < going.Length; i++)
+        {
+            going[i] = i + 0.25f;
+        }
+        bool isWhole = NitroxBridge.Tennis.TakeStream(relay(NitroxBridge.Tennis.Packet(5, ids, going, 3)), into, out byte found, out ushort sender, out double head,
+            out bool isEmpty) && found == (1 | 8 | 16) && sender == me && head == 5 && isEmpty;
+        for (int i = 0; i < 7; i++)
+        {
+            isWhole &= into[3][i] == going[i] && into[4][i] == going[7 + i] && into[0][i] == going[14 + i];
+        }
+        Check("tennis place: the other bat and the ball for who looks on come through the same packets", isWhole);
+        bool isOld = false;
+        foreach (byte[] id in ids)
+        {
+            isOld |= id[3] is >= 2 and <= 4 or >= 8 and <= 10 || NitroxBridge.Pool.TryReadId(id, out _, out _);
+        }
+        Check("tennis place: and nobody else's entries have their numbers", !isOld);
+    }
+
     /// <summary>What must not notice any of this: real vehicles, the hands of HundoBuddy 0.6, and a Nitrox without HundoBuddy.</summary>
-    private static void CheckForOthers(byte[][] ids, float[] going, float[] bat, float[] copy, float[] hand, Func<object, object> relay)
+    private static void CheckForOthers(byte[][] ids, float[] going, float[][] into, Func<object, object> relay)
     {
         const ushort me = 712;
         ids[0] = NitroxBridge.Tennis.Entry(NitroxBridge.Tennis.Bat, me);
@@ -202,14 +233,14 @@ internal static class PlaceTests
         PropertyInfo data = ours.GetType().GetProperty("Data");
         ((IList)data.GetValue(ours)).Insert(0, ((IList)data.GetValue(vehicle))[0]);
         ours = relay(ours);
-        bool took = NitroxBridge.Tennis.TakeStream(ours, bat, copy, hand, out byte found, out _, out _, out bool isEmpty);
+        bool took = NitroxBridge.Tennis.TakeStream(ours, into, out byte found, out _, out _, out bool isEmpty);
         Check("tennis place: a real vehicle in the same packet is left for Nitrox",
             took && found == 1 && !isEmpty && ((IList)data.GetValue(ours)).Count == 1);
 
         object foreign = relay(vehicle);
         int before = ((IList)data.GetValue(foreign)).Count;
         Check("tennis place: a packet with vehicles alone isn't touched",
-            !NitroxBridge.Tennis.TakeStream(foreign, bat, copy, hand, out _, out _, out _, out _) && ((IList)data.GetValue(foreign)).Count == before);
+            !NitroxBridge.Tennis.TakeStream(foreign, into, out _, out _, out _, out _) && ((IList)data.GetValue(foreign)).Count == before);
 
         bool isLeftAlone = true;
         foreach (byte kind in new[] { NitroxBridge.Tennis.Bat, NitroxBridge.Tennis.Copy, NitroxBridge.Tennis.Hand })

@@ -936,6 +936,10 @@ internal static class PcMusicTests
         {
         }
 
+        public override void Back()
+        {
+        }
+
         public override void Quit() => Ends++;
 
         public override void Tick(in RadioHeard heard)

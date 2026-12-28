@@ -31,7 +31,7 @@ internal static partial class Codec
     public static bool TryRead(byte kind, in Seven f, out TableMessage m)
     {
         m = default;
-        if (kind == 0 || kind > (byte)TableKind.Gone || !TryOpen(f, TableEvent, kind, 0, TableSize, out Bits bits))
+        if (kind == 0 || kind > (byte)TableKind.WantsIn || !TryOpen(f, TableEvent, kind, 0, TableSize, out Bits bits))
         {
             return false;
         }

@@ -107,7 +107,7 @@ internal static class StandHereTests
     private static void Rig(bool isLeft, float aside, Vector3 head, out Vector3 place, out Quaternion way)
     {
         way = StandSums.Turn(StandSums.Yaw(isLeft) - aside);
-        place = StandSums.RigFor(StandSums.Spot(isLeft), head, way, StandSums.Height(1.6f, head.y, 0f));
+        place = StandSums.RigFor(StandSums.Spot(isLeft), head, way, StandSums.Height(head.y, 1.55f));
     }
 
     private static ToTable Axes(Vector3 rig, Quaternion way, bool areChanged) => new(rig, way, Table, StandSums.Turn(areChanged ? 270f : 90f));

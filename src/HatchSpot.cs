@@ -6,23 +6,25 @@ using UnityEngine;
 namespace HundoBuddy;
 
 /// <summary>
-/// The wheel of the lower dive hatch, from inside: take hold with one hand or both, turn it half round, and out you go.
+/// The wheel of the lower dive hatch, from inside: take hold with one hand or both, turn it, and out you go.
 ///
 /// The end is the hatch's own click, the same as with the laser. So the game lets you out the way it always does, and
 /// ShipLadders keeps your view and your tool as it does for every hatch. Until then nothing has happened, so letting go
 /// halfway costs nothing. It doesn't matter which way you turn.
 ///
 /// The wheel lies near the floor, half a metre below hanging hands and out of reach of anyone who plays sitting down.
-/// So a hand above it takes hold as well, and turning means moving in a circle as wide as the wheel, wherever the hand
-/// took hold. Whoever does bend down has their hand on the real rim, and then it is the wheel's own circle.
+/// So a hand in the air above it takes hold as well, up to a little below your eyes (see ShipSpot). Turning means moving
+/// it in a circle, or only turning the wrist (see HatchTurn).
 /// </summary>
-internal sealed class HatchSpot : HandSpot
+internal sealed class HatchSpot : ShipSpot
 {
     private const float WalkedOff = 0.6f; // Metres.
+    private const float Passing = 1f;     // Metres per second. Who runs past closes a hand for something else.
     private const string Way = "cyclops_outerhatch_out", Bone = "hatch_handle";
 
-    // Metres, in the ship's axes. How far beside the rim a hand may be, and how high and low.
-    private static float _beside = 0.2f, _top = -4.85f, _bottom = -6.1f;
+    // Metres, in the ship's axes. How far beside the rim a hand may be, how high and low with the usual eyes, and how high
+    // with any: the bridge is above that.
+    private static float _beside = 0.4f, _top = -4.85f, _bottom = -6.1f, _highest = -3.6f;
 
     private readonly CinematicModeTrigger _trigger;
     private readonly SubRoot _ship;
@@ -31,6 +33,7 @@ internal sealed class HatchSpot : HandSpot
     private readonly HatchTurn _turn = new();
     private Vector3 _from;
     private readonly Vector3[] _took = new Vector3[2];
+    private readonly Quaternion[] _wrist = new Quaternion[2]; // In the room you play in, so the stick doesn't turn it.
 
     private HatchSpot(CinematicModeTrigger trigger, HatchWheel.Wheel wheel, SubRoot ship, ConfigEntry<bool> on) : base(trigger)
     {
@@ -40,7 +43,7 @@ internal sealed class HatchSpot : HandSpot
         _on = on;
     }
 
-    public static void Add(SubRoot ship, List<HandSpot> spots, ConfigEntry<bool> on)
+    public static void Add(SubRoot ship, List<ShipSpot> spots, ConfigEntry<bool> on)
     {
         CinematicModeTrigger trigger = Find(ship);
         HatchWheel.Wheel wheel = trigger ? HatchWheel.Of(ship) : null;
@@ -78,17 +81,42 @@ internal sealed class HatchSpot : HandSpot
         return null;
     }
 
-    public override float Distance(Vector3 palm) => Reach(palm - _wheel.Middle, palm.y, _beside, _bottom, _top);
+    public override string Name => "dive hatch";
 
-    /// <summary>How far a palm is beside the wheel. float.MaxValue when it is too far off, too high or too low.</summary>
-    internal static float Reach(Vector3 off, float height, float beside, float bottom, float top)
+    public override float TellsWithin => 0.25f;
+
+    public override string Hint(int hand, out string key)
     {
-        off.y = 0f;
-        return height < bottom || height > top ? float.MaxValue : HandReach.Within(Math.Max(0f, off.magnitude - HatchTurn.Rim), beside);
+        key = "dive-hatch";
+        return "Close your grip and turn," + OrPoint;
     }
 
+    public override string Doing(int hand, out string key)
+    {
+        key = "dive-hatch-turn";
+        return "Turn it, like a wheel.";
+    }
+
+    /// <summary>How high above the wheel a hand still has it.</summary>
+    internal static float TopFor(float eyes) => SpotZone.Top(_top, eyes, SpotZone.Under, _highest);
+
+    /// <summary>How far a palm is beside the wheel's rim, for somebody with their eyes this high.</summary>
+    internal static float Reach(Vector3 palm, Vector3 middle, float eyes) =>
+        SpotZone.OverWheel(palm - middle, palm.y, _beside, _bottom, TopFor(eyes));
+
+    public override float Distance(Vector3 palm) => Reach(palm, _wheel.Middle, Eyes.y);
+
+    public override float Outside(Vector3 palm) =>
+        SpotZone.OutsideWheel(palm - _wheel.Middle, palm.y, _beside, _bottom, TopFor(Eyes.y));
+
     // Once it opens, you are on your way out.
-    public override bool Ready(int hand) => _on.Value && _trigger.isActiveAndEnabled && !_wheel.Opening(Time.unscaledTime);
+    public override bool Ready(int hand) =>
+        _on.Value && _trigger.isActiveAndEnabled && !_wheel.Opening(Time.unscaledTime) && Pace < Passing && !IsForTheBelt(hand);
+
+    /// <summary>
+    /// Standing over a hatch, your hip is above it too. A hand that a tool on your belt is offered to is there for that.
+    /// </summary>
+    internal static bool IsForTheBelt(int hand) => hand == 1 && RightFist.MayClose;
 
     public override bool Shared(int hand) => true;
 
@@ -100,8 +128,29 @@ internal sealed class HatchSpot : HandSpot
             _turn.Start(_wheel.Turned);
         }
         _took[hand] = palm;
-        _turn.Take(hand, palm, _wheel.Middle);
+        _turn.Take(hand, palm);
+        TryWrist(hand, out _wrist[hand]);
         return true;
+    }
+
+    private static bool TryWrist(int hand, out Quaternion inRoom)
+    {
+        Transform room = HelmWheelHands.Room;
+        bool there = HelmWheelHands.TryWrist(hand, out _, out Quaternion turn) && room;
+        inRoom = there ? Quaternion.Inverse(room.rotation) * turn : Quaternion.identity;
+        return there;
+    }
+
+    /// <summary>How far the wrist turned since the last time, seen from above.</summary>
+    private float Twisted(int hand)
+    {
+        Quaternion was = _wrist[hand];
+        if (!TryWrist(hand, out Quaternion now))
+        {
+            return 0f;
+        }
+        _wrist[hand] = now;
+        return HatchTurn.Twist(now * Quaternion.Inverse(was), Time.unscaledDeltaTime);
     }
 
     public override bool Hold(int hand, Vector3 palm, Vector3 pulled)
@@ -110,10 +159,14 @@ internal sealed class HatchSpot : HandSpot
         if (_turn.Hands == 0 || HandReach.AlongFloor(Here(_ship.transform), _from) > WalkedOff)
         {
             _turn.LetGo(hand); // Also the one that is left after the other hand opened the hatch.
+            if (_turn.Hands == 0 && !_wheel.Opening(now))
+            {
+                Note(hand, "walked off");
+            }
             return false;
         }
         // From where it took hold and how far the arm moved, so walking with the stick doesn't turn the wheel.
-        switch (_turn.Move(hand, _took[hand] + pulled))
+        switch (_turn.Move(hand, _took[hand] + pulled, Twisted(hand)))
         {
             case HatchTurn.Feel.Click:
                 Haptics.Buzz((Haptics.Hand)hand, 0.03f, 130f, 0.45f);
@@ -121,6 +174,7 @@ internal sealed class HatchSpot : HandSpot
             case HatchTurn.Feel.Open:
                 _turn.LetGoAll();
                 Haptics.Buzz(Haptics.Hand.Both, 0.12f, 70f, 1f);
+                Note(hand, "opened");
                 Open(now);
                 return false;
         }
@@ -139,14 +193,24 @@ internal sealed class HatchSpot : HandSpot
         }
     }
 
-    public override void LetGo(int hand, Vector3 palm, bool opened) => _turn.LetGo(hand);
+    public override void LetGo(int hand, Vector3 palm, bool opened)
+    {
+        _turn.LetGo(hand);
+        Note(hand, $"let go at {_turn.Furthest:F0} of {HatchTurn.Needed:F0} degrees");
+    }
 }
 
 /// <summary>
 /// How far the wheel is turned by the hands on it. Plain sums, in the ship's axes.
 ///
-/// Each hand adds what it moved round the middle, shared between the hands that have hold. So nothing jumps when one
-/// joins or lets go, and one hand can do it in two or three goes.
+/// Nobody in the air above a wheel moves around its real middle, and a hand that closes a little early is still on its
+/// way when it takes hold. So there is no middle here at all. Each hand drags a point behind it on a short leash, and
+/// what counts is how far the way it drags has turned: a circle is a circle wherever it is. A straight pull, a tremble
+/// and a hand that goes back and forth turn nothing.
+///
+/// Most people turn a small wheel by turning the wrist, and the palm hardly moves then. So that counts as well,
+/// whichever of the two got further. Two hands share it, so nothing jumps when one joins or lets go, and one hand can do
+/// it in two goes.
 /// </summary>
 internal sealed class HatchTurn
 {
@@ -162,70 +226,87 @@ internal sealed class HatchTurn
     /// <summary>Metres from the middle of the wheel to its rim.</summary>
     internal const float Rim = 0.27f;
 
-    private const float Least = 0.18f, Most = 0.36f; // The circle a hand is taken to move on.
-    private const float NoAngle = 0.06f;             // So near the middle, a tremble would be half a turn.
+    private const float Leash = 0.06f;        // Metres. A hand that only trembles or sways stays within it.
+    private const float Leap = 0.15f;         // Metres in one frame, more than the leash: the stick turned you, not the wheel.
+    private const float FastestTwist = 1000f; // Degrees per second. Faster than that, the view was recentred.
 
-    // Degrees: about half a turn, and the teeth of the lock.
-    private static float _needed = 170f, _tooth = 15f;
+    // Degrees, and the teeth of the lock. A hand has moved round by about 20 more when its way is clear, so it comes to a
+    // hundred: as far as an arm gets in one go, also beside your knees on a chair.
+    private static float _needed = 75f, _tooth = 15f;
 
     private sealed class Hold
     {
-        public bool On, Clear;
-        public Vector3 Middle;
-        public float Angle;
+        public bool On, Drags;
+        public Vector3 Behind;             // The point on the leash.
+        public float Way;                  // Where the hand is from there, in degrees.
+        public float Round, Wrist, Added;  // Degrees since it took hold, both ways of turning, and what of that counted.
     }
 
     private readonly Hold[] _holds = { new(), new() };
+    private float _least, _most;
 
     public int Hands => (_holds[0].On ? 1 : 0) + (_holds[1].On ? 1 : 0);
 
     /// <summary>Degrees, either way.</summary>
     public float Turned { get; private set; }
 
+    /// <summary>
+    /// The furthest it was turned in one go, in degrees. Which way doesn't matter, nor where that began: the last bit of
+    /// the hand's way to the wheel may have been a turn too.
+    /// </summary>
+    public float Furthest => Math.Max(Turned - _least, _most - Turned);
+
     internal static float Needed => _needed;
 
     /// <summary>The first hand takes hold of a wheel that is still turned this far.</summary>
-    public void Start(float turned) => Turned = turned;
+    public void Start(float turned)
+    {
+        Turned = turned;
+        _least = Math.Min(0f, turned);
+        _most = Math.Max(0f, turned);
+    }
 
-    public void Take(int hand, Vector3 palm, Vector3 middle)
+    public void Take(int hand, Vector3 palm)
     {
         Hold hold = _holds[hand];
         hold.On = true;
-        hold.Middle = MiddleFor(palm, middle);
-        hold.Clear = TryAngle(palm - hold.Middle, out hold.Angle);
-    }
-
-    /// <summary>
-    /// What this hand turns around: the wheel's own middle for a hand near the rim. A hand further in or out gets a
-    /// circle of its own that it is on the edge of.
-    /// </summary>
-    internal static Vector3 MiddleFor(Vector3 palm, Vector3 middle)
-    {
-        Vector3 off = palm - middle;
-        off.y = 0f;
-        float far = off.magnitude;
-        // Right above the middle, any side will do. This is the one people stand on.
-        Vector3 out_ = far < 0.01f ? new Vector3(0f, 0f, 1f) : off / far;
-        return palm - out_ * Mathf.Clamp(far, Least, Most);
+        hold.Drags = false;
+        hold.Behind = palm;
+        hold.Round = hold.Wrist = hold.Added = 0f;
     }
 
     /// <summary>Every frame for each hand that has hold.</summary>
-    public Feel Move(int hand, Vector3 palm)
+    /// <param name="twisted">How far the wrist turned since the last frame, in degrees.</param>
+    public Feel Move(int hand, Vector3 palm, float twisted = 0f)
     {
         Hold hold = _holds[hand];
         if (!hold.On)
         {
             return Feel.Nothing;
         }
-        bool clear = TryAngle(palm - hold.Middle, out float angle);
-        float before = Turned;
-        if (clear && hold.Clear)
+        Vector3 off = palm - hold.Behind;
+        off.y = 0f;
+        float far = off.magnitude, before = Turned;
+        if (far > Leash + Leap)
         {
-            Turned += Mathf.DeltaAngle(hold.Angle, angle) / Hands;
+            hold.Drags = false;
+            hold.Behind = palm;
         }
-        hold.Angle = clear ? angle : hold.Angle;
-        hold.Clear = clear; // After crossing the middle, it carries on from where the hand comes out.
-        return Math.Abs(Turned) >= _needed ? Feel.Open : Tooth(before) != Tooth(Turned) ? Feel.Click : Feel.Nothing;
+        else if (far > Leash)
+        {
+            float way = (float)(Math.Atan2(off.x, off.z) * 180 / Math.PI);
+            hold.Round += hold.Drags ? Bend(hold.Way, way) : 0f;
+            hold.Way = way;
+            hold.Drags = true;
+            hold.Behind = palm - off * (Leash / far);
+        }
+        hold.Wrist += twisted;
+        float counts = Together(hold.Round, hold.Wrist);
+        Turned += (counts - hold.Added) / Hands;
+        hold.Added = counts;
+        _least = Math.Min(_least, Turned);
+        _most = Math.Max(_most, Turned);
+        return Furthest >= _needed ? Feel.Open : Tooth(before) != Tooth(Turned) ? Feel.Click : Feel.Nothing;
     }
 
     public void LetGo(int hand) => _holds[hand].On = false;
@@ -235,10 +316,24 @@ internal sealed class HatchTurn
     /// <summary>The tooth the lock is at. A click is heard whenever it changes.</summary>
     internal static int Tooth(float turned) => (int)Math.Round(turned / _tooth);
 
-    /// <summary>Which way a hand is from the middle, in degrees that grow clockwise as you look down on the wheel.</summary>
-    private static bool TryAngle(Vector3 off, out float angle)
+    /// <summary>
+    /// How far a way has turned, in degrees that grow clockwise as you look down on it. Going back where it came from is
+    /// no turn.
+    /// </summary>
+    internal static float Bend(float was, float now)
     {
-        angle = (float)(Math.Atan2(off.x, off.z) * 180 / Math.PI);
-        return off.x * off.x + off.z * off.z >= NoAngle * NoAngle;
+        float turned = Mathf.DeltaAngle(was, now);
+        return turned > 90f ? turned - 180f : turned < -90f ? turned + 180f : turned;
     }
+
+    /// <summary>How far a wrist turns something that lies flat, the same way round. 0 when no wrist turns that fast.</summary>
+    internal static float Twist(Quaternion turn, float seconds)
+    {
+        float degrees = Mathf.DeltaAngle(0f, (float)(2 * Math.Atan2(turn.y, turn.w) * 180 / Math.PI));
+        return Math.Abs(degrees) > FastestTwist * seconds ? 0f : degrees;
+    }
+
+    /// <summary>What two ways of turning come to: the one that got further. When they go against each other, what is left.</summary>
+    internal static float Together(float round, float wrist) =>
+        Math.Max(0f, Math.Max(round, wrist)) + Math.Min(0f, Math.Min(round, wrist));
 }

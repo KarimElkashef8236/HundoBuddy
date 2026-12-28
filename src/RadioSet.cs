@@ -8,6 +8,8 @@ namespace HundoBuddy;
 /// The ship's radio as you see it: a sturdy set in a yoke on a post beside the walkway, or on the yellow handrail for
 /// whoever plays on a monitor. It turns towards you in its yoke, its keys go in under a finger and light up around their
 /// edge, and its two knobs turn. The words in its window are RadioPanel's. It has nothing to bump into.
+///
+/// The ones by the games are the same model, only larger and on a shorter post.
 /// </summary>
 internal sealed class RadioSet
 {
@@ -31,9 +33,19 @@ internal sealed class RadioSet
     private readonly Transform[] _knobs;
     private readonly GameObject _lamp;
 
-    public RadioSet(SubRoot ship, Vector3 at, float size, bool isOnRail)
+    /// <summary>One in the ship. Only while the model is ready.</summary>
+    public RadioSet(Transform on, Vector3 at, float size, bool isOnRail = false) : this(ModelStock.Make(Model, on).LitByPlace(), at, size, isOnRail)
     {
-        _thing = ModelStock.Make(Model, ship.transform).LitByPlace();
+    }
+
+    /// <summary>One in a hall, where the lamps of the ship don't reach. Only while the model is ready.</summary>
+    public RadioSet(Transform on, Vector3 at, float size, HallLight light) : this(ModelStock.MakeInHall(Model, on, light, ScreenLook.HallOrder), at, size, false)
+    {
+    }
+
+    private RadioSet(ModelThing thing, Vector3 at, float size, bool isOnRail)
+    {
+        _thing = thing;
         _thing.Root.name = "HundoBuddyRadioSet";
         _thing.Root.localPosition = at;
         _thing.Root.localScale = new Vector3(size, size, size);
@@ -57,7 +69,16 @@ internal sealed class RadioSet
     internal static bool StartsHidden(string part, bool isOnRail) =>
         part == "Lamp" || part == (isOnRail ? "StandFloor" : "StandRail") || part.StartsWith("Ring", StringComparison.Ordinal);
 
-    /// <summary>Whether it is still there. It goes with the ship.</summary>
+    /// <summary>Puts it on a post that is only so high over the floor, instead of the one that stands on a beam of the bridge.</summary>
+    public void StandLower(float high, float size)
+    {
+        RadioPlaces.Post(high, size, out float shorter, out float up);
+        Transform post = _thing.Find("StandFloor");
+        post.localScale = new Vector3(1f, shorter, 1f);
+        post.localPosition = new Vector3(0f, up, 0f);
+    }
+
+    /// <summary>Whether it is still there. It goes with the ship, or with the hall.</summary>
     public bool Exists => _thing.Root;
 
     /// <summary>What the keys, the knobs and the words are fixed to. Its z axis points away from whoever reads it.</summary>
@@ -77,6 +98,15 @@ internal sealed class RadioSet
 
     /// <param name="angle">Clockwise from where its mark points up, in degrees.</param>
     public void TurnKnob(int which, float angle) => _knobs[which].localRotation = Quaternion.Euler(0f, 0f, -angle);
+
+    /// <summary>All of it. Behind a wall nobody has to draw it.</summary>
+    public void Show(bool isShown)
+    {
+        if (_thing.Root.gameObject.activeSelf != isShown)
+        {
+            _thing.Root.gameObject.SetActive(isShown);
+        }
+    }
 
     /// <summary>Whether the lamp beside "on air" is lit.</summary>
     public void Light(bool isOn)

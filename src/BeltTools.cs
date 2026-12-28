@@ -8,18 +8,18 @@ namespace HundoBuddy;
 /// hand there and that tool is in it. Close it there again and it is back.
 ///
 /// It presses the quick slot, just like the number keys, so the game, Nitrox and your friend see nothing new. What is
-/// hard is not drawing a knife with every stroke, because the same grip swims up. See BeltGate for that, and OwnBody
-/// for how it knows where your hips are.
+/// hard is not drawing a knife with every fidget. See BeltGate for that, and OwnBody for how it knows where your hips are.
 /// </summary>
 internal static class BeltTools
 {
     private const int Places = 4; // The fifth slot is only in the tool wheel. There is no good fifth place on a body.
     private const float ShowsAt = 0.32f; // Metres from the hand. Further away there is no picture.
 
-    // From upright eyes: right, up and ahead. The hips are behind the seam of the trousers, where a hanging hand isn't:
-    // that is 34 cm lower, and one in the lap or on an armrest is 28 cm away or more.
-    private static Vector3 _rightHip = new(0.24f, -0.62f, -0.12f), _leftHip = new(-0.2f, -0.58f, 0.05f);
-    private static Vector3 _rightShoulder = new(0.2f, -0.12f, -0.12f), _leftShoulder = new(-0.18f, -0.2f, 0.02f);
+    // From upright eyes: right, up and ahead. None is behind you, where the headset loses sight of the hand. A hanging hand is
+    // 30 cm from the hip, one in the lap 28, and one on an armrest 18.
+    private static Vector3 _rightHip = new(0.24f, -0.62f, 0f), _leftHip = new(-0.2f, -0.58f, 0.05f);
+    private static Vector3 _rightShoulder = new(0.2f, -0.12f, -0.04f), _leftShoulder = new(-0.18f, -0.2f, 0.02f);
+    private static readonly string[] Names = { "right hip", "left hip", "right shoulder", "left shoulder" }; // For the log.
     private static float _pictureSize = 0.06f, _pictureAlpha = 0.35f; // Metres.
 
     private static readonly BeltGate Gate = new();
@@ -29,6 +29,8 @@ internal static class BeltTools
     private static ConfigEntry<bool> _on;
     private static ConfigEntry<float> _reach, _height;
     private static GameObject _root;
+    private static int _nearest = -1; // The place that is nearest to the hand, or -1 while nobody knows.
+    private static float _distance;
 
     private sealed class Reach : Grab
     {
@@ -40,6 +42,16 @@ internal static class BeltTools
 
         // The gate knows what the hand means. Which of the things in reach is nearest doesn't matter: this is the last one.
         public override float Distance(int hand, HandPlace at) => hand == 1 && Works(Gate.Offer) ? 0f : float.MaxValue;
+
+        public override string Hint(int hand, out string key)
+        {
+            bool full = Inventory.main.GetHeld() != null;
+            key = full ? "belt-back" : "belt-take";
+            return full ? "Close your grip to put it back" : "Close your grip to take it";
+        }
+
+        public override string Missed(int hand, HandPlace at) => hand == 1 && Works(_nearest) && _distance < 2f * _reach.Value
+            ? $"{_distance:0.00} m from the {Names[_nearest]}{(_distance > _reach.Value ? "" : ", but it only passed or rested there")}" : null;
 
         public override bool Take(int hand, HandPlace at)
         {
@@ -66,9 +78,9 @@ internal static class BeltTools
         _on = config.Bind("Tools", "ToolsOnBelt", true,
             "VR: your first four quick slots are on your body: right hip, left hip, right shoulder, left shoulder. "
             + "Close your empty right hand there to take that tool, and close it there again to put it back.");
-        _reach = config.Bind("Tools", "BeltReach", 0.13f, new ConfigDescription(
+        _reach = config.Bind("Tools", "ReachForBelt", 0.16f, new ConfigDescription(
             "VR: how near your hand has to be to a tool on your belt, in metres. Smaller if you take tools by accident.",
-            new AcceptableValueRange<float>(0.08f, 0.2f)));
+            new AcceptableValueRange<float>(0.08f, 0.25f)));
         _height = config.Bind("Tools", "BeltHeight", 0f, new ConfigDescription(
             "VR: moves the tools at your hips up or down, in metres.", new AcceptableValueRange<float>(-0.2f, 0.2f)));
     }
@@ -87,6 +99,10 @@ internal static class BeltTools
         if (slot < 0 || (slot == Places - 1 && TorchClip.AtShoulder))
         {
             return false; // The lamp hangs where the last one would be.
+        }
+        if ((GlideThrottle.Pulled || GlideTogether.MotorRuns) && !GlideThrottle.PulledByFist)
+        {
+            return false; // The hand that drives a Seaglide is often at your hip, and closes around it all the time.
         }
         QuickSlots slots = Inventory.main.quickSlots;
         InventoryItem item = slots.GetSlotItem(slot);
@@ -112,6 +128,7 @@ internal static class BeltTools
             Gate.Clear();
             Pace.Clear();
             Hide();
+            _nearest = -1;
             return;
         }
         if (!OwnBody.Try(out BodyFrame body) || !HelmWheelHands.IsTracked(1, Time.unscaledTime)
@@ -120,28 +137,28 @@ internal static class BeltTools
             Gate.Lost(Time.unscaledDeltaTime);
             Pace.Clear();
             Hide();
+            _nearest = -1;
             return;
         }
         Vector3 palm = room.InverseTransformPoint(wrist + turn * HelmWheelHands.Palm(1));
-        int nearest = -1;
-        float distance = float.MaxValue;
+        _distance = float.MaxValue;
         for (int slot = 0; slot < Places; slot++)
         {
             float away = (PlaceOf(slot, body) - palm).magnitude;
-            if (away < distance)
+            if (away < _distance)
             {
-                nearest = slot;
-                distance = away;
+                _nearest = slot;
+                _distance = away;
             }
         }
         float speed = Pace.Add(Time.unscaledTime, palm).magnitude;
-        if (VoiceButton.HasNearer(1, distance))
+        if (VoiceButton.HasNearer(1, _distance))
         {
             Gate.Lost(Time.unscaledDeltaTime); // You talk with this hand at your ear, close to the shoulder.
         }
         else
         {
-            Gate.Step(nearest, distance, _reach.Value, speed, HelmWheelInput.Closed(1), Time.unscaledDeltaTime);
+            Gate.Step(_nearest, _distance, _reach.Value, speed, Time.unscaledDeltaTime);
         }
         if (Works(Gate.Offer))
         {
@@ -222,6 +239,7 @@ internal static class BeltTools
     {
         Gate.Clear();
         Pace.Clear();
+        _nearest = -1;
         if (_root)
         {
             Object.Destroy(_root);

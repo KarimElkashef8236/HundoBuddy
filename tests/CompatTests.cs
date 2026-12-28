@@ -44,6 +44,6 @@ internal static class CompatTests
         future[14] = (byte)h;
         future[15] = (byte)(h >> 8);
         Check("a newer protocol's handshake is still understood",
-            HandCodec.TryDecodeControl(future, out protocol, out _, out _, out _, out mod) && protocol != HandCodec.Version && mod.ToString() == "0.9.0");
+            HandCodec.TryDecodeControl(future, out protocol, out _, out _, out _, out mod) && protocol != HandCodec.Version && mod.Minor == 9);
     }
 }

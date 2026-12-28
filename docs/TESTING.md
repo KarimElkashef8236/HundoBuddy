@@ -2,7 +2,7 @@
 
 Work through these in order. `BepInEx/LogOutput.log` has the details if one fails.
 
-1. **Log:** lines starting `Hooked`, ending at `(361/361)`. Without SubmersedVR there are 228.
+1. **Log:** lines starting `Hooked`, ending at `(370/370)`. Without SubmersedVR there are 233.
 2. **Menu:** you get past the warning screen, and the controllers work in the main menu.
 3. **Solo join:** you can join a server and move around.
 4. **Friend visible:** your friend appears with a body and name, and animates.
@@ -37,7 +37,8 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
 28. **Machines:** turn an empty wall locker into a burner and put in a plant. The label is the same in both games.
 29. **Pictures:** hang a picture in a frame aboard. It hangs in your friend's game within a few seconds.
 30. **Ship's log:** open the Photo Manager in the PDA and press Ship's log. You both read the same.
-31. **Seaglide:** in VR, the right trigger only switches the torch, and A only the map. Your friend is on the map.
+31. **Seaglide:** in VR, the right trigger drives it where you point it. A short press of A is the light, holding A the map. Your
+    friend is on the map.
 32. **Seamoth:** turn and dive in VR. The horizon stays level. Your friend launches from the moving ship without a bump.
 33. **Prawn Suit:** move both hands. Each arm follows its own hand, and your friend sees it.
 34. **Throwing:** hold the trigger, swing and let go of a flare. It lands in the same place for both of you.
@@ -49,9 +50,9 @@ Work through these in order. `BepInEx/LogOutput.log` has the details if one fail
     and the match pauses while the ship is in trouble.
 39. **Pool:** close your hand on a cue at the games wall, and let your friend take the other one. Choose 8-ball on the
     panel, press "With my friend" and "Start". Break: both of you see the balls lie in the same places, and the board
-    says the same. Give Y or B of the cue hand a short press: you hold the short jump cue, and your friend sees it. Then
+    says the same. Press "Cue: playing" on the panel: you hold the short jump cue, and your friend sees it. Then
     one of you presses "Leave" and stays at the table. They still see the balls and the other cue.
-40. **Surroundings:** press the button right below the panel three times. The dark hall, the Cyclops and the games room
+40. **Surroundings:** press "Room: dark hall" below the panel three times. The dark hall, the Cyclops and the games room
     follow each other, and your friend sees nothing of it.
 41. **Speed lever:** left of the helm, push it to Slow. The ship keeps that speed, and your friend can move it too.
 42. **Changing seats:** take hold of the wheel while your friend steers. They let go, you sit down, the ship sails on.

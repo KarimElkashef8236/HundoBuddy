@@ -34,6 +34,12 @@ internal static class Haptics
     private static bool _resolved;
     private static MethodInfo _play;
 
+    /// <summary>
+    /// An open hand is where it can take hold of something. Strong enough to be felt through a loose grip on a Quest
+    /// controller, whose motor needs a few hundredths of a second to get going.
+    /// </summary>
+    public static void InReach(int hand) => Buzz((Hand)hand, 0.04f, 150f, 0.45f);
+
     /// <summary>Whether this SubmersedVR version has what's needed. Looked up once.</summary>
     internal static bool Resolve()
     {

@@ -129,6 +129,7 @@ internal static class HelmWheel
             {
                 float buttons = WheelGrip.Buttons(HelmWheelInput.Up(0), HelmWheelInput.Down(0), left.Claimed || HandDesk.Claims(0),
                     HelmWheelInput.Up(1), HelmWheelInput.Down(1), right.Claimed || HandDesk.Claims(1));
+                buttons = Mathf.Clamp(buttons + ButtonReferee.Lift(Player.main), -1f, 1f);
                 ref Vector3 stick = ref Stick();
                 __state = stick;
                 stick = HelmWheelShape.Drive(stick, GameInput.IsPrimaryDeviceGamepad(), buttons,

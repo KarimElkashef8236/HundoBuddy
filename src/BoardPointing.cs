@@ -37,7 +37,8 @@ internal static class BoardPointing
     }
 
     private const float Unit = 0.001f, LookAgain = 1f;
-    private static float _reach = 2.5f, _openReach = 2f;
+    private const int Empty = int.MinValue; // An empty table, among the places and buttons that a press can be on.
+    private static float _reach = 2.5f, _openReach = 2f, _openByLaser = 3f;
     private static float _restFor = 1f, _restWithin = 0.045f, _flat = 0.8f, _below = 0.06f, _above = 0.08f;
     private static float _pause = 0.35f, _afterAway = 3f;
 
@@ -77,6 +78,7 @@ internal static class BoardPointing
         {
             if (Point(___activeTarget, ___activeHitDistance))
             {
+                ButtonReferee.PointsAtOurs();
                 ___activeTarget = null;
                 ___activeHitDistance = 0f;
             }
@@ -344,11 +346,11 @@ internal static class BoardPointing
             bool isThere = distance <= 0f || SeaMapRules.IsNearer(target.Distance - 0.05f, distance, DebugTargetConsoleCommand.radius);
             return isThere && Offer(_table, target, now);
         }
-        if (_hasRig || other || (distance <= 0f && Player.main.GetMode() != Player.Mode.Sitting))
+        if (other || (!_hasRig && distance <= 0f && Player.main.GetMode() != Player.Mode.Sitting) || !Player.main.currentSub)
         {
-            return false; // With real hands you touch the table instead.
+            return false;
         }
-        if (!Physics.Raycast(aim.position, aim.forward, out RaycastHit hit, _openReach, Mask, QueryTriggerInteraction.Ignore))
+        if (!Physics.Raycast(aim.position, aim.forward, out RaycastHit hit, _hasRig ? _openByLaser : _openReach, Mask, QueryTriggerInteraction.Ignore))
         {
             return false;
         }
@@ -358,11 +360,11 @@ internal static class BoardPointing
             return false;
         }
         Tell("Table games", "Play");
-        if (GameInput.GetButtonDown(GameInput.Button.LeftHand)) // On a monitor there is no fist.
+        if (IsPressed(Empty, now) && now >= _nextPress)
         {
-            if (BoardTables.Open(table, aim.position))
+            if (BoardTables.Open(table, MainCamera.camera.transform.position))
             {
-                BoardFeel.Opened(-1, hit.point);
+                BoardFeel.Opened(_hasRig ? 1 : -1, hit.point);
             }
             _nextPress = now + _pause;
         }
@@ -437,12 +439,14 @@ internal static class BoardPointing
         }
         bool left = button && HelmInput.LeftTriggerDown();
         bool right = Inventory.main.GetHeld() == null && !HandDesk.Busy(1) && HelmInput.RightTriggerDown();
-        return Presses.Comes(button && !left, Pulled(0, left), Pulled(1, right), on, now);
+        return Presses.Comes(button && !left, Pulled(0, left, on), Pulled(1, right, on), on, now);
     }
 
-    // What a hand took counts, and not what only sits in it: the left one can still press with a torch clipped to it.
-    private static FistPress.Hand Pulled(int hand, bool pulls) =>
-        new(pulls, HandDesk.Has(hand) || ShipHands.IsHolding(hand == 0), BoardHand.Reaches(hand));
+    // What a hand took counts, and not what only sits in it: the left one can still press with a torch clipped to it. Over
+    // an empty table there is nothing to take, so there any fist is only a fist.
+    private static FistPress.Hand Pulled(int hand, bool pulls, int on) =>
+        new(pulls, HandDesk.Has(hand) || ShipHands.IsHolding(hand == 0) || (on == Empty && HelmWheelInput.Closed(hand)),
+            on == Empty || BoardHand.Reaches(hand));
 
     /// <summary>What a line meets first: a button on the panel, or a place on the board.</summary>
     private static bool Find(BoardView view, Vector3 from, Vector3 way, out Target found)

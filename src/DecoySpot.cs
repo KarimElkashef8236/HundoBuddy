@@ -11,7 +11,7 @@ namespace HundoBuddy;
 /// The decoy goes from the bag into the tube in one step, as it does in the tube's menu. So Nitrox shares and stores it,
 /// and both games count it and play the sound by themselves.
 /// </summary>
-internal sealed class DecoySpot : HandSpot
+internal sealed class DecoySpot : ShipSpot
 {
     private readonly CyclopsDecoyLoadingTube _tube;
     private readonly ConfigEntry<bool> _on;
@@ -24,7 +24,7 @@ internal sealed class DecoySpot : HandSpot
         _on = on;
     }
 
-    public static void Add(SubRoot ship, List<HandSpot> spots, ConfigEntry<bool> on)
+    public static void Add(SubRoot ship, List<ShipSpot> spots, ConfigEntry<bool> on)
     {
         foreach (CyclopsDecoyLoadingTube tube in ship.GetComponentsInChildren<CyclopsDecoyLoadingTube>(true))
         {
@@ -34,6 +34,24 @@ internal sealed class DecoySpot : HandSpot
             }
         }
     }
+
+    public override string Name => "decoy tube";
+
+    public override float TellsWithin => 0.1f;
+
+    public override string Hint(int hand, out string key)
+    {
+        key = "decoy";
+        return "Close your grip to take a decoy," + OrPoint;
+    }
+
+    public override string Doing(int hand, out string key)
+    {
+        key = "decoy-in";
+        return Distance(ShipHands.Palm(hand)) == 0f ? "Open your hand to load it." : null;
+    }
+
+    public override float Outside(Vector3 palm) => _box.Distance(palm, float.MaxValue);
 
     // The zone you click on is a cube of a metre, which is generous already.
     public override float Distance(Vector3 palm) => _box.Distance(palm, 0f);
@@ -48,6 +66,7 @@ internal sealed class DecoySpot : HandSpot
     {
         if (IsFull())
         {
+            Note(hand, "refused, it is full");
             return false;
         }
         Pickupable decoy = HandCarry.FromBag(hand, IsDecoy);
@@ -89,6 +108,7 @@ internal sealed class DecoySpot : HandSpot
         else if (!IsFull() && ((IItemsContainer)_tube.decoySlots).AddItem(item)) // Your friend may have been faster.
         {
             Firm(hand);
+            Note(hand, "loaded");
         }
     }
 }

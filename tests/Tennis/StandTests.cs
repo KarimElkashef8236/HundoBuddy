@@ -46,12 +46,19 @@ internal static class StandTests
 
     private static void Height()
     {
-        float Eyes(float zero, float head, float table = 0f) => StandSums.Height(zero, head, table) + head - StandSums.Floor;
-        Check("stand: your eyes are as high over the ship's floor as over your own", Near(Eyes(1.62f, 0.03f), 1.65f) && Near(Eyes(1.62f, -0.4f), 1.22f));
-        Check("stand: a headset that lay on a desk at the start doesn't matter", Near(Eyes(0.75f, 0.9f), 1.65f));
-        Check("stand: a zero on the floor itself is fine, too", Near(Eyes(0f, 1.7f), 1.7f));
-        Check("stand: without a known floor you are of usual height", new[] { float.NaN, 0f, -3f, 7f, float.PositiveInfinity }.All(zero => Near(Eyes(zero, 0.05f), StandSums.UsualEyes)));
-        Check("stand: a higher table puts you lower", Near(Eyes(1.62f, 0f, 0.1f), 1.52f) && Near(Eyes(1.62f, 0f, -0.2f), 1.82f));
+        bool isRight = true;
+        foreach (float eyes in new[] { 1.10f, 1.35f, 1.55f, 1.95f })
+        {
+            // Wherever SteamVR has its zero, and whatever it says about your floor: with the headset at 0.2 m or at 2 m over it.
+            foreach (float head in new[] { -0.75f, -0.4f, 0f, 0.03f, 0.75f, 1.7f })
+            {
+                isRight &= Near(StandSums.Height(head, eyes) + head - StandSums.Floor, eyes);
+            }
+        }
+        Check("stand: your eyes are as high as you have chosen, whatever SteamVR says about the floor", isRight);
+        Check("stand: one press is 3 cm, and it ends somewhere", TableEyes.After(155, isTableHigher: false) == 158 && TableEyes.After(155, isTableHigher: true) == 152
+            && TableEyes.After(194, false) == 195 && TableEyes.After(195, false) == 195 && TableEyes.After(110, true) == 110);
+        Check("stand: without a choice you stand, with your eyes at 1.55 m", !TableEyes.IsSitting && Near(TableEyes.Metres, 1.55f));
     }
 
     private static void Places()
@@ -66,7 +73,7 @@ internal static class StandTests
                     bool isLeft = StandSums.IsLeft(end, changed);
                     Quaternion way = StandSums.Turn(StandSums.Yaw(isLeft));
                     var head = new Vector3(Between(-1.5f, 1.5f), Between(-0.5f, 0.3f), Between(-1.5f, 1.5f));
-                    Vector3 rig = StandSums.RigFor(StandSums.Spot(isLeft), head, way, StandSums.Height(1.6f, head.y, 0f));
+                    Vector3 rig = StandSums.RigFor(StandSums.Spot(isLeft), head, way, StandSums.Height(head.y, 1.55f));
                     Vector3 there = rig + way * head, spot = StandSums.Spot(isLeft);
                     onSpot &= Near(there.x, spot.x) && Near(there.z, spot.z);
                     // The same in the axes of the table, which has turned round with the ends.
@@ -78,7 +85,7 @@ internal static class StandTests
                     facing &= Math.Abs(ahead.x + sign) < 1e-5;
                     right &= Math.Abs(aside.y + sign) < 1e-5;
                     // The table top is 0.76 m over the floor, and the court's zero.
-                    high &= Math.Abs(court.z - (1.6 + head.y - 0.76)) < 1e-4;
+                    high &= Math.Abs(court.z - (1.55 - 0.76)) < 1e-4;
                 }
             }
         }
@@ -86,7 +93,7 @@ internal static class StandTests
         Check("stand: everybody is at the own end, also after the ends were changed", ownEnd);
         Check("stand: straight ahead is the friend's end", facing);
         Check("stand: your right is the table's right", right);
-        Check("stand: the table is 76 cm high, as measured with your own eyes", high);
+        Check("stand: the table is 76 cm high, and your eyes 79 cm over it", high);
     }
 
     private static void Heading()
@@ -687,12 +694,6 @@ internal static class StandTests
         Safe("Place", () => isSent = TennisStand.TryPlaceAboard(out _));
         Check("stand: leaving and moving can be called when nobody stands there, twice", wrong == "", wrong);
         Check("stand: and does nothing then", !isSent && !TennisStand.IsHeld && !TennisStand.IsLocked && TennisStand.Jumps == jumps && TennisStand.QuickSlots_Prefix());
-        TennisStand.TableHeight = 0.7f;
-        bool high = Near(TennisStand.TableHeight, 0.2f);
-        TennisStand.TableHeight = float.NaN;
-        high &= Near(TennisStand.TableHeight, 0.2f);
-        TennisStand.TableHeight = 0f;
-        Check("stand: the table goes 20 cm up at most", high && TennisStand.TableHeight == 0f);
     }
 
     // ---------- Sums ----------

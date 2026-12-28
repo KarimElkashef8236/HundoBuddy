@@ -175,6 +175,9 @@ internal sealed partial class PoolTalk
         return seen != null;
     }
 
+    /// <summary>Which cue this player has. None: not in my ship, or none.</summary>
+    public Side EndOf(ushort player) => Find(player) is Friend friend && IsHere(friend) ? friend.End : Side.None;
+
     /// <summary>Whoever has the other cue at this player's table. Null: nobody.</summary>
     public ushort? PlayerBeside(ushort player)
     {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HundoBuddy.Halls;
 using HundoBuddy.Tennis;
 using UnityEngine;
 using UnityEngine.XR;
@@ -8,12 +9,14 @@ namespace HundoBuddy;
 // Who else is at the table, what they want, and what the sign beside it says.
 internal static partial class TableTennis
 {
-    private const double SignEvery = 1, HeardAfter = 12, InviteEvery = 45, SpotEvery = 5; // Seconds.
+    private const double SignEvery = 1, HeardAfter = 12, SpotEvery = 5; // Seconds.
 
     private static readonly List<ushort> Players = new();
     private static readonly Dictionary<ushort, double> SeenSince = new();
-    private static bool _isSomebodyNew, _isAnnounced, _isHeadsetSaid;
-    private static double _nextLook, _nextSign, _nextInvite, _nextSpot;
+    private static readonly PlayCall Calls = new();
+    private static readonly System.Predicate<ushort> IsAtTable = player => Talk.EndOf(player) != Side.None;
+    private static bool _isSomebodyNew, _isAnnounced;
+    private static double _nextLook, _nextSign, _nextSpot;
     private static SubRoot _announcedShip;
     private static string _sign;
 
@@ -64,7 +67,12 @@ internal static partial class TableTennis
                 SeenSince[player] = now;
                 _isSomebodyNew = true;
             }
+            if (isOn && IsAtTable(player))
+            {
+                Invite(player, now); // Also when he plays already and it is I who has come.
+            }
         }
+        Calls.Keep(IsAtTable);
         if (SeenSince.Count > Players.Count)
         {
             ForgetGone();
@@ -233,21 +241,13 @@ internal static partial class TableTennis
         }
     }
 
+    /// <summary>One line each time that a friend begins to play, and never one while I play myself.</summary>
     private static void Invite(ushort player, double now)
     {
-        if (now < _nextInvite || !TennisPlace.Ship)
+        if (TennisPlace.Ship && Calls.Begins(player, now) && HallGames.Mine == HallKind.None)
         {
-            return;
-        }
-        if (CanPlayHere)
-        {
-            _nextInvite = now + InviteEvery;
-            GameMessages.Show($"{NameOf(player)} wants to play table tennis. Take the other bat.", "A friend is at the table tennis table.");
-        }
-        else if (!_isHeadsetSaid)
-        {
-            _isHeadsetSaid = true;
-            GameMessages.Show($"{NameOf(player)} is at the table tennis table. You need a headset to join.", "A friend is at the table tennis table.");
+            GameMessages.Show($"{NameOf(player)} plays table tennis. {HallRules.Invitation(IsNewEnough(player), CanPlayHere, "bat")}",
+                "A friend is at the table tennis table.");
         }
     }
 

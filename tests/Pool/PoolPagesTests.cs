@@ -62,7 +62,7 @@ internal static class PoolPagesTests
                     LastGame = (PoolGame)random.Next(0, 9), HasKept = Is(),
                 Wanted = PoolRules.Usual(game), Offered = (PoolGame)random.Next(0, 9), OfferedHall = (HallKind)random.Next(0, 3),
                     AskedFix = (PoolFix)random.Next(0, 3),
-                Room = (byte)random.Next(0, 3), IsTight = Is(0.1), HasLowerButtons = Is(), IsSitting = Is(), HasRoomBelow = Is(), HasNoTennis = Is(0.2),
+                Room = (byte)random.Next(0, 3), IsTight = Is(0.1), HasLowerButtons = Is(), Magnet = (HandMagnet)random.Next(0, 3), HasRoomBelow = Is(), HasNoTennis = Is(0.2),
                 Cue = PoolArt.Held[random.Next(0, 3)],
             };
         }
@@ -353,7 +353,8 @@ internal static class PoolPagesTests
         }
         foreach (PanelButton button in Enum.GetValues(typeof(PanelButton)))
         {
-            Check($"pool panel: {button} is the tennis's", PoolPages.Button(button) == null && (int)button < 100);
+            bool isOfTheCue = button is PanelButton.LeftHand or PanelButton.RightHand;
+            Check($"pool panel: {button} is the tennis's", PoolPages.Button(button)?.StartsWith("Cue to ") ?? !isOfTheCue && (int)button < 100);
         }
         var said = new HashSet<string>();
         foreach (PoolPageFacts facts in AllFacts().Take(4000))
@@ -393,11 +394,13 @@ internal static class PoolPagesTests
     {
         ModelFile court = ModelFile.Read(ModelStock.Load(TennisFrame.Model));
         Vector3[] solid = new[] { "Tray", "Below" }.SelectMany(name => court.Shapes[court.Nodes.Single(node => node.Name == name).Shape].Places).ToArray();
+        solid = solid.Concat(solid.Select(at => at - new Vector3(0f, TennisPanelLayout.StripStep / 1000f, 0f)).Where(at => at.y < -0.137f)).ToArray(); // The second strip.
         float across = solid.Max(at => Math.Abs(at.x)), down = solid.Min(at => at.y), up = solid.Max(at => at.y);
         var random = new System.Random(29);
         float Between(float from, float to) => from + (to - from) * (float)random.NextDouble();
         const float Side = TennisPanelLayout.Width / 2000f, Top = TennisPanelLayout.Height / 2000f; // Where a finger may press something.
-        float strip = (TennisPanelLayout.Strip.Y - TennisPanelLayout.Strip.Height / 2f) / 1000f;
+        TennisBoardLayout.Spot lowestStrip = TennisPanelLayout.Strip(TennisPanelLayout.Strips - 1);
+        float strip = (lowestStrip.Y - lowestStrip.Height / 2f) / 1000f;
         float high = Enumerable.Range(0, Enum.GetValues(typeof(TableSize)).Length).Select(i => TablePlan.Of((TableSize)i))
             .Max(table => (float)Math.Max(table.RailTop, 2 * table.Radius)), lowest = float.MaxValue;
         int sunk = 0, away = 0, hidden = 0, pressed = 0, unseen = 0;

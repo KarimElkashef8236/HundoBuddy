@@ -36,7 +36,7 @@ internal sealed class MachineLook
     private double _thrownAt, _drawn;
     private float _spin;
     private int _full;
-    private Machine _of;
+    private IMachineFace _of;
 
     public MachineLook(Transform parent) => _parent = parent;
 
@@ -44,7 +44,7 @@ internal sealed class MachineLook
 
     /// <summary>In every picture in which it plays.</summary>
     /// <param name="shown">The moment that this picture shows.</param>
-    public void Show(Machine machine, double shown, HallLight light)
+    public void Show(IMachineFace machine, double shown, HallLight light)
     {
         if (light == null || !_parent || !Guard.On || !ModelStock.IsReady(Model))
         {
@@ -126,7 +126,7 @@ internal sealed class MachineLook
         return look;
     }
 
-    private void Begin(Machine machine, double shown)
+    private void Begin(IMachineFace machine, double shown)
     {
         _of = machine;
         _thing.Root.localPosition = TennisAxes.ToTable(machine.Mouth);
@@ -136,7 +136,7 @@ internal sealed class MachineLook
         _drawn = shown;
     }
 
-    private void Move(Machine machine, double shown)
+    private void Move(IMachineFace machine, double shown)
     {
         if (machine.ThrownAt != _thrownAt)
         {

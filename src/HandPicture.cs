@@ -102,6 +102,43 @@ internal static class HandPicture
     }
 
     /// <summary>
+    /// A picture in nobody's hand, around its own middle, with the flat side down. Null while the model is still loading, so
+    /// ask again. It is as large as in a hand.
+    /// </summary>
+    /// <param name="half">From its middle down to that flat side, in metres.</param>
+    public static GameObject Loose(TechType type, out float half)
+    {
+        half = 0f;
+        if (!Ready(type, out Model model))
+        {
+            return null;
+        }
+        Vector3 real = model.Size;
+        float longest = Mathf.Max(real.x, real.y, real.z), thin = HandReach.Thickness(real);
+        if (longest <= 0f)
+        {
+            return null;
+        }
+        float size = Length(type, longest) / longest;
+        half = thin * size * 0.5f;
+        Vector3 flat = real.y <= thin ? Vector3.up : real.x <= thin ? Vector3.right : Vector3.forward;
+        Quaternion turn = Quaternion.FromToRotation(flat, Vector3.up);
+        var picture = new GameObject("HundoBuddyThrown");
+        Transform inside = new GameObject("Model").transform;
+        inside.SetParent(picture.transform, false);
+        inside.localRotation = turn;
+        inside.localScale = Vector3.one * size;
+        inside.localPosition = turn * (model.Middle * -size);
+        var drawn = new Renderer[model.Parts.Count];
+        for (int i = 0; i < drawn.Length; i++)
+        {
+            drawn[i] = Draw(model.Parts[i], inside, picture.layer);
+        }
+        PlaceLight.FallOn(picture, drawn);
+        return picture;
+    }
+
+    /// <summary>
     /// How long a picture is, in metres. Large things are drawn smaller than they are, or they hide the view. A bottle or a
     /// snack is as large as it really is, within what a hand can hold.
     /// </summary>

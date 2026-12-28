@@ -13,8 +13,26 @@ internal sealed class MadeUpHands
 {
     public const double Rough = 0.001, Calm = Rough / 3;
 
+    /// <summary>The setting that all of them have from now on: the one of a new player, or the one of <see cref="With"/>.</summary>
+    public static HandMagnet Magnet { get; private set; } = HandMagnet.Calm;
+
+    /// <summary>These tests with another setting. What was measured for 0.9.0 has to stay true with "Strong".</summary>
+    public static void With(HandMagnet magnet, Action tests)
+    {
+        HandMagnet before = Magnet;
+        Magnet = magnet;
+        try
+        {
+            tests();
+        }
+        finally
+        {
+            Magnet = before;
+        }
+    }
+
     public readonly PoolStroke Stroke = new();
-    public readonly CueScene Scene = new() { Table = TablePlan.Of(TableSize.Pool8), MayStrike = true };
+    public readonly CueScene Scene = new() { Table = TablePlan.Of(TableSize.Pool8), MayStrike = true, Magnet = Magnet };
     public readonly List<CueStrike> Strikes = new();
     public readonly List<PoolTouch> Touches = new();
 
@@ -30,6 +48,31 @@ internal sealed class MadeUpHands
     public double BridgeBehind = 0.25, FistBehind = 0.72;
     /// <summary>How high over the bridge hand's place his line goes. Null: as high as a hand on the cloth is.</summary>
     public double? LineHigh;
+
+    /// <summary>
+    /// He holds the grip of the bridge hand, so that the bridge is as high as his line goes. A calm hand has put it down
+    /// first, presses then, and lifts it until it looks right.
+    /// </summary>
+    public bool IsGripped;
+    private double _lifts;
+
+    private bool IsCalm => Scene.Magnet != HandMagnet.Strong;
+
+    /// <summary>The bridge hand goes where there is wood or cloth under it: near a cushion that is close to the ball.</summary>
+    public void Reach(double behind)
+    {
+        TablePlan table = Scene.Table;
+        for (BridgeBehind = behind; BridgeBehind > 0.09; BridgeBehind -= 0.01)
+        {
+            if (Math.Abs(Ball.x - Way.x * BridgeBehind) < table.OuterLength / 2 && Math.Abs(Ball.y - Way.y * BridgeBehind) < table.OuterWidth / 2)
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>From now on the bridge stands and the cue lies on it.</summary>
+    public double Stands => PlantAt + (IsCalm ? 0.42 : 0.15);
 
     /// <summary>Metres that the fist is in front of where it stood in the beginning, by the time.</summary>
     public Func<double, double> Forward = _ => 0;
@@ -112,12 +155,13 @@ internal sealed class MadeUpHands
             V3 speed = (Fist(Now - Lead + 1e-5) - Fist(Now - Lead - 1e-5)) * (1 / 2e-5);
             shown = V3.Add(shown, speed + Shake(8 * Tremble), Lead); // Its speed trembles as well.
         }
+        bool isGripping = Grips(ref bridge);
         V3 alone = line + Shake(0.3 * Math.PI / 180 * Tremble / Rough), palm = V3.Add(bridge, new V3(0, 0, 1), -0.02) + Shake(Tremble);
         CueInput input = new()
         {
             Shown = Now, Seconds = _last < 0 ? 0 : Now - _last, IsReady = true, IsCueSeen = true, IsBridgeSeen = true,
             Grip = shown, GripNow = real + shake, Lead = Lead, Alone = alone * (1 / alone.Len),
-            Bridge = BridgeBeside == null ? palm : palm + BridgeBeside(Now), IsPlantHeld = Now >= PlantAt,
+            Bridge = BridgeBeside == null ? palm : palm + BridgeBeside(Now), IsPlantHeld = Now >= PlantAt, IsHighHeld = isGripping,
             Eyes = new V3(Ball.x - Way.x, Ball.y - Way.y, 0.6), Look = Way,
         };
         _last = Now;
@@ -144,6 +188,27 @@ internal sealed class MadeUpHands
         Seen?.Invoke(input, View, Felt);
     }
 
+    /// <summary>How high his bridge hand is, and whether it holds its grip.</summary>
+    private bool Grips(ref V3 bridge)
+    {
+        if (!IsCalm)
+        {
+            bridge.z += IsGripped ? 0.02 : 0; // The bridge is as high as the palm.
+            return IsGripped;
+        }
+        bridge.z = CueClearance.BridgeHeight(Scene, bridge.x, bridge.y); // On the cloth, however steep his cue is.
+        double since = Now - PlantAt - 0.5;
+        if (!IsGripped || since < 0)
+        {
+            _lifts = double.NaN;
+            return false;
+        }
+        double wanted = LineHigh ?? bridge.z;
+        _lifts = double.IsNaN(_lifts) ? wanted - View.Bridge.z + 0.02 * Math.Sign(wanted - View.Bridge.z) : _lifts;
+        bridge.z += _lifts * Math.Max(0, Math.Min(1, (since - 0.05) / 0.25)); // He squeezes, and then he lifts.
+        return since < 0.4; // Letting go of it changes nothing.
+    }
+
     public void Until(double time)
     {
         while (Now < time)
@@ -162,6 +227,7 @@ internal sealed class MadeUpHands
     /// <returns>When the real tip gets there.</returns>
     public double Swing(double speed, Kind kind, double from = 0.7, double gap = 0.03)
     {
+        from = IsGripped && IsCalm ? Math.Max(from, PlantAt + 1.0) : from;
         double size = speed <= 0.3 ? 0.10 : speed <= 1 ? 0.15 : speed <= 2 ? 0.20 : speed <= 4 ? 0.28 : 0.50;
         const double part = 0.85;
         double peak = kind == Kind.Even ? speed : speed / part, turning = peak / size;

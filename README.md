@@ -5,7 +5,8 @@
 <p align="center">
   <b>Play Subnautica in VR with a friend, and see each other's hands move.</b><br>
   HundoBuddy makes the multiplayer mod Nitrox and the VR mod SubmersedVR work together.<br>
-  It also gives your Cyclops a wheel you turn by hand, table tennis, pool and a shared radio.
+  It also gives your Cyclops a wheel you turn by hand, table tennis, pool and a shared radio.<br>
+  Its buttons, its reach and its picture are tuned for the Meta Quest 3.
 </p>
 
 <p align="center">
@@ -113,7 +114,7 @@ behind the Cyclops on your own suit's grappling hook. Four vehicles can park on 
   <sub>Flying by the handles, and the moment you want a friend</sub>
 </p>
 
-When a Reaper grabs your Seamoth, a friend's gas pod or torpedo makes it let go. When you pass out, your friend has 40 seconds to
+When a Reaper grabs your Seamoth, a friend's gas pod or torpedo makes it let go. When you pass out, your friend has a minute to
 drag you to air.
 
 ## The little things
@@ -160,9 +161,9 @@ look, then [open an issue](../../issues).
 
 ## Good to know
 
-- **How well tested is it?** Two people played version 0.1.3 in VR for over an hour. Version 0.9.0 passed about 6,400 automatic
-  checks and was tested in two running copies of the real game, one of them with a simulated headset. It hasn't had an evening
-  in real headsets yet, so back up your saves.
+- **How well tested is it?** Two people played version 0.9.0 on Quest 3 headsets for five hours, and 1.0.0 mends what they ran
+  into. It passed about 7,000 automatic checks and was tested in two running copies of the real game, one of them with a
+  simulated Quest 3. It hasn't had an evening in real headsets yet, so back up your saves.
 - **No headset?** Leave out SubmersedVR and step 3. On a monitor you can use the terminals and the radio, and watch table tennis
   and pool. Playing those two takes a headset.
 - **Friends who only have Nitrox** can still join, on a monitor. They miss the features that both players need HundoBuddy for.
@@ -177,7 +178,7 @@ look, then [open an issue](../../issues).
   identical to the last bit, so the balls never drift apart.
 - The table tennis ball weighs 2.7 grams and flies with drag and spin, 250 steps a second.
 - Hand positions are sent about 30 times a second, in packets that an unmodified Nitrox server simply passes on.
-- 361 hooks change the game and the two mods. Each is checked at start, and if one doesn't fit, only its feature is turned off.
+- 370 hooks change the game and the two mods. Each is checked at start, and if one doesn't fit, only its feature is turned off.
 
 [How it works](docs/HOW-IT-WORKS.md) · [Build it](docs/BUILDING.md) · [Tests](tests/README.md) ·
 [Checklist for a real session](docs/TESTING.md)

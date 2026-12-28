@@ -231,6 +231,10 @@ internal static class TennisHall
         Kept.Clear();
         Kept.Add(_hallPlace);
         Kept.Add(_keeps ? _keeps : TennisPlace.TableRoot);
+        if (RadioPanel.Front is Transform radio)
+        {
+            Kept.Add(radio); // On the bridge at that moment. Hidden with the ship's displays, it would be blank in the hall.
+        }
         if (Player.main)
         {
             Kept.Add(Player.main.transform);

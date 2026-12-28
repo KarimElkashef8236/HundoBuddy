@@ -17,11 +17,11 @@ namespace HundoBuddy.Tennis;
 /// </summary>
 internal static partial class TennisStand
 {
-    private const int SteadyFrames = 3; // The new zero is known before the head is measured from it.
-    private const int MostRecentres = 10; // In one stay. More than that isn't you, but a zero that doesn't hold still.
-
     private static readonly HookGuard Guard = new("standing at the table tennis table");
     private static readonly NewPlace Asked = new();
+    private static readonly RecentreWatch Recentre = new();
+    private static readonly RiseWatch Rise = new();
+    private static readonly HeightWatch Wrong = new();
 
     private static SubRoot _ship;
     private static Transform _shipRoot, _standIn;
@@ -31,9 +31,10 @@ internal static partial class TennisStand
     private static float _aside;                // Where ahead is in your room, in degrees from SteamVR's ahead. See TakePlace.
     private static Vector2 _stepping;
     private static int _stepped;
-    private static float _tableHeight;
-    private static TennisSteam.Zero _zero;
-    private static int _zeroChangedAt, _recentres;
+    private static float _eyes = TableEyes.Standing / 100f; // How high your eyes shall be over the floor, in metres.
+    private static bool _isSitting;
+    private static float _footing;              // How high the rig is for that.
+    private static int _watched;
     private static Vector3 _standInBefore;
     private static float _facingBefore;
 
@@ -55,26 +56,11 @@ internal static partial class TennisStand
     /// <summary>"Stand here" was pressed and waits for the trigger, which means nothing else until then.</summary>
     public static bool IsTurning => Asked.IsOpen;
 
-    /// <summary>The setting, in metres. Raises the table by lowering you, in a blink.</summary>
-    public static float TableHeight
-    {
-        get => _tableHeight;
-        set
-        {
-            float height = value < -0.2f ? -0.2f : value > 0.2f ? 0.2f : value;
-            if (height == _tableHeight || float.IsNaN(height))
-            {
-                return;
-            }
-            float change = height - _tableHeight;
-            _tableHeight = height;
-            if (IsHeld && _isVr)
-            {
-                Blink();
-                _place.y -= change; // Not measured again: you may be bending down right now.
-            }
-        }
-    }
+    /// <summary>
+    /// How many seconds somebody has to stand still, far from the height that he has chosen, before he is measured again.
+    /// Infinite while a ball is played: then nobody is moved at all.
+    /// </summary>
+    public static float Patience { get; set; } = 3f;
 
     // ---------- Coming and going ----------
 
@@ -101,7 +87,12 @@ internal static partial class TennisStand
             }
             _wasInSession = ShipHome.InSession;
             _wasConnected = false;
-            _recentres = 0;
+            _eyes = TableEyes.Metres;
+            _isSitting = TableEyes.IsSitting;
+            _eyesAt = float.NaN;
+            _raised = 0f;
+            Patience = 3f;
+            Recentre.Restart();
             _ship = ship;
             _shipRoot = ship.transform;
             _standIn = _wasInSession ? NitroxBridge.Tennis.StandIn : null;
@@ -244,15 +235,11 @@ internal static partial class TennisStand
     /// </summary>
     internal static void TakePlace()
     {
-        if (Asked.IsOpen && TryHead(out _, out Quaternion head)
-            && Asked.Step(HasGuest ? _guest.IsTriggerHeld : TennisHands.IsTriggerDown, IsLocked && StandSums.LooksAhead(head)))
+        if (Asked.IsOpen && TryHead(out Vector3 head, out Quaternion looks)
+            && Asked.Step(HasGuest ? _guest.IsTriggerHeld : TennisHands.IsTriggerDown, IsLocked && StandSums.LooksAhead(looks)))
         {
-            _zero = TennisSteam.ReadZero();
-            _aside = StandSums.Heading(head);
-            if (HasGuest)
-            {
-                RememberSpot();
-            }
+            _aside = StandSums.Heading(looks);
+            _spot = HallSums.Ground(InShip(head));
             Put();
         }
     }
@@ -269,18 +256,9 @@ internal static partial class TennisStand
         _stepping = Vector2.zero;
         if (_isVr && TryHead(out Vector3 head, out _))
         {
-            TennisSteam.Zero zero = TennisSteam.ReadZero();
-            if (!zero.IsSame(_zero))
-            {
-                _aside = 0f; // Re-centred, so SteamVR's ahead is yours again.
-            }
-            _zero = zero;
-            _zeroChangedAt = 0;
+            Measure(head);
             _way = StandSums.Turn(StandSums.Yaw(_isLeft) - _aside);
-            float height = StandSums.Height(_zero.IsKnown ? _zero.Y : float.NaN, head.y, _tableHeight);
-            _place = StandSums.RigFor(StandSums.Spot(_isLeft), head, _way, height);
-            Plugin.Verbose($"Table tennis: SteamVR's zero is {_zero.Y:0.00} m over the floor and your head {head.y:0.00} m "
-                + $"over that, so you stand at {_place.y:0.00}.");
+            _place = StandSums.RigFor(StandSums.Spot(_isLeft), head, _way, _footing);
             Nail();
         }
         else if (!_isVr)
@@ -288,6 +266,16 @@ internal static partial class TennisStand
             _place = StandSums.Spot(_isLeft);
         }
         MoveBody();
+    }
+
+    /// <summary>Your eyes are as high as you have chosen, whatever SteamVR says about the floor and however you stand now.</summary>
+    private static void Measure(Vector3 head)
+    {
+        _footing = StandSums.Height(head.y, _eyes);
+        Recentre.Settle(TennisSteam.ReadZero());
+        Rise.Start(Time.unscaledTime, head.y);
+        Wrong.Restart();
+        Plugin.Verbose($"At the table: your head is {head.y:0.00} m over SteamVR's zero, and your eyes are now {_eyes:0.00} m over the floor.");
     }
 
     private static void Blink()
@@ -374,32 +362,126 @@ internal static partial class TennisStand
     }
 
     /// <summary>
-    /// After a re-centre SteamVR measures from another place and another height. Left alone, you would hang in the air or
-    /// stand beside the table, so you are put at your place again.
+    /// Once a picture. After a re-centre SteamVR measures from another place and another height. Left alone, you would hang
+    /// in the air or stand beside the table, so you are put at your place again. And whatever else has gone wrong with your
+    /// height is found here, too.
     /// </summary>
-    private static void WatchZero()
+    private static void WatchHead()
     {
-        if (!_isVr || !_zero.IsKnown || _recentres >= MostRecentres)
+        if (!_isVr || !_isPlaced || _watched == Time.frameCount || !TryHead(out Vector3 head, out Quaternion looks))
         {
             return;
         }
-        if (TennisSteam.ReadZero().IsSame(_zero))
+        _watched = Time.frameCount;
+        float now = Time.unscaledTime;
+        HeadJump jump = Recentre.Step(now, TennisSteam.ReadZero(), head, StandSums.Heading(looks), out bool isSeen);
+        if (isSeen)
         {
-            _zeroChangedAt = 0;
-            if (HasGuest)
+            Blink(); // At once. The picture is dark until you stand right again.
+        }
+        if (jump != HeadJump.None)
+        {
+            PutRight(jump, head);
+            return;
+        }
+        if (Recentre.IsOpen)
+        {
+            return; // Nothing that is measured now would be true.
+        }
+        _spot = HallSums.Ground(InShip(head));
+        bool isUpright = StandSums.IsUpright(looks), mayMove = !float.IsInfinity(Patience);
+        float rise = Rise.Step(now, head.y, isUpright, mayMove);
+        if (rise > 0f)
+        {
+            Plugin.Verbose($"At the table: you have stood up by {rise:0.00} m.");
+            SetFooting(_footing - rise);
+        }
+        float stands = _place.y - _raised; // Where the rig really is, not where it should be.
+        if (rise <= 0f && IsLocked && float.IsNaN(_eyesAt) && Wrong.Step(now, head, isUpright, stands - StandSums.Height(head.y, _eyes), Patience))
+        {
+            HandLog.Say("height", $"At the table your eyes were {stands + head.y - StandSums.Floor:0.00} m over the floor instead of {_eyes:0.00} m. Put right.");
+            _footing = stands;
+            MeasureAgain(head);
+        }
+    }
+
+    private static void PutRight(HeadJump jump, Vector3 head)
+    {
+        HandLog.Say("height", jump == HeadJump.Recentred ? "The room was centred anew at the table. Put right." : "The headset lost its place at the table. Put right.");
+        if (jump == HeadJump.Recentred)
+        {
+            _aside = 0f; // SteamVR's ahead is yours again.
+            Put();
+            return;
+        }
+        // Your room is where it was, so you stay where you were.
+        Blink();
+        Measure(head);
+        _place += HallSums.Over(_spot - HallSums.Ground(InShip(head)));
+        _place.y = float.IsNaN(_eyesAt) ? _footing + _raised : _eyesAt - head.y;
+        Nail();
+        MoveBody();
+    }
+
+    // ---------- How high your eyes are ----------
+
+    /// <summary>What the player has chosen, as soon as it changes.</summary>
+    private static void FollowChoice()
+    {
+        float eyes = TableEyes.Metres, change = eyes - _eyes;
+        bool hasSat = TableEyes.IsSitting != _isSitting;
+        _eyes = eyes;
+        _isSitting = TableEyes.IsSitting;
+        if (!_isVr || !_isPlaced)
+        {
+            return;
+        }
+        if (hasSat && TryHead(out Vector3 head, out _))
+        {
+            MeasureAgain(head);
+            if (float.IsNaN(_eyesAt)) // Otherwise the view stays, as when you lie on the pool table.
             {
-                RememberSpot();
+                TennisPanel.Raise(change);
             }
         }
-        else if (_zeroChangedAt == 0)
+        else if (change != 0f)
         {
-            _zeroChangedAt = Time.frameCount;
+            _footing += change; // Not measured again: you may be bending down right now.
+            _eyesAt += change;
+            Raise(change);
+            TennisPanel.Raise(change);
         }
-        else if (Time.frameCount - _zeroChangedAt >= SteadyFrames)
+    }
+
+    private static void MeasureAgain(Vector3 head)
+    {
+        float before = _footing;
+        Measure(head);
+        float footing = _footing;
+        _footing = before;
+        SetFooting(footing);
+    }
+
+    /// <summary>In a blink. A "Low" view stays where it is, and comes back to this height later.</summary>
+    private static void SetFooting(float footing)
+    {
+        float change = footing - _footing;
+        _footing = footing;
+        if (float.IsNaN(_eyesAt))
         {
-            _recentres++;
-            Put();
+            Raise(change);
         }
+    }
+
+    private static void Raise(float metres)
+    {
+        if (metres == 0f)
+        {
+            return;
+        }
+        Blink();
+        _place.y += metres;
+        Nail();
     }
 
     // ---------- The walking copy, and what friends see ----------

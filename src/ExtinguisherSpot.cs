@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -15,7 +16,7 @@ namespace HundoBuddy;
 /// Your hand is still at the bracket then, and its grip is also for running. So the bottle isn't hung back until that
 /// hand was away from the bracket once.
 /// </summary>
-internal sealed class ExtinguisherSpot : HandSpot
+internal sealed class ExtinguisherSpot : ShipSpot
 {
     private const float Margin = 0.12f, PullOff = 0.10f, Lost = 0.6f; // Metres.
     private const float ArrivesWithin = 3f; // Seconds. The game loads the bottle first.
@@ -39,7 +40,7 @@ internal sealed class ExtinguisherSpot : HandSpot
         _on = on;
     }
 
-    public static void Add(SubRoot ship, List<HandSpot> spots, ConfigEntry<bool> on)
+    public static void Add(SubRoot ship, List<ShipSpot> spots, ConfigEntry<bool> on)
     {
         foreach (FireExtinguisherHolder holder in ship.GetComponentsInChildren<FireExtinguisherHolder>(true))
         {
@@ -50,7 +51,23 @@ internal sealed class ExtinguisherSpot : HandSpot
         }
     }
 
+    public override string Name => "extinguisher";
+
+    public override string Hint(int hand, out string key)
+    {
+        key = _holder.hasTank ? "extinguisher" : "extinguisher-back";
+        return (_holder.hasTank ? "Close your grip and pull it off," : "Close your grip to hang it up,") + OrPoint;
+    }
+
+    public override string Doing(int hand, out string key)
+    {
+        key = "extinguisher-pull";
+        return "Pull it off.";
+    }
+
     public override float Distance(Vector3 palm) => _box.Distance(palm, Margin);
+
+    public override float Outside(Vector3 palm) => Math.Max(0f, _box.Distance(palm, float.MaxValue) - Margin);
 
     public override bool Ready(int hand) => _on.Value && _holder.isActiveAndEnabled && (_holder.hasTank || Brings(hand));
 
@@ -77,6 +94,7 @@ internal sealed class ExtinguisherSpot : HandSpot
         {
             Firm(hand);
         }
+        Note(hand, _holder.hasTank ? "hung up" : "refused");
         return false;
     }
 
@@ -94,7 +112,9 @@ internal sealed class ExtinguisherSpot : HandSpot
         {
             return true;
         }
-        if (Inventory.main.HasRoomFor(TechType.FireExtinguisher))
+        bool fits = Inventory.main.HasRoomFor(TechType.FireExtinguisher);
+        Note(hand, fits ? "pulled off" : "refused, the bag is full");
+        if (fits)
         {
             Expect();
             Firm(hand);
@@ -104,9 +124,7 @@ internal sealed class ExtinguisherSpot : HandSpot
         return false;
     }
 
-    public override void LetGo(int hand, Vector3 palm, bool opened)
-    {
-    }
+    public override void LetGo(int hand, Vector3 palm, bool opened) => Note(hand, "let go before it came off");
 
     private static void Expect()
     {

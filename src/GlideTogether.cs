@@ -6,8 +6,8 @@ using UnityEngine;
 namespace HundoBuddy;
 
 /// <summary>
-/// A friend's Seaglide: its motor, trail and torch, and holding on to be pulled along. Also how your own feels and
-/// steers in VR.
+/// A friend's Seaglide: its motor, trail and torch, and holding on to be pulled along. Also how your own is driven in VR:
+/// the trigger is in GlideThrottle, the way it goes in GlideSteer, and how it lies in your hand in GlideHold.
 ///
 /// This part looks after your own Seaglide for the others: it says when your motor runs and your map is on, and tells
 /// somebody new what is in your hand. Nitrox only says that at the moment you draw it, and the server doesn't keep it,
@@ -18,9 +18,9 @@ internal static class GlideTogether
     private const float TellEvery = 0.2f;    // Seconds between two messages at least.
     private const float AfterHello = 2f;     // Their game answers a little before it has everything in place.
     private const float AfterArrival = 3f;
+    private const float ExplainAfter = 1f;   // Seconds in your hand, so not while you only look through your tools.
 
     public static ConfigEntry<bool> HearFriends, FeelMotor, HoldOn;
-    public static ConfigEntry<GlideSteering> Steering;
 
     private static AccessTools.FieldRef<Seaglide, bool> _runs;
     private static AccessTools.FieldRef<VehicleInterface_MapController, MiniWorld> _map;
@@ -28,7 +28,8 @@ internal static class GlideTogether
     private static Pickupable _heldItem;
     private static VehicleInterface_MapController _heldMap;
     private static byte _told;
-    private static float _nextTell, _introduceAt = float.PositiveInfinity;
+    private static float _nextTell, _introduceAt = float.PositiveInfinity, _heldFor;
+    private static bool _explained;
 
     public static void Bind(ConfigFile config)
     {
@@ -36,10 +37,9 @@ internal static class GlideTogether
             "Hear the motor of a friend's Seaglide when they come near. It gets louder the closer they are.");
         FeelMotor = config.Bind("Seaglide", "FeelMotor", true,
             "In VR, feel the Seaglide's motor softly in your hand while it speeds up. It fades out when you keep going. Two short ticks every ten seconds mean the battery is nearly empty.");
-        Steering = config.Bind("Seaglide", "Steering", GlideSteering.Head,
-            "Where the Seaglide takes you in VR. Head: where you look. Nose: where you point the Seaglide, so you can look around freely. Halfway: between the two.");
+        GlideSteer.Bind(config);
         HoldOn = config.Bind("Seaglide", "HoldOnToFriends", true,
-            "In VR, close your empty hand on the back or shoulder of a friend with a Seaglide, and they pull you along. Open your hand to let go.");
+            "In VR, hold on to a friend with a Seaglide, and it pulls you along. Open your hand to let go.");
     }
 
     public static void Register()
@@ -58,6 +58,7 @@ internal static class GlideTogether
         GlideTow.Register();
         if (Hooks.SubmersedVr)
         {
+            GlideThrottle.Register();
             GlideSteer.Register();
         }
         HandSync.PeerFound += () => _introduceAt = Time.unscaledTime + AfterHello;
@@ -71,6 +72,12 @@ internal static class GlideTogether
             _introduceAt = now + AfterArrival;
         }
         Seaglide mine = Held();
+        if (Hooks.SubmersedVr)
+        {
+            GlideHold.Tick(mine);
+            GlideSteer.Tick(mine, now);
+            Explain(mine);
+        }
         TorchOwner.Tick(mine, now);
         GlideFeel.Tick(mine, mine && _runs != null && _runs(mine), now);
         GlideTow.Tick(now);
@@ -83,6 +90,21 @@ internal static class GlideTogether
         if (state != _told && now >= _nextTell)
         {
             TellMotor(state, now);
+        }
+    }
+
+    /// <summary>What its buttons do, the first time you hold it in a session. Not for ever: by then you know.</summary>
+    private static void Explain(Seaglide mine)
+    {
+        _heldFor = mine ? _heldFor + Time.deltaTime : 0f;
+        if (_explained || _heldFor < ExplainAfter)
+        {
+            return;
+        }
+        _explained = true;
+        if (HandHint.Count("glide-first", 6))
+        {
+            GameMessages.Show($"Right trigger: go, where you {(GlideSteer.ByHand ? "point it" : "look")}. A: light. Hold A: map.");
         }
     }
 
@@ -148,6 +170,9 @@ internal static class GlideTogether
         TorchOwner.Reset();
         GlideFeel.Reset();
         GlideTow.Reset();
+        GlideThrottle.Reset();
+        GlideSteer.Reset();
+        _explained = false;
         _told = 0;
         _introduceAt = float.PositiveInfinity;
     }

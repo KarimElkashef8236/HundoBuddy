@@ -365,7 +365,8 @@ internal static class TorchClip
     /// <summary>The left trigger presses what the pointer is on. Only when that is nothing, it is the switch.</summary>
     private static bool MaySwitch(Player player)
     {
-        if (!HelmControls.HandsFree() || player.guiHand.GetActiveTarget() || Inventory.main.GetHeldTool() is BuilderTool)
+        if (!HelmControls.HandsFree() || player.guiHand.GetActiveTarget() || ButtonReferee.OnOurs || ButtonReferee.ScreenInReach()
+            || Inventory.main.GetHeldTool() is BuilderTool)
         {
             return false;
         }

@@ -110,6 +110,14 @@ internal sealed class TubeSource : RadioSource
         }
     }
 
+    public override void Back()
+    {
+        if (IsOffered)
+        {
+            _set.Back();
+        }
+    }
+
     public override string[] Question => _set.Asks ? _set.Question(Friend()) : null;
 
     public override void Answer(bool isYes)

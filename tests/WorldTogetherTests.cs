@@ -193,6 +193,9 @@ internal static class WorldTogetherTests
     {
         Check("air: nobody gives their last 10 seconds", SharedAir.ToOffer(10f) == 0f && SharedAir.ToOffer(3f) == 0f && SharedAir.ToOffer(11f) == 1f && SharedAir.ToOffer(200f) == 2.5f);
         Check("air: a friend who has enough takes none", SharedAir.ToTake(40f, 75f, 200f, 2.5f, false) == 0f);
+        Check("air: a tank that is less than half full counts as not enough", SharedAir.ToTake(37f, 75f, 200f, 2.5f, false) == 2.5f
+            && SharedAir.ToTake(38f, 75f, 200f, 2.5f, false) == 0f);
+        Check("air: you read what is in both tanks", SharedAir.Tanks(84.4f, 30.6f, "Ben") == " You 84 s, Ben 31 s." && SharedAir.Tanks(84.4f, 0f, "Ben") == " You 84 s.");
         Check("air: a friend without any gets it", SharedAir.ToTake(0f, 45f, 60f, 2.5f, false) == 2.5f);
         Check("air: it goes on once it has begun", SharedAir.ToTake(40f, 75f, 200f, 2.5f, true) == 2.5f);
         Check("air: not more than fits in the tank", SharedAir.ToTake(44f, 45f, 200f, 2.5f, true) == 1f && SharedAir.ToTake(45f, 45f, 200f, 2.5f, true) == 0f);

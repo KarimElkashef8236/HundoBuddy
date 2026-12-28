@@ -8,16 +8,15 @@ using UnityEngine.EventSystems;
 namespace HundoBuddy;
 
 /// <summary>
-/// The Seaglide's map and torch: each on its own button, and a map that can be read in a headset.
+/// The Seaglide's map and torch, both on one button in VR, and a map that can be read in a headset.
 ///
 /// The game has one switch for "you want the map" and "the map can be shown here". It turns that off above water, aboard
 /// and without a battery, so your choice was lost each time. Every Seaglide in the world also reads your buttons, whoever
 /// holds it. And SubmersedVR has two of the game's buttons on A: "take" and the map, so every pickup switched the map.
-/// A and the trigger also press the buttons on screens.
 ///
-/// Here the wish is kept apart from whether it is possible, only the Seaglide in your own hand listens, and in VR it is
-/// decided once a frame what a press is for: you point at something you can use, or you don't. One press never does two
-/// things.
+/// Here the wish is kept apart from whether it is possible, and only the Seaglide in your own hand listens. In VR the
+/// trigger drives it (see GlideThrottle), so a short press of A is the torch and holding A is the map. A press on something
+/// you point at takes that and does nothing here: ButtonReferee has settled it before.
 ///
 /// The torch is in GlideTorch, the map for VR in GlideMapView, GlideMapGround, GlideMapMarks and GlideMapLabels, and the
 /// lamps for the battery in GlideGauge. On a monitor the map stays the game's own. It only keeps its ground for a minute
@@ -25,9 +24,8 @@ namespace HundoBuddy;
 /// </summary>
 internal static class GlideMap
 {
-    internal enum Opening { Button, Always, Raise }
-
-    private const int MaxFailures = 5, Sizes = 3;
+    private const string ButtonsText = "Right trigger: go, A: light, hold A: map";
+    private const int MaxFailures = 5;
     private const float KeepFor = 60f;      // Seconds the game's own ground stays after the map was last seen.
     private const float SaveAfter = 3f;     // Seconds, because writing the settings takes a moment.
 
@@ -37,7 +35,6 @@ internal static class GlideMap
     private static float _gameMapFades = 1.2f;               // Seconds until the game's own map is gone from sight.
 
     private static readonly GlideButton Button = new();
-    private static readonly GlideRaise Raised = new();
     // Each on its own: if the map keeps failing, the game's own takes over, and the buttons still work.
     private static readonly Feature View = new("GlideMapView", ShowView, GlideMapView.GiveUp);
     private static readonly Feature Placing = new("GlideMapPlace", PlaceView, GlideMapView.GiveUp);
@@ -46,9 +43,7 @@ internal static class GlideMap
     private static readonly Feature Gauge = new("GlideGauge", () => GlideGauge.Tick(_held), GlideGauge.GiveUp);
     private static readonly Feature GaugePlacing = new("GlideGaugePlace", () => GlideGauge.Late(_held), GlideGauge.GiveUp);
 
-    private static ConfigEntry<bool> _triggerTakes, _clearMap, _mapOn;
-    private static ConfigEntry<Opening> _opens;
-    private static ConfigEntry<int> _size;
+    private static ConfigEntry<bool> _clearMap, _onMonitor, _inVr;
 
     private static Action<MiniWorld> _place; // MiniWorld.UpdatePosition()
     private static Pickupable _heldItem;
@@ -56,13 +51,12 @@ internal static class GlideMap
     private static VehicleInterface_MapController _map; // The part of it that has the map.
     private static MiniWorld _gameMap;
     private static float _gameMapUsed = -1000f, _lastUnderwater = -1000f, _saveAt;
-    private static bool _wanted = true, _possible, _shown, _lateScheduled;
-    private static int _sizeNow, _failures, _tickedAt = -100;
-    private static string _gameText, _ourText; // The hint about the buttons, without and with what is added to it.
+    private static bool _wanted, _possible, _shown, _started;
+    private static int _failures, _tickedAt = -100;
 
     /// <summary>
-    /// In VR, the buttons are read right after the game has found what you point at, and the torch doesn't read the
-    /// trigger itself. Not when that isn't set up or keeps failing.
+    /// In VR, A is read right after the game has found what you point at, and the torch doesn't read the trigger itself.
+    /// Not when that isn't set up or keeps failing.
     /// </summary>
     public static bool ReadsHand => Hooks.SubmersedVr && Works && Hooks.IsInstalled("GUIHand.OnUpdate");
 
@@ -75,18 +69,13 @@ internal static class GlideMap
 
     public static void Bind(ConfigFile config)
     {
-        _triggerTakes = config.Bind("Seaglide", "TriggerTakes", true,
-            "In VR, the right trigger picks up what you point the Seaglide at. When you point at nothing, it is the torch.");
         _clearMap = config.Bind("Seaglide", "ClearMap", true,
             "In VR, show the Seaglide's map as a steady, clear model of the sea floor with you, your friends, the Cyclops, vehicles "
             + "and beacons on it. Turn off for the game's own map.");
-        _opens = config.Bind("Seaglide", "MapOpens", Opening.Button,
-            "What opens the Seaglide's map. Button: the map button (A in VR). Always: it is always open. "
-            + "Raise: in VR, hold the Seaglide up in front of your face.");
-        _mapOn = config.Bind("Seaglide", "MapOn", true,
-            "Whether the map is switched on. The map button changes this, so you find the map as you left it.");
-        _size = config.Bind("Seaglide", "MapSize", 2, new ConfigDescription(
-            "How big the clear map is: 1, 2 or 3. In VR, hold A to change it.", new AcceptableValueRange<int>(1, Sizes)));
+        _inVr = config.Bind("Seaglide", "MapInVr", false,
+            "VR: whether the Seaglide's map is on. Holding A changes this, so you find the map as you left it.");
+        _onMonitor = config.Bind("Seaglide", "MapOn", true,
+            "Without VR: whether the Seaglide's map is on. The map button changes this, so you find the map as you left it.");
         GlideGauge.Bind(config);
     }
 
@@ -108,13 +97,11 @@ internal static class GlideMap
     public static void Tick()
     {
         _tickedAt = Time.frameCount;
-        if (!_lateScheduled)
+        if (!_started)
         {
-            _lateScheduled = true;
-            _wanted = _mapOn.Value;
-            _sizeNow = Mathf.Clamp(_size.Value, 1, Sizes) - 1;
-            _mapOn.SettingChanged += (_, _) => _wanted = _mapOn.Value;
-            _size.SettingChanged += (_, _) => _sizeNow = Mathf.Clamp(_size.Value, 1, Sizes) - 1;
+            _started = true;
+            _wanted = Setting.Value;
+            Setting.SettingChanged += (_, _) => _wanted = Setting.Value;
             _place = AccessMethod();
             if (Hooks.SubmersedVr)
             {
@@ -132,7 +119,7 @@ internal static class GlideMap
         }
         _possible = _held && player && GlideMapRules.CanShow(_held.HasEnergy(),
             player.currentSub || player.currentEscapePod, now - _lastUnderwater);
-        _shown = _possible && Wanted(now);
+        _shown = _possible && _wanted;
         if (_saveAt > 0f && now >= _saveAt)
         {
             Save();
@@ -144,6 +131,8 @@ internal static class GlideMap
             Gauge.Tick();
         }
     }
+
+    private static ConfigEntry<bool> Setting => Hooks.SubmersedVr ? _inVr : _onMonitor;
 
     private static Action<MiniWorld> AccessMethod()
     {
@@ -161,19 +150,7 @@ internal static class GlideMap
         _heldItem = item;
         _held = item ? item.GetComponent<Seaglide>() : null;
         _map = null; // It reports in by itself, in MapUpdate_Prefix.
-        Raised.Lower();
         Button.Forget(); // Otherwise a press from before would switch the map as soon as you draw the Seaglide.
-    }
-
-    private static bool Wanted(float now)
-    {
-        Camera eyes = MainCamera.camera;
-        if (_opens.Value != Opening.Raise || !Hooks.SubmersedVr || !eyes)
-        {
-            return _opens.Value == Opening.Always || _wanted;
-        }
-        Vector3 away = _held.transform.position - eyes.transform.position;
-        return Raised.Update(now, away.magnitude, Vector3.Angle(eyes.transform.forward, away));
     }
 
     /// <summary>In VR, unless you want the game's own map or ours can't be shown.</summary>
@@ -186,7 +163,7 @@ internal static class GlideMap
         {
             GlideMapView.Closed();
         }
-        GlideMapView.Tick(UsesClearMap ? _map : null, on, _sizeNow);
+        GlideMapView.Tick(UsesClearMap ? _map : null, on);
     }
 
     private static void Late()
@@ -208,9 +185,7 @@ internal static class GlideMap
 
     // ---------- Buttons ----------
 
-    /// <summary>
-    /// GUIHand.OnUpdate() finds what you point at and lets A take it. Right after that it is clear what a press is for.
-    /// </summary>
+    /// <summary>GUIHand.OnUpdate() lets A take what you point at. Right after that it is clear what a press was for.</summary>
     internal static void HandUpdate_Postfix(GUIHand __instance)
     {
         if (!_held || !ReadsHand)
@@ -222,46 +197,27 @@ internal static class GlideMap
             Player player = __instance.player;
             bool free = player && player.IsFreeToInteract() && AvatarInputHandler.main && AvatarInputHandler.main.IsEnabled()
                         && !player.GetPDA().isInUse;
-            // Not from HelmInput. Aboard, it misses a pull that had to wait in case it became a fist (see FistTrigger).
-            bool trigger = GameInput.GetButtonDown(GameInput.Button.RightHand);
-            bool a = GameInput.GetButtonHeld(GameInput.Button.AltTool);
-            bool pressed = (trigger || a) && free, onScreen = pressed && PointsAtScreen();
-            IHandTarget target = pressed ? PointedAt(__instance) : null;
-            if (trigger)
+            // The game hears nothing of an A that takes, opens or presses something.
+            switch (Button.Update(Time.unscaledTime, GameInput.GetButtonHeld(GameInput.Button.AltTool), free))
             {
-                // A cuddlefish is told to stay or to follow with the trigger, and looks for that itself.
-                Trigger(__instance, _triggerTakes.Value && IsForTaking(target), onScreen || target is CuteFishHandTarget);
-            }
-            bool mayStart = free && _possible && target == null && !onScreen;
-            GlideButton.Step step = Button.Update(Time.unscaledTime, a, mayStart, free && _possible);
-            if (step == GlideButton.Step.Long)
-            {
-                NextSize();
-            }
-            else if (step == GlideButton.Step.Short && _opens.Value == Opening.Button)
-            {
-                Switch(!_wanted);
-                Haptics.Buzz(Haptics.Hand.Right, 0.03f, 90f, 0.25f);
+                case GlideButton.Step.Short:
+                    GlideTorch.Switch(_held);
+                    break;
+                case GlideButton.Step.Long when _possible:
+                    Switch(!_wanted);
+                    Haptics.Buzz(Haptics.Hand.Right, 0.06f, 60f, 0.4f);
+                    break;
+                case GlideButton.Step.Long when !_held.HasEnergy():
+                    GlideThrottle.SayEmpty();
+                    break;
+                case GlideButton.Step.Long:
+                    GlideThrottle.Refuse("glide-map", "The Seaglide's map only works under water.");
+                    break;
             }
         }
         catch (Exception e)
         {
             Failed("reading its buttons", e);
-        }
-    }
-
-    /// <param name="canTake">Whether you point at something you can take.</param>
-    /// <param name="answers">Whether what you point at reacts to the trigger by itself.</param>
-    private static void Trigger(GUIHand hand, bool canTake, bool answers)
-    {
-        switch (GlideMapRules.Trigger(canTake, GameInput.GetButtonDown(GameInput.Button.LeftHand), answers))
-        {
-            case GlideMapRules.TriggerDoes.Take:
-                GUIHand.Send(hand.GetActiveTarget(), HandTargetEventType.Click, hand);
-                break;
-            case GlideMapRules.TriggerDoes.Torch:
-                GlideTorch.Press(_held);
-                break;
         }
     }
 
@@ -282,30 +238,33 @@ internal static class GlideMap
     /// Whether the laser is on a button of a screen. A and the trigger press that as well, at the end of the frame. This
     /// goes by the same rules as FPSInputModule.ProcessMousePress(...).
     /// </summary>
-    internal static bool PointsAtScreen()
+    internal static bool PointsAtScreen() => PointsAtScreen(out _, out _);
+
+    /// <param name="far">Metres to a screen that isn't a menu, so nothing has to be opened first. 0: it is one, or there is none.</param>
+    /// <param name="part">What the laser is on.</param>
+    internal static bool PointsAtScreen(out float far, out GameObject part)
     {
+        far = 0f;
+        part = null;
         FPSInputModule laser = FPSInputModule.current;
         if (!laser)
         {
             return false;
         }
         laser.GetPointerDataFromInputModule(out PointerEventData pointer); // What it returns only says whether that is new.
-        GameObject part = pointer.pointerCurrentRaycast.gameObject;
+        part = pointer.pointerCurrentRaycast.gameObject;
         if (!part)
         {
             return false;
         }
         uGUI_InputGroup menu = part.GetComponentInParent<uGUI_InputGroup>();
-        return menu ? menu.IsAcceptedToOpenWithButton(PointerEventData.InputButton.Left)
-            : ExecuteEvents.GetEventHandler<IPointerDownHandler>(part)
-              || ExecuteEvents.GetEventHandler<IPointerClickHandler>(part);
+        if (menu)
+        {
+            return menu.IsAcceptedToOpenWithButton(PointerEventData.InputButton.Left);
+        }
+        far = pointer.pointerCurrentRaycast.distance;
+        return ExecuteEvents.GetEventHandler<IPointerDownHandler>(part) || ExecuteEvents.GetEventHandler<IPointerClickHandler>(part);
     }
-
-    /// <summary>
-    /// Things you collect. Not hatches or vehicles: you would board the ship while you only wanted light in front of it.
-    /// </summary>
-    private static bool IsForTaking(IHandTarget target) =>
-        target is Pickupable || target is BreakableResource || (target is PickPrefab plant && !plant.GetPickedState());
 
     private static void Switch(bool on)
     {
@@ -313,34 +272,10 @@ internal static class GlideMap
         _saveAt = Time.unscaledTime + SaveAfter;
     }
 
-    /// <summary>Holding A: the next size. On a map that is off, it is switched on first.</summary>
-    private static void NextSize()
-    {
-        if (!_shown)
-        {
-            if (_opens.Value != Opening.Button)
-            {
-                return;
-            }
-            Switch(true);
-        }
-        else if (UsesClearMap)
-        {
-            _sizeNow = (_sizeNow + 1) % Sizes;
-            _saveAt = Time.unscaledTime + SaveAfter;
-        }
-        else
-        {
-            return;
-        }
-        Haptics.Buzz(Haptics.Hand.Right, 0.06f, 60f, 0.4f);
-    }
-
     private static void Save()
     {
         _saveAt = 0f;
-        _mapOn.Value = _wanted;
-        _size.Value = _sizeNow + 1;
+        Setting.Value = _wanted;
     }
 
     // ---------- The game's own map ----------
@@ -372,8 +307,7 @@ internal static class GlideMap
             {
                 _map = __instance;
                 _gameMap = ___miniWorld;
-                if (!ReadsHand && _possible && _opens.Value != Opening.Always && AvatarInputHandler.main.IsEnabled()
-                    && GameInput.GetButtonDown(GameInput.Button.AltTool))
+                if (!ReadsHand && _possible && AvatarInputHandler.main.IsEnabled() && GameInput.GetButtonDown(GameInput.Button.AltTool))
                 {
                     Switch(!_wanted);
                 }
@@ -443,19 +377,13 @@ internal static class GlideMap
         }
     }
 
-    /// <summary>Seaglide.GetCustomUseText() names the two buttons. This adds what holding the second one does.</summary>
+    /// <summary>Seaglide.GetCustomUseText() names the buttons, but in VR as they would be on a gamepad.</summary>
     internal static void UseText_Postfix(ref string __result)
     {
-        if (!ReadsHand || !UsesClearMap || string.IsNullOrEmpty(__result))
+        if (ReadsHand)
         {
-            return;
+            __result = ButtonsText;
         }
-        if (!ReferenceEquals(__result, _gameText)) // The game keeps it until a button is changed.
-        {
-            _gameText = __result;
-            _ourText = __result + ", hold for its size";
-        }
-        __result = _ourText;
     }
 
     private static void Failed(string what, Exception e)
@@ -475,7 +403,6 @@ internal static class GlideMap
         GlideMapView.Reset();
         GlideGauge.Reset();
         GlideTorch.Reset();
-        Raised.Lower();
         _heldItem = null;
         _held = null;
         _map = null;

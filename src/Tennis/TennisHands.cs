@@ -14,7 +14,11 @@ internal static class TennisHands
     private static readonly MenuHold MenuButton = new();
     private static readonly GripTuning Tuning = new();
 
+    private static readonly OtherHandTake Other = new();
+
     private static bool _isLeft, _isTuning, _hasStarted, _trigger, _triggerWent, _menuWent;
+    private static bool _isFreeStale, _isBatStale; // What that hand holds was closed before it became this hand.
+    private static HandWish _wish;
     private static BatGrip _fist = BatGrip.Start(false), _start = _fist, _grip = _start; // In a fist, as it starts, and as it is.
     private static bool _isPen;
     private const string PenMark = " pen";
@@ -55,6 +59,7 @@ internal static class TennisHands
             _grip = _start = _fist;
             Plugin.Log.LogInfo($"Table tennis with {Driver}: the bat is in the {(value ? "left" : "right")} hand, at {from}.");
             Restart();
+            _isFreeStale = _isBatStale = true;
         }
     }
 
@@ -95,6 +100,9 @@ internal static class TennisHands
 
     /// <summary>The free hand's trigger went down with the last picture. True for one frame.</summary>
     public static bool FreeTriggerDown => _triggerWent && IsNew;
+
+    /// <summary>What the free hand wants at the bat's handle. True for one frame.</summary>
+    internal static HandWish Wish => IsNew ? _wish : HandWish.None;
 
     /// <summary>
     /// The trigger of the hand that presses the panel is pulled right now, whatever it means. The other one is often held
@@ -155,6 +163,8 @@ internal static class TennisHands
         Palm.Restart();
         Free.Restart(FreeHandOf().IsTracked);
         Tuning.Restart();
+        Other.Restart();
+        _wish = HandWish.None;
         _isTuning = _trigger = _triggerWent = _menuWent = false;
         MenuButton.Step(false, false, false, 0);
         if (!_hasStarted && !TennisStand.HasGuest)
@@ -173,7 +183,9 @@ internal static class TennisHands
         _frame = Time.frameCount;
         TennisSteam.Controller bat = BatHandOf(), free = FreeHandOf();
         bool isFreeSeen = free.IsTracked, hasBat = bat.IsTracked;
-        ReadButtons(free, isFreeSeen, seconds);
+        bool isGripping = isFreeSeen && HelmWheelInput.Ready() && HelmWheelInput.Closed(_isLeft ? 1 : 0);
+        ReadButtons(free, isFreeSeen, isGripping, seconds);
+        _wish = HandWish.None;
         if (!TennisStand.TryToTable(out ToTable table) || bat.Place == null || free.Place == null)
         {
             input.Bat.Way = Rot.None; // Somebody may draw it, and a turning of four zeros is an error for Unity.
@@ -184,8 +196,7 @@ internal static class TennisHands
         if (_isTuning)
         {
             Quaternion back = BatGrip.Back(batWay);
-            bool isClosed = hasBat && isFreeSeen && HelmWheelInput.Ready() && HelmWheelInput.Closed(_isLeft ? 1 : 0);
-            _grip = Tuning.Step(_grip, _start, isClosed, back * (freePlace - batPlace), back * freeWay);
+            _grip = Tuning.Step(_grip, _start, hasBat && isGripping, back * (freePlace - batPlace), back * freeWay);
         }
         Vector3 blade = batWay * _grip.Blade;
         input.Bat = new RawBat
@@ -196,15 +207,22 @@ internal static class TennisHands
             ReportedSpeed = TennisAxes.ToCourt(table.Direction(batSpeed + Vector3.Cross(batTurning, blade))),
             ReportedTurning = TennisAxes.ToCourt(table.Direction(batTurning)),
         };
-        input.BatTrigger = IsPulled(bat) && !TennisStand.IsTurning;
-        ReadPalm(table, freePlace, freeWay, isFreeSeen, shown, ref input.Hand);
+        _isBatStale &= IsPulled(bat);
+        input.BatTrigger = IsPulled(bat) && !_isBatStale && !TennisStand.IsTurning;
+        Vector3 palm = ReadPalm(table, freePlace, freeWay, isFreeSeen, shown, ref input.Hand);
+        input.Hand.IsGripping = isGripping && !_isTuning && !_isFreeStale;
+        // To the whole bat: two controllers touch before the palms are 10 cm apart, so many take it by the blade or by its end.
+        float away = hasBat && isFreeSeen ? OtherHandTake.Distance(palm, batPlace + batWay * _grip.HandleEnd, batPlace + blade) : float.NaN;
+        float speed = Math.Max(batSpeed.magnitude, (float)input.Hand.Speed.Len);
+        _wish = Other.Step(now, away, speed, isGripping, TennisStand.IsLocked && !_isTuning && !TennisStand.IsTurning);
         if (DoesBatPress)
         {
             _press = table.Point(batPlace + batWay * _grip.HandleEnd);
         }
     }
 
-    private static void ReadPalm(in ToTable table, Vector3 place, Quaternion way, bool isSeen, double shown, ref FreeHand hand)
+    /// <returns>The palm in SteamVR's axes.</returns>
+    private static Vector3 ReadPalm(in ToTable table, Vector3 place, Quaternion way, bool isSeen, double shown, ref FreeHand hand)
     {
         BatGrip fist = BatGrip.Start(!_isLeft); // Its controller lies in the free hand as the other one does.
         Vector3 up = BatGrip.Palm(!_isLeft), thumb = fist.Way * new Vector3(0f, 1f, 0f);
@@ -220,8 +238,8 @@ internal static class TennisHands
         hand.Speed = TennisAxes.ToCourt(isSeen ? Palm.Step(shown, at) : Vector3.zero);
         hand.IsTracked = isSeen;
         hand.IsClosed = _trigger;
-        hand.IsGripping = isSeen && !_isTuning && HelmWheelInput.Ready() && HelmWheelInput.Closed(_isLeft ? 1 : 0);
         _press = table.Point(palm + open * new Vector3(_isLeft ? tip.x : -tip.x, tip.y, tip.z));
+        return palm;
     }
 
     /// <summary>
@@ -246,10 +264,12 @@ internal static class TennisHands
     /// <summary>Which hand has a guest's cue: it can't go to the ear for the radio, and the other one can.</summary>
     internal static void Hold(bool isLeft) => _isLeft = isLeft;
 
-    private static void ReadButtons(TennisSteam.Controller free, bool isFreeSeen, double seconds)
+    private static void ReadButtons(TennisSteam.Controller free, bool isFreeSeen, bool isGripping, double seconds)
     {
         Free.Step(isFreeSeen, seconds);
-        bool trigger = IsPulled(free) && !TennisStand.IsTurning; // Then it says where you want to stand, and nothing else.
+        // A hand that has just given the bat away is still closed, and doesn't want a ball with that.
+        _isFreeStale &= isGripping || IsPulled(free);
+        bool trigger = IsPulled(free) && !_isFreeStale && !TennisStand.IsTurning; // Then it says where you want to stand, and nothing else.
         _triggerWent = trigger && !_trigger;
         _trigger = trigger;
         CountMenu(seconds);

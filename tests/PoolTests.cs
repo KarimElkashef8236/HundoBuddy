@@ -13,6 +13,7 @@ internal static class PoolTests
     {
         PoolPhysicsTests.Run, PoolCueTests.Run, PoolFaultTests.Run, PoolCushionTests.Run, PoolRunTests.Run, PoolTouchTests.Run, PoolTableTests.Run, PoolRefereeTests.Run,
         PoolPracticeTests.Run, ShotLogTests.Run,
+        PoolCalmTests.Run, PoolCalmTests.Strokes, PoolCalmTests.Strong,
         PoolSightTests.Run, PoolStrokeTests.Run, PoolButtTests.Run, PoolPushTests.Run, CueChoiceTests.Run, PoolAcceptanceTests.Run, PoolAidsTests.Run, PoolRobotTests.Run,
         PoolMatchTests.Run, PoolCodecTests.Run,
         PoolTalkTests.Run, PoolTwoPlayers.Run, PoolLookTests.Run, PoolGloveTests.Run, PoolDroneTests.Run, PoolPagesTests.Run, PoolWordsTests.Run, PoolHearingTests.Run,

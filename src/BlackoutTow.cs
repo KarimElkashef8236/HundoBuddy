@@ -8,8 +8,9 @@ namespace HundoBuddy;
 /// <summary>
 /// You have passed out, and a friend has you by the arm. Your own game moves you, because in Nitrox nobody else can.
 ///
-/// In the water you are pulled in the way GlideTow does it: only the speed of your swimming changes, once per physics
-/// step, so rocks and hulls still stop you. Indoors that would leave you at the first corner, as walking needs a
+/// In the water you go where their hand goes, see FriendHeld. An older HundoBuddy doesn't say where its player's hand is.
+/// Then you are pulled in the way GlideTow does it: only the speed of your swimming changes, once per physics step, so
+/// rocks and hulls still stop you. Indoors that would leave you at the first corner, as walking needs a
 /// direction and a free way. So there you follow the very path your friend has walked, a step behind. Where they went
 /// through a hatch or changed the ship, you are put next to them: in the dark, with nothing to see.
 ///
@@ -282,7 +283,7 @@ internal static class BlackoutTow
     // Postfix on UnderwaterMotor.UpdateMove(), one physics step of your own swimming, after everything else that changes it.
     public static void Move_Postfix(UnderwaterMotor __instance, ref Vector3 __result)
     {
-        if (!_pulls || !_body || !Guard.On)
+        if (!_pulls || !_body || !Guard.On || FriendHoldMotor.Moves)
         {
             return;
         }

@@ -1,4 +1,5 @@
 using System;
+using HundoBuddy.Halls;
 using HundoBuddy.Tennis;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -120,9 +121,9 @@ internal static class VoiceButton
 
     /// <summary>
     /// Whether this hand has something else to do. A game of table tennis takes both, but the one without the bat may
-    /// still go to the ear. The bat's own one can't, or a wide swing would open the microphone.
+    /// still go to the ear. The bat's own one can't, or a wide swing would open the microphone. Who only watches has no bat.
     /// </summary>
-    internal static bool IsTaken(int hand) => TennisStand.IsLocked && (hand == 0) != TennisHands.IsLeft
+    internal static bool IsTaken(int hand) => TennisStand.IsLocked && ((hand == 0) != TennisHands.IsLeft || HallWatcher.Kind != HallKind.None)
         ? HandDesk.Occupant(hand) != null
         : HandDesk.Busy(hand);
 

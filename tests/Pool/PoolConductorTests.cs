@@ -95,8 +95,8 @@ internal static class PoolConductorTests
         int start = guide.IndexOf("\n## Pool", StringComparison.Ordinal);
         string about = guide.Substring(start, guide.IndexOf("\n## ", start + 5, StringComparison.Ordinal) - start);
         var words = Enum.GetValues(typeof(PoolButton)).Cast<PoolButton>().Select(button => PoolPages.Button((PanelButton)button))
-            .Concat(Enum.GetValues(typeof(PanelButton)).Cast<PanelButton>().Select(TennisWords.Button)).ToList();
-        var quoted = Regex.Matches(about, "\"([^\"]+)\"").Cast<Match>().Select(match => match.Groups[1].Value).Where(text => text is not ("cue hand" or "bridge hand")).ToList();
+            .Concat(Enum.GetValues(typeof(PanelButton)).Cast<PanelButton>().Select(button => PoolPages.Button(button) ?? TennisWords.Button(button))).ToList();
+        var quoted = Regex.Matches(about, "\"([^\"]+)\"").Cast<Match>().Select(match => match.Groups[1].Value).Where(text => text is not ("cue hand" or "bridge hand" or "Watch" or "Play me")).ToList();
         Check("the guide calls every button by its name", quoted.Count > 25 && quoted.All(words.Contains), string.Join(", ", quoted.Where(text => !words.Contains(text))));
         // Two buttons that are on no page but "More". Whoever isn't told looks for them in vain.
         string more = "\"" + TennisWords.Button(PanelButton.NextPage) + "\"";

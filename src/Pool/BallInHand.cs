@@ -97,7 +97,12 @@ internal sealed class BallInHand
         return ball >= 0;
     }
 
-    public void Drop() => _ball = -1;
+    /// <summary>A trigger that is still pulled takes no other ball. It may even be the other hand's by now.</summary>
+    public void Drop()
+    {
+        _ball = -1;
+        _wasHeld = true;
+    }
 
     // ---------- Where it may lie ----------
 

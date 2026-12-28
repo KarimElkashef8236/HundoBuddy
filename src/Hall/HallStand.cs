@@ -48,9 +48,6 @@ internal static class HallStand
         }
     }
 
-    /// <summary>The setting for the height of the table, in metres, within the limits of the plan.</summary>
-    public static void SetHeight(float metres) => TennisStand.SetGuestHeight(metres);
-
     /// <summary>
     /// Your head to a place, looking that way, in one blink. Standing, that is the way you look now; seated, it is your
     /// room's ahead, because a chair doesn't turn.
@@ -64,8 +61,8 @@ internal static class HallStand
     public static void TurnBy(float degrees) => TennisStand.TurnBy(degrees);
 
     /// <summary>
-    /// Your eyes so high over the cloth, in a blink, however tall you are. Null: your real height over the real floor. It
-    /// is measured once, so bending and standing up still work.
+    /// Your eyes so high over the cloth, in a blink, however tall you are. Null: as high as you have chosen, see
+    /// <see cref="TableEyes"/>. It is measured once, so bending and standing up still work.
     /// </summary>
     /// <param name="cloth">The height of the cloth in the ship.</param>
     public static void SetEyes(float? overCloth, float cloth) => TennisStand.SetEyes(overCloth is float over ? cloth + over : float.NaN);
@@ -97,6 +94,9 @@ internal static class HallStand
     /// <summary>From a controller's place in your room to the axes of the plan's root.</summary>
     public static bool TryToTable(out ToTable way) => TennisStand.TryToTable(out way);
 
-    /// <summary>How high your eyes are over the real floor. Below 1.35 m you sit. NaN when nobody knows.</summary>
-    public static float EyesOverFloor => TennisStand.EyesOverFloor;
+    /// <summary>
+    /// How many seconds somebody has to stand still, far from the height that he has chosen, before he is put right again.
+    /// Infinite: nobody may be moved now. Every frame, because whoever plays a shot also stands still.
+    /// </summary>
+    public static void WaitWithHeight(float seconds) => TennisStand.Patience = seconds;
 }

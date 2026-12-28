@@ -9,14 +9,58 @@ namespace HundoBuddy;
 ///
 /// SubmersedVR gives the left trigger and A the same name, "LeftHand", and answers for both hands at once. SteamVR
 /// also knows which hand it was. The right stick isn't one of the game's buttons at all.
+///
+/// What is read here is the bare button. Whether a press means anything to the game is settled by ButtonReferee.
 /// </summary>
 internal static class HelmInput
 {
     private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 
+    /// <summary>One button of one hand. It says "no" to everything until SteamVR knows its buttons.</summary>
+    internal sealed class Reading
+    {
+        private readonly string _action, _hand;
+        private Func<bool> _held, _down, _up;
+
+        /// <param name="action">SubmersedVR's name for what it does.</param>
+        /// <param name="hand">Which hand's, or null for any.</param>
+        public Reading(string action, string hand = null)
+        {
+            _action = action;
+            _hand = hand;
+        }
+
+        /// <summary>Whether there is such a button on these controllers.</summary>
+        public bool Exists => Ready() && _held != null;
+
+        public bool Held() => Exists && _held();
+
+        /// <summary>It went down since the last picture.</summary>
+        public bool Down() => Exists && _down();
+
+        public bool Up() => Exists && _up();
+
+        internal void LookUp()
+        {
+            object button = _getButton.Invoke(null, new object[] { _action, false });
+            if (button != null && _hand != null)
+            {
+                PropertyInfo perHand = PerHand(button.GetType());
+                button = perHand.GetValue(button, new[] { Enum.Parse(perHand.GetIndexParameters()[0].ParameterType, _hand) });
+            }
+            _held = Read<bool>(button, "state");
+            _down = Read<bool>(button, "stateDown");
+            _up = Read<bool>(button, "stateUp");
+        }
+    }
+
+    public static readonly Reading LeftTrigger = new("LeftHand", "LeftHand"), RightTrigger = new("RightHand"),
+        A = new("LeftHand", "RightHand"), B = new("Exit"), Y = new("PDA");
+
+    private static readonly Reading Stick = new("OpenQuickSlotWheel");
+
     private static bool _resolved, _lookedUp;
     private static MethodInfo _getButton, _getStick;
-    private static Func<bool> _leftTrigger, _leftHeld, _rightTrigger, _rightHeld, _stickHeld;
     private static Func<Vector2> _stick;
 
     /// <summary>Whether this SteamVR plugin has what's needed. Looked up once.</summary>
@@ -32,36 +76,39 @@ internal static class HelmInput
         MethodInfo stick = input?.GetMethod("GetVector2Action", Any, null, new[] { typeof(string), typeof(bool) }, null);
         if (PerHand(button?.ReturnType)?.PropertyType.GetProperty("stateDown")?.PropertyType == typeof(bool)
             && PerHand(button.ReturnType).PropertyType.GetProperty("state")?.PropertyType == typeof(bool)
+            && PerHand(button.ReturnType).PropertyType.GetProperty("stateUp")?.PropertyType == typeof(bool)
             && button.ReturnType.GetProperty("state")?.PropertyType == typeof(bool)
             && button.ReturnType.GetProperty("stateDown")?.PropertyType == typeof(bool)
+            && button.ReturnType.GetProperty("stateUp")?.PropertyType == typeof(bool)
             && stick?.ReturnType.GetProperty("axis")?.PropertyType == typeof(Vector2))
         {
             _getButton = button;
             _getStick = stick;
             return true;
         }
-        Plugin.Log.LogWarning("SteamVR's buttons weren't found the way HundoBuddy expects, so at the Cyclops's helm the left trigger "
-                              + "doesn't change cameras, and the right stick doesn't recentre or move the seat.");
+        Plugin.Log.LogWarning("SteamVR's buttons weren't found the way HundoBuddy expects. The grips stay \"up\" and \"down\", and at the "
+                              + "Cyclops's helm the left trigger doesn't change cameras and the right stick doesn't recentre or move the seat.");
         return false;
     }
 
     /// <summary>The left trigger went down this frame. Always false when it can't be told apart from A.</summary>
-    public static bool LeftTriggerDown() => Ready() && _leftTrigger != null && _leftTrigger();
+    public static bool LeftTriggerDown() => LeftTrigger.Down();
 
     /// <summary>The left trigger is pulled. Always false when it can't be told apart from A.</summary>
-    public static bool LeftTriggerHeld() => Ready() && _leftHeld != null && _leftHeld();
+    public static bool LeftTriggerHeld() => LeftTrigger.Held();
 
     /// <summary>
     /// The right trigger went down this frame. The game's own check also knows when SubmersedVR ignores the controllers,
-    /// but builds a text each time, so SteamVR is asked first.
+    /// but builds a text each time, so SteamVR is asked first. Near something that can be taken hold of, a press comes a
+    /// moment after SteamVR's.
     /// </summary>
     public static bool RightTriggerDown() =>
-        (!Ready() || _rightTrigger == null || _rightTrigger()) && GameInput.GetButtonDown(GameInput.Button.RightHand);
+        (!RightTrigger.Exists || RightTrigger.Down() || ButtonReferee.RightTriggerComesLate) && GameInput.GetButtonDown(GameInput.Button.RightHand);
 
     /// <summary>The right trigger is pulled, also while the game isn't told (see FistTrigger).</summary>
-    public static bool RightTriggerHeld() => Ready() && _rightHeld != null && _rightHeld();
+    public static bool RightTriggerHeld() => RightTrigger.Held();
 
-    public static bool RightStickPressed() => Ready() && _stickHeld != null && _stickHeld();
+    public static bool RightStickPressed() => Stick.Held();
 
     public static Vector2 RightStick() => Ready() && _stick != null ? _stick() : Vector2.zero;
 
@@ -77,19 +124,10 @@ internal static class HelmInput
             return false;
         }
         _lookedUp = true;
-        object leftHand = _getButton.Invoke(null, new object[] { "LeftHand", false });
-        if (leftHand != null)
+        foreach (Reading button in new[] { LeftTrigger, RightTrigger, A, B, Y, Stick })
         {
-            PropertyInfo perHand = PerHand(leftHand.GetType());
-            Type hands = perHand.GetIndexParameters()[0].ParameterType;
-            object left = perHand.GetValue(leftHand, new[] { Enum.Parse(hands, "LeftHand") });
-            _leftTrigger = Read<bool>(left, "stateDown");
-            _leftHeld = Read<bool>(left, "state");
+            button.LookUp();
         }
-        object rightHand = _getButton.Invoke(null, new object[] { "RightHand", false });
-        _rightTrigger = Read<bool>(rightHand, "stateDown");
-        _rightHeld = Read<bool>(rightHand, "state");
-        _stickHeld = Read<bool>(_getButton.Invoke(null, new object[] { "OpenQuickSlotWheel", false }), "state");
         _stick = Read<Vector2>(_getStick.Invoke(null, new object[] { "Look", false }), "axis");
         return true;
     }

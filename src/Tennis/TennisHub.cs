@@ -27,6 +27,8 @@ internal static class TennisHub
     /// <summary>What has happened since the last picture, one after the other, until it says false.</summary>
     internal delegate bool NextNews(out News news);
 
+    internal delegate void PictureShown(in FrameInput input, in Picture picture);
+
     private const int AfterSteamVr = 100, MostNews = 32;
     private const int LongestSilence = 10;    // Frames.
     private const double LongestFrame = 0.1;  // Seconds. After that nobody knows which way the bat took.
@@ -44,7 +46,7 @@ internal static class TennisHub
 
     private static float _fingerOut = 0.30f; // Metres from the panel's middle at which the glove stretches a finger.
 
-    private static bool _isOn, _isFresh, _wasLocked;
+    private static bool _isOn, _isFresh, _wasLocked, _wasLeft;
     private static int _frame, _calledAt, _jumps;
     private static double _last, _rate;
     private static double _toldTremble, _toldAt; // How much a held bat trembles, as it was written to the log.
@@ -54,6 +56,9 @@ internal static class TennisHub
 
     /// <summary>The news of whatever Play plays. The conductor sees them go by here, too.</summary>
     internal static NextNews TakeNews;
+
+    /// <summary>Called with every picture of my own game, for friends who look on.</summary>
+    internal static PictureShown Shown;
 
     /// <summary>It failed too often and is off until the game starts again. You have left the table by then.</summary>
     internal static Action OnBroken;
@@ -209,7 +214,8 @@ internal static class TennisHub
         FrameInput input = default;
         input.Now = now;
         input.Shown = shown;
-        input.IsNewPath = _isFresh || seconds > LongestFrame || _jumps != TennisStand.Jumps || (isLocked && !_wasLocked);
+        input.IsNewPath = _isFresh || seconds > LongestFrame || _jumps != TennisStand.Jumps || (isLocked && !_wasLocked)
+            || _wasLeft != TennisHands.IsLeft;
         input.IsReady = isLocked && !TennisHands.IsTuning && !TennisStand.IsTurning;
         input.WorldSeconds = DayNightCycle.main ? DayNightCycle.main.timePassed : 0;
         input.Rate = Rate(seconds);
@@ -217,6 +223,7 @@ internal static class TennisHub
         input.IsPen = TennisHands.IsPen;
         _jumps = TennisStand.Jumps;
         _wasLocked = isLocked;
+        _wasLeft = input.IsLeft; // The other hand has it now, so no way leads there from the last place.
         TennisHands.Read(now, shown, ref input);
         DrawnAt = Time.frameCount;
 
@@ -230,6 +237,7 @@ internal static class TennisHub
         _isFresh = false; // Only now: a path that nobody has heard of yet is still new.
         TennisLook.DrawOwn(in picture, in input.Hand, Bat, TennisHands.IsLeft, TennisHands.IsPen, IsAtPanel());
         TennisLook.DrawMatch(in picture, shown);
+        Shown?.Invoke(in input, in picture);
         Tell(in input, in picture, lead);
         Touch(in input, in picture, lead);
         Vibrate(now, seconds);
@@ -291,8 +299,8 @@ internal static class TennisHub
         return (int)Math.Round(_rate);
     }
 
-    private static bool IsAtPanel() => !TennisHands.DoesBatPress && TennisPanel.TryAt(out Vector3 panel)
-        && (TennisHands.PressPoint - panel).sqrMagnitude < _fingerOut * _fingerOut;
+    private static bool IsAtPanel() => !TennisHands.DoesBatPress && (RadioPanel.IsReached
+        || (TennisPanel.TryAt(out Vector3 panel) && (TennisHands.PressPoint - panel).sqrMagnitude < _fingerOut * _fingerOut));
 
     /// <summary>What the bat touches besides the ball in play, whoever plays: the table, and a ball that rolls on it.</summary>
     private static void Touch(in FrameInput input, in Picture picture, double lead)

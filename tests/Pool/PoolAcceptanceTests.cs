@@ -145,14 +145,9 @@ internal static class PoolAcceptanceTests
                 layout.Y[i] = -layout.Y[i];
             }
         }
-        bool isGripped = wish.IsGripped;
+        hands.IsGripped = wish.IsGripped;
         hands.Disturb = (double time, ref CueInput input) =>
         {
-            if (isGripped)
-            {
-                input.IsHighHeld = true;
-                input.Bridge.z += 0.02;
-            }
             if (isLeft)
             {
                 input.Grip.y *= -1;

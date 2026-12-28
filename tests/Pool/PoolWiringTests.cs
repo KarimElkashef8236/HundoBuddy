@@ -171,7 +171,7 @@ internal static class PoolWiringTests
             !NitroxBridge.Pool.TakeStream(vehicle, one, two, three, out _, out _, out _, out _) && ((IList)data.GetValue(vehicle)).Count == before);
         ((IList)data.GetValue(cues)).Insert(1, ((IList)data.GetValue(vehicle))[0]);
         object mixed = relay(cues);
-        bool isTennis = NitroxBridge.Tennis.TakeStream(mixed, one, two, three, out _, out _, out _, out _);
+        bool isTennis = NitroxBridge.Tennis.TakeStream(mixed, new[] { one, two, three, one, two }, out _, out _, out _, out _);
         bool isTaken = NitroxBridge.Pool.TakeStream(mixed, one, two, three, out byte found, out _, out _, out bool isEmpty);
         Check("the tennis leaves the cues alone, as it does in 0.7.0", !isTennis);
         Check("a real vehicle in the same packet is left for Nitrox", isTaken && found == 3 && !isEmpty

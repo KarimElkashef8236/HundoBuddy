@@ -27,7 +27,8 @@ internal static class SpeedLever
 {
     private const float AnswerWithin = 2f; // Seconds.
 
-    private static float _reach = 0.12f;     // Metres from the palm to the knob.
+    private static float _reach = 0.16f;     // Metres from the palm to the knob.
+    private static float _touches = 0.12f;   // And where a hand could also take the wheel.
     private static float _slips = 0.3f;      // From this far the hand has lost it.
     private static float _rests = 0.25f;     // Seconds at a place before it counts, so slamming it forward is one order.
     private static float _swing = 200f;      // Degrees a second when it moves by itself.
@@ -285,8 +286,9 @@ internal static class SpeedLever
             {
                 return float.MaxValue; // The other hand has it.
             }
-            float miss = LeverRules.Miss(InShip(at), _angle);
-            return miss <= _reach ? miss : float.MaxValue;
+            Vector3 palm = InShip(at);
+            float miss = LeverRules.Miss(palm, _angle);
+            return miss <= SpotZone.AtHelm(palm, _touches, _reach) ? miss : float.MaxValue;
         }
 
         public override bool Take(int hand, HandPlace at)

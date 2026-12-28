@@ -11,16 +11,15 @@ internal sealed partial class PoolTable
 {
     private const float FadeIn = 0.5f, FadeOut = 0.3f;
     private const double PanelEvery = 0.1, BoardEvery = 0.2, FromAboveEvery = 0.2, TightFor = 12, NoPictureFor = 0.25; // Seconds.
-    private const int HeightStep = 2; // Centimetres.
     private const string DangerCard = "pool card there is no table"; // The name under which it is kept that somebody has read it.
 
     private static readonly HallWatch Watch = new();
-    private static readonly PanelButton[] BackOnly = { PanelButton.Back };
+    private static readonly PanelButton[] BackOnly = { PanelButton.Back }, Answers = { PanelButton.Yes, PanelButton.NotYet, PanelButton.Leave };
 
     private static double _nextPanel, _nextBoard, _nextFromAbove, _tightUntil;
     private static bool _isHallShown, _isAlarmShown, _wasRoomShown, _isFromAbove, _hasSeenDanger;
     private static PoolPage _page;
-    private static string _titleShown;
+    private static string _titleShown, _question; // The second one is whether an onlooker may play me.
     private static PanelButton[] _buttonsShown;
     private static uint _onAtStrike;
 
@@ -29,7 +28,7 @@ internal sealed partial class PoolTable
     {
         _drawnMatch = null;
         _wishes = default;
-        _isLow = _isFromAbove = _isStopped = _isOneHandSaid = false;
+        _isLow = _isFromAbove = _isStopped = _isOneHandSaid = _wantsOtherHand = false;
         _drawnAt = now;
         _nextPanel = _nextBoard = 0;
         _titleShown = null;
@@ -53,6 +52,7 @@ internal sealed partial class PoolTable
         Watch.Look(_ship, now);
         TellAlarm();
         ShowHall(Watch.MayShowHall);
+        RoomTalk.Say(Evening.HasCrowd, _isHallShown ? HallRoom.Chosen : Surroundings.Cyclops, now);
         _isStopped = Watch.Need != ShipNeed.None || Watch.IsHeadsetOff || Watch.IsWindowOpen;
         if (now - _drawnAt > NoPictureFor)
         {
@@ -192,9 +192,9 @@ internal sealed partial class PoolTable
         {
             HallStand.OpenMenu();
         }
-        else if ((isCalled || IsUrgent(_page) || HallStand.IsTurning) && !Cue.IsPlanted && hasEyes)
+        else if ((isCalled || IsUrgent(_page) || _question != null || HallStand.IsTurning) && !Cue.IsPlanted && hasEyes)
         {
-            HallPanel.Bring(eyes, heading, PoolPages.Aside(isCalled, PoolHands.IsLeft), PoolPages.LowestPanel);
+            HallPanel.Bring(eyes, heading, PoolPages.Aside(isCalled || RadioPanel.IsFaced, PoolHands.IsLeft), PoolPages.LowestPanel); // Not between me and the radio.
         }
         bool isFree = !Watch.IsWindowOpen || _page == PoolPage.Cut; // That page comes up together with a window of the game.
         if (HallPanel.TryPressed(isFree && !Cue.IsPlanted && Cue.Held < 0, Time.unscaledTime, out PanelButton button))
@@ -208,13 +208,15 @@ internal sealed partial class PoolTable
     {
         var around = new PoolAround
         {
-            HasSeenDanger = _hasSeenDanger, HasRoomBelow = true, HasLowerButtons = HallHands.HasLowerButtons, IsSitting = _isSitting,
-            IsTight = now < _tightUntil, Room = (byte)HallRoom.Chosen, Cue = Cue.Scene.Cue,
+            HasSeenDanger = _hasSeenDanger, HasRoomBelow = true, HasLowerButtons = HallHands.HasLowerButtons,
+            IsTight = now < _tightUntil, Room = (byte)HallRoom.Chosen, Cue = Cue.Scene.Cue, Magnet = _magnet.Value,
         };
         _page = Evening.Page(around, out PoolPageFacts facts);
         bool isTurning = HallStand.IsTurning;
-        string title = isTurning ? "Turn the way you want to play, look ahead and pull the trigger of your free hand." : PoolPages.Title(_page, facts);
-        PanelButton[] buttons = isTurning ? BackOnly : PoolPages.Buttons(_page, facts);
+        _question = isTurning || _page is PoolPage.Danger or PoolPage.Asked or PoolPage.Choice or PoolPage.Cut ? null : HallGames.Question;
+        string title = isTurning ? "Turn the way you want to play, look ahead and pull the trigger of your free hand."
+            : _question ?? PoolPages.Title(_page, facts);
+        PanelButton[] buttons = isTurning ? BackOnly : _question != null ? Answers : PoolPages.Buttons(_page, facts);
         if (title != _titleShown || !ReferenceEquals(buttons, _buttonsShown))
         {
             if (_titleShown == null && HallStand.TryEyes(out Vector3 eyes, out Quaternion way))
@@ -226,7 +228,8 @@ internal sealed partial class PoolTable
             _buttonsShown = buttons;
             HallPanel.Show(title, buttons);
         }
-        HallPanel.ShowBelow(PanelButton.Surroundings);
+        PanelButton hand = PoolHands.IsBridgeHandGone ? PanelButton.None : PoolHands.IsLeft ? PanelButton.RightHand : PanelButton.LeftHand;
+        HallPanel.ShowBelow(hand, PanelButton.Surroundings);
     }
 
     /// <summary>Nothing goes on before this is answered, so it comes to wherever I stand.</summary>
@@ -240,6 +243,11 @@ internal sealed partial class PoolTable
             HallStand.StopTurning();
             return;
         }
+        if (button is PanelButton.Yes or PanelButton.NotYet && _question != null)
+        {
+            HallGames.Asks.Answer(button == PanelButton.Yes);
+            return;
+        }
         if (button is PanelButton.Yes or PanelButton.NotYet && Talk.DoesFriendOffer)
         {
             _isSwitchAsked = false;
@@ -248,6 +256,10 @@ internal sealed partial class PoolTable
         {
             case PanelButton.Surroundings:
                 HallRoom.Next();
+                return;
+            case PanelButton.LeftHand:
+            case PanelButton.RightHand:
+                AskOtherHand(now);
                 return;
             case PanelButton.Leave:
                 HearCue(SoundStock.CueIn);
@@ -259,10 +271,15 @@ internal sealed partial class PoolTable
             case PanelButton.StandHere:
                 HallStand.FaceHead();
                 return;
-            case PanelButton.Lower:
-            case PanelButton.Higher:
-                _tableHeight.Value = Mathf.Clamp(_tableHeight.Value + (button == PanelButton.Higher ? HeightStep : -HeightStep), LowestTable, HighestTable);
-                return;
+        }
+        if (TableEyes.Press(button, out string said, out bool isRefused))
+        {
+            if (isRefused)
+            {
+                PlayingHand.Refused(PoolHands.IsLeft == PoolHands.IsBridgeHandGone ? 0 : 1);
+            }
+            PoolBoard.Tell(said);
+            return;
         }
         switch ((PoolButton)button)
         {
@@ -282,10 +299,6 @@ internal sealed partial class PoolTable
             case PoolButton.HelpEasy:
                 Help(LineHelp.Path, true, SteadyHelp.Half);
                 break;
-            case PoolButton.Sit:
-            case PoolButton.Stand:
-                _isSitting = (PoolButton)button == PoolButton.Sit;
-                break;
             case PoolButton.LineUp:
                 _wishes.WantsLineUp = true; // Carried out before the next picture, as if it were the button on the controller.
                 break;
@@ -296,6 +309,11 @@ internal sealed partial class PoolTable
             case PoolButton.CueJump:
             case PoolButton.CueBreak:
                 _wishes.WantsNextCue = true;
+                break;
+            case PoolButton.MagnetCalm:
+            case PoolButton.MagnetStrong:
+            case PoolButton.MagnetOff:
+                NextMagnet();
                 break;
             case PoolButton.HighView:
                 _isFromAbove = !_isFromAbove;

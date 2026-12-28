@@ -7,14 +7,15 @@ namespace HundoBuddy.Pool;
 
 /// <summary>
 /// The buttons of the pool on the panel. They share the numbers of <see cref="PanelButton"/>, whose first hundred belong
-/// to the tennis. Leave, Back, Yes, NotYet, GameMenu, NextPage, GoOn, StandHere, Lower and Higher are the tennis's own.
+/// to the tennis. Leave, Back, Yes, NotYet, GameMenu, NextPage, GoOn, StandHere and what is on the strips below are the
+/// tennis's own.
 /// </summary>
 internal enum PoolButton : byte
 {
     EightBall = 100, NineBall, TenBall, Straight, Blackball, Snooker, Killer, Speed, Practice,
     WithFriend, Easy, Normal, Hard,
     Reds6, Reds10, Reds15, SmallTable, LargeTable,
-    HelpOff, HelpNormal, HelpEasy, Sit, Stand,
+    HelpOff, HelpNormal, HelpEasy,
     Play, Again, Back, RackForMe, RackForYou, Anywhere,
     PushOut, Safety, WrongCall, WasGood, WasFoul, PlayAgain, TakeBack, GiveUp, Really, Stalemate, NextRack, OtherGame, TableTennis, OneMore,
     Undo, Redo, SameShot, NewRack, Understood, HighView,
@@ -33,6 +34,9 @@ internal enum PoolButton : byte
 
     /// <summary>The cue that you hold. A press takes the next one.</summary>
     CueUsual, CueJump, CueBreak,
+
+    /// <summary>How far the table brings the hands and the cue together, in the order of HandMagnet. A press takes the next one.</summary>
+    MagnetCalm, MagnetStrong, MagnetOff,
 }
 
 internal enum PoolPage : byte
@@ -81,6 +85,9 @@ internal struct PoolPageFacts
     /// <summary>What you hold in your hand.</summary>
     public CueKind Cue;
 
+    /// <summary>How far the table brings your hands and the cue together.</summary>
+    public HandMagnet Magnet;
+
     /// <summary>The strip below the panel already has that button on every page: HallPanel.ShowBelow(PanelButton.Surroundings).</summary>
     public bool HasRoomBelow;
 
@@ -89,7 +96,6 @@ internal struct PoolPageFacts
 
     /// <summary>The controllers have X and A. Without them "Line up" and "Low" are buttons here.</summary>
     public bool HasLowerButtons;
-    public bool IsSitting;
 
     /// <summary>The table tennis is switched off on this PC, or it has failed. Then there is no button that leads to it.</summary>
     public bool HasNoTennis;
@@ -287,12 +293,12 @@ internal static class PoolPages
     public static string Ring(HoldDoes does) => does == HoldDoes.BringPanel ? "Bring panel" : null;
 
     /// <summary>
-    /// Metres from the cloth to the middle of a panel that is brought. Its tray hangs 14 cm lower and has to clear balls and
+    /// Metres from the cloth to the middle of a panel that is brought. Its trays hang 18 cm lower and have to clear balls and
     /// rails: whoever bends down has his eyes so low that it would come inside the table.
     /// </summary>
-    internal const float LowestPanel = 0.22f;
+    internal const float LowestPanel = 0.26f;
 
-    private const float Beside = 55f; // Degrees.
+    private const float Beside = 52f; // Degrees.
 
     /// <summary>
     /// How far to the right of the way I look it is brought. One that comes by itself has to be seen, so it is right before
@@ -359,16 +365,13 @@ internal static class PoolPages
                 Add(PoolButton.HelpOff);
                 Add(PoolButton.HelpNormal);
                 Add(PoolButton.HelpEasy);
-                Add(facts.IsSitting ? PoolButton.Stand : PoolButton.Sit);
+                Add(PoolButton.MagnetCalm + (byte)facts.Magnet);
                 Add(PanelButton.Back);
                 break;
             case PoolPage.View:
                 Add(PoolButton.Help, HasHelpHere(facts));
                 Add(PoolButton.HighView, HasHelpHere(facts) || facts.IsPractice);
                 Add(PanelButton.StandHere);
-                Add(facts.IsSitting ? PoolButton.Stand : PoolButton.Sit, !HasHelpHere(facts));
-                Add(PanelButton.Lower);
-                Add(PanelButton.Higher);
                 Add(PanelButton.Back);
                 break;
             case PoolPage.Playing:
@@ -640,8 +643,6 @@ internal static class PoolPages
         PoolButton.HelpOff => "Help: off",
         PoolButton.HelpNormal => "Help: normal",
         PoolButton.HelpEasy => "Help: full",
-        PoolButton.Sit => "I'm sitting",
-        PoolButton.Stand => "I'm standing",
         PoolButton.Play => "I play on",
         PoolButton.Again => "You play on",
         PoolButton.Back => "Put balls back",
@@ -680,6 +681,11 @@ internal static class PoolPages
         PoolButton.CueUsual => "Cue: playing",
         PoolButton.CueJump => "Cue: jump",
         PoolButton.CueBreak => "Cue: break",
+        (PoolButton)PanelButton.LeftHand => "Cue to left hand",
+        (PoolButton)PanelButton.RightHand => "Cue to right hand",
+        PoolButton.MagnetCalm => "Magnet: calm",
+        PoolButton.MagnetStrong => "Magnet: strong",
+        PoolButton.MagnetOff => "Magnet: off",
         _ => null,
     };
 

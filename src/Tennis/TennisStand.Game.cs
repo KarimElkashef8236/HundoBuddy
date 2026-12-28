@@ -139,7 +139,8 @@ internal static partial class TennisStand
             }
             if (IsHeld)
             {
-                WatchZero();
+                FollowChoice();
+                WatchHead();
                 MoveBody();
             }
         }

@@ -18,10 +18,10 @@ internal static class PanelTests
     internal static readonly (string Title, B[] Buttons)[] Sets =
     {
         ("Swing your arm once all around. Is the room free? Wrist straps on. The table isn't real, don't lean on it.", new[] { B.AllFree, B.Leave }),
-        ("Play alone. Table +2 cm", new[] { B.Friendly, B.Club, B.Strong, B.Machine, B.NextPage, B.Leave }),
-        ("Play alone. Table +2 cm", new[] { B.Lower, B.Higher, B.SitsWrong, B.StandHere, B.GameMenu, B.NextPage }),
-        ("Warm-up. Table +2 cm", new[] { B.PlayForPoints, B.SitsWrong, B.Lower, B.Higher, B.NextPage, B.Leave }),
-        ("Your last match, 1-0, 5:7. Table +2 cm", new[] { B.PlayForPoints, B.GoOn, B.Lower, B.Higher, B.NextPage, B.Leave }),
+        ("Play alone", new[] { B.Friendly, B.Club, B.Strong, B.Machine, B.NextPage, B.Leave }),
+        ("Play alone", new[] { B.SitsWrong, B.StandHere, B.GameMenu, B.NextPage }),
+        ("Warm-up", new[] { B.PlayForPoints, B.SitsWrong, B.StandHere, B.NextPage, B.Leave }),
+        ("Your last match, 1-0, 5:7", new[] { B.PlayForPoints, B.GoOn, B.SitsWrong, B.StandHere, B.NextPage, B.Leave }),
         ("Ben wants to play for points. Best of 3, normal serves, a little help.", new[] { B.Yes, B.NotYet }),
         ("Ben wants to play for points. Best of 3, normal serves, a little help. You won the lot.", new[] { B.IServe, B.IReceive, B.OtherEnd, B.NotYet }),
         ("You won the lot. If you take the other end, your friend serves first.", new[] { B.IServe, B.IReceive, B.OtherEnd, B.Back, B.Leave }),
@@ -44,6 +44,8 @@ internal static class PanelTests
 
     public static void Run()
     {
+        Nearer();
+        DropsThrough();
         Layout();
         Standing();
         Buttons();
@@ -86,6 +88,10 @@ internal static class PanelTests
         seen.Pressed(3f);
         seen.Changed(3.1f);
         seen.Changed(3.2f); // Only the first change is mine. This one is my friend's.
+        Check("only a title that asks something holds up a finger", PanelPatience.IsQuestion(new[] { PanelButton.Yes, PanelButton.NotYet })
+            && PanelPatience.IsQuestion(new[] { PanelButton.MyPoint, PanelButton.FriendsPoint, PanelButton.Back })
+            && !PanelPatience.IsQuestion(new[] { (PanelButton)HundoBuddy.Halls.HallWatcher.Button.PlayMe, (PanelButton)HundoBuddy.Halls.HallWatcher.Button.OtherSide, PanelButton.StandHere, PanelButton.Leave })
+            && !PanelPatience.IsQuestion(new[] { PanelButton.Back, PanelButton.BatLess, PanelButton.BatMore }) && !PanelPatience.IsQuestion(new PanelButton[0]));
         Check("a question right after my own page waits as well", !seen.Takes(3.3f) && seen.Takes(3.71f));
     }
 
@@ -109,6 +115,37 @@ internal static class PanelTests
     }
 
     private static void Check(string name, bool ok, string detail = "") => Program.Check("tennis panel: " + name, ok, detail);
+
+    /// <summary>With two hands up, the finger that is at a button in a corner counts, and not the hand before the middle.</summary>
+    private static void Nearer()
+    {
+        float corner = TennisPanelLayout.Away(new Vector3(150f, -115f, -20f)), strip = TennisPanelLayout.Away(new Vector3(-150f, -164f, -20f));
+        float hanging = TennisPanelLayout.Away(new Vector3(0f, 0f, -150f)), beside = TennisPanelLayout.Away(new Vector3(200f, 0f, 0f));
+        Check("a finger at a corner is nearer than a hand before the middle", corner == 20f && strip == 20f && hanging == 150f && beside == 30f,
+            $"{corner}, {strip}, {hanging}, {beside}");
+    }
+
+    /// <summary>The pictures come unevenly, by up to 12 ms. How fast is it when it is through the plane of the panel?</summary>
+    private static void DropsThrough()
+    {
+        var random = new System.Random(11);
+        int fingers = 0, arms = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            bool isArm = i % 2 == 0;
+            float speed = isArm ? 2.4f + 2f * (float)random.NextDouble() : 0.1f + 1.3f * (float)random.NextDouble(), pace = 0f, at = -0.3f;
+            var its = new FingerPace();
+            for (float t = 0f; at < 0f; t += 0.008f + 0.012f * (float)random.NextDouble())
+            {
+                at = -0.3f + (t + 0.012f * (float)random.NextDouble()) * speed;
+                pace = its.Step(t, new Vector3(0f, -0.5f * at, at * 0.87f));
+            }
+            bool mayPress = pace <= RadioPlaces.FingerFastest;
+            fingers += !isArm && !mayPress ? 1 : 0;
+            arms += isArm && mayPress ? 1 : 0;
+        }
+        Check("an arm that drops through the panel presses nothing, and a finger always does", fingers == 0 && arms < 20, $"{fingers} fingers too fast, {arms} arms of 1000 slow enough");
+    }
 
     private static void Layout()
     {
@@ -254,18 +291,18 @@ internal static class PanelTests
         Check("clear of the table", Corners().All(at => Math.Abs(at.x) > TennisPaint.Wide / 2f + 0.02f || Math.Abs(at.z) > TennisPaint.Long / 2f + 0.02f));
     }
 
-    /// <summary>What GUIDE.md puts in quotation marks has to be on a button, word for word, or nobody finds it.</summary>
+    /// <summary>What GUIDE.md puts in quotation marks has to be on a button, word for word, or nobody finds it. "Watch", "Play" and "Play me" are those of HallWatcher and WatchKey.</summary>
     private static void Guide()
     {
         string guide = TableTennisTests.Data("GUIDE.md");
         int start = guide.IndexOf("\n## Table tennis", StringComparison.Ordinal);
         string about = guide.Substring(start, guide.IndexOf("\n## ", start + 5, StringComparison.Ordinal) - start);
-        var quoted = Regex.Matches(about, "\"([^\"]+)\"").Cast<Match>().Select(match => match.Groups[1].Value).Where(text => text != "Free hand").ToList();
+        var quoted = Regex.Matches(about, "\"([^\"]+)\"").Cast<Match>().Select(match => match.Groups[1].Value).Where(text => text is not ("Free hand" or "Watch" or "Play" or "Play me")).ToList();
         var words = Enum.GetValues(typeof(B)).Cast<B>().Select(TennisWords.Button).ToList();
         Check("the guide calls every button by its name", quoted.Count > 15 && quoted.All(words.Contains), string.Join(", ", quoted.Where(text => !words.Contains(text))));
         PageFacts none = default;
-        bool isWhere = TennisPages.Next(PageKind.WarmUp) == PageKind.WarmUpMore && TennisPages.Buttons(PageKind.WarmUpMore, none).Contains(B.StandHere)
-            && TennisPages.Buttons(PageKind.WarmUp, none).Contains(B.NextPage) && TennisPages.Buttons(PageKind.WarmUp, none).Contains(B.Higher);
+        bool isWhere = TennisPages.Next(PageKind.WarmUp) == PageKind.WarmUpMore && TennisPages.Buttons(PageKind.WarmUp, none).Contains(B.NextPage)
+            && TennisPages.Buttons(PageKind.WarmUp, none).Contains(B.StandHere) && TennisPages.Buttons(PageKind.WarmUp, none).Contains(B.SitsWrong);
         Check("and they are where it says", isWhere);
     }
 

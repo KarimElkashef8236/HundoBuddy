@@ -65,6 +65,8 @@ internal sealed class PcMusic : RadioSource
 
     public override void Next() => _deck.Skip(PcKey.Next);
 
+    public override void Back() => _deck.Skip(PcKey.Back);
+
     public override void Tick(in RadioHeard heard)
     {
         if (heard.IsChosen && (_sessions == null || (_sessions.HasEnded && heard.Now >= _againAt)))

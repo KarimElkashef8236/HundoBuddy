@@ -62,7 +62,7 @@ internal static class HookTests
         string[] real = listener.Problems.Except(engineOnly).ToArray();
         Check("hooks: every one installed, or only stopped by Unity not running", installed + engineOnly.Length == expected,
             $"{installed} installed + {engineOnly.Length} need Unity = {expected}");
-        Check("hooks: the number in docs/TESTING.md is right", expected == (submersedVr ? 361 : 228), expected.ToString());
+        Check("hooks: the number in docs/TESTING.md is right", expected == (submersedVr ? 370 : 233), expected.ToString());
         Check("hooks: no other errors", real.Length == 0, string.Join(" | ", real));
 
         var problems = new List<string>();
@@ -107,7 +107,6 @@ internal static class HookTests
         {
             ChatTests.RunWithSubmersedVr();
             Check("SubmersedVR: vibration, the pointer and its button were found", Haptics.Resolve() & PointerInput.Resolve());
-            Check("cannon: the way to use up a press was found", CannonPress.Resolve());
         }
         bool leaning = Has("NitroxClient.GameLogic.LocalPlayer", "BroadcastLocation");
         Check("hooks: leaning only with SubmersedVR, and everything for it was found", leaning == submersedVr && (!submersedVr || LeanSync.Resolve()));

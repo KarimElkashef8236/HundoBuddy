@@ -510,11 +510,11 @@ internal static class PoolAidsTests
     {
         var buttons = new PoolButtons();
         HandWishes Go(Vector2 stick = default, bool lower = false, bool trigger = false, bool isFree = true, bool otherLower = false, Vector2 walk = default,
-            bool upper = false, bool isSeen = true)
+            bool upper = false, bool isSeen = true, bool isCalm = false)
         {
             var cue = new HallHands.Reading { Stick = stick, Lower = lower, Trigger = trigger, Upper = upper, IsSeen = isSeen };
             var other = new HallHands.Reading { Stick = walk, Lower = otherLower };
-            buttons.Step(cue, other, isFree, 1f / 72f, out HandWishes wishes);
+            buttons.Step(cue, other, isFree, isCalm, 1f / 72f, out HandWishes wishes);
             return wishes;
         }
         buttons.Restart();

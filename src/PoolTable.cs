@@ -22,8 +22,7 @@ internal sealed partial class PoolTable : IHallGuest
     /// <summary>The section of the settings.</summary>
     internal const string Section = "Pool";
 
-    private const int LowestTable = -20, HighestTable = 50; // Centimetres.
-    private const float Seated = 1.35f; // Metres. Eyes that are lower over the real floor than this belong to somebody in a chair.
+    private const float LooksAlongCue = 8f; // Seconds that somebody may look at a shot from down there, and stand still.
 
     private static readonly PoolTable Guest = new();
     private static readonly PoolEvening Evening = new(Environment.TickCount, () => new PoolWire(), NameOf, new PoolWire());
@@ -33,12 +32,12 @@ internal sealed partial class PoolTable : IHallGuest
     private static ConfigEntry<bool> _table, _hasTipDot, _showsLine, _mayJump, _hasSecondTouch, _isStrict, _isCalled, _isOneHanded, _doesChalkCount;
     private static ConfigEntry<LineHelp> _lineHelp;
     private static ConfigEntry<SteadyHelp> _steady;
+    private static ConfigEntry<HandMagnet> _magnet;
     private static ConfigEntry<MatchLength> _length;
     private static ConfigEntry<ClothSpeed> _cloth;
-    private static ConfigEntry<int> _tableHeight;
     private static ConfigEntry<float> _vibration;
 
-    private static bool _isAt, _isBroken, _isSitting, _isEasySaid;
+    private static bool _isAt, _isBroken, _isEasySaid;
     private static SubRoot _ship;   // Whose child the root is.
     private static Transform _root; // The middle of the cloth. Everything is measured from here.
     private static PoolStandPlan _plan;
@@ -60,6 +59,8 @@ internal sealed partial class PoolTable : IHallGuest
         _hasTipDot = config.Bind(Section, "TipDot", true, "Shows where the tip meets the cue ball.");
         _steady = config.Bind(Section, "Steady", SteadyHelp.Off,
             "Half: a shaking hand moves the line only half as much. Lock: holds the line while you pull the trigger of the cue hand.");
+        _magnet = config.Bind(Section, "HandMagnet", HandMagnet.Calm,
+            "Calm: the bridge stands where your hand is. Strong: the cue and the bridge come to you from far. Off: only the trigger puts the cue on your hand.");
         _showsLine = config.Bind(Section, "ShowMyLine", true, "Your friend may see your line.");
         _mayJump = config.Bind(Section, "JumpShots", true, "A cue that is lifted high can make the ball jump.");
         _hasSecondTouch = config.Bind(Section, "SecondTouch", true,
@@ -72,8 +73,6 @@ internal sealed partial class PoolTable : IHallGuest
             "How long a match is. Counts from the next game on, for both of you when you begin it.");
         _cloth = config.Bind(Section, "Cloth", ClothSpeed.Normal,
             "How far a ball rolls. Snooker has a fast cloth unless you choose Slow. Counts from the next game on, for both of you when you begin it.");
-        _tableHeight = config.Bind(Section, "TableHeight", 0, new ConfigDescription(
-            "Raises or lowers the table for you alone, in centimetres.", new AcceptableValueRange<int>(LowestTable, HighestTable)));
         _isOneHanded = config.Bind(Section, "OneHand", false, "One controller: its trigger lays the cue on a rest.");
         _doesChalkCount = config.Bind(Section, "ChalkMatters", false,
             "The tip slips more easily with every shot, until you touch the chalk on the table with it.");
@@ -90,6 +89,7 @@ internal sealed partial class PoolTable : IHallGuest
         PoolWire.CueOf = CueOf;
         PoolWire.Onlooker = Evening.Onlooker;
         HallGames.LeavePool = () => Leave(null);
+        HallGames.SeenPool = TryLookAt;
         HallGames.IsPoolOn = () => _isAt || Talk.IsFriendAtTable;
         HallGames.FriendsAtPool = Talk.FriendsAtTable;
         HallGames.KnowsPool = Talk.KnowsPool;
@@ -179,8 +179,8 @@ internal sealed partial class PoolTable : IHallGuest
         PutRoot(ship, TablePlan.Of(Evening.RulesFor(Evening.LastGame).Table));
         Talk.Place = FreePlace(ship, now);
         _plan.StandAt(Talk.Place);
-        HallHands.IsCueLeft = hand == 0;
-        HallStand.SetHeight(_tableHeight.Value / 100f);
+        int plays = HandFor(hand);
+        HallHands.IsCueLeft = plays == 0;
         if (!HallStand.Take(ship, _plan, Guest))
         {
             ClearTable(); // Shown again in this frame if a friend plays.
@@ -190,8 +190,7 @@ internal sealed partial class PoolTable : IHallGuest
         _isAt = true;
         try
         {
-            PoolHands.IsLeft = hand == 0;
-            _isSitting = HallStand.EyesOverFloor < Seated; // Not when nobody knows it.
+            PoolHands.IsLeft = plays == 0;
             Cue.Arrive();
             ArriveAnew(now);
             if (!Evening.Take(now))
@@ -202,10 +201,27 @@ internal sealed partial class PoolTable : IHallGuest
             Build(ship);
             HearCue(SoundStock.CueOut);
             TellOfOldFriend();
-            if (_isSitting && !_isEasySaid && _steady.Value == SteadyHelp.Off)
+            bool isTold = true;
+            if (plays != hand)
+            {
+                PoolBoard.Tell(plays == 0 ? "Cue in your left hand, as last time" : "Cue in your right hand, as last time");
+            }
+            if (TableEyes.IsSitting && !_isEasySaid && _steady.Value == SteadyHelp.Off)
             {
                 _isEasySaid = true;
                 PoolBoard.Tell("Sitting? \"Aiming help\" on the panel makes it easier.");
+            }
+            else if (_lineHelp.Value == LineHelp.Off && HandHint.Count("pool-line-off", 3))
+            {
+                PoolBoard.Tell("Your aiming line is off. \"Aiming help\" on the panel shows it."); // One press switches three things off.
+            }
+            else
+            {
+                isTold = plays != hand;
+            }
+            if (!isTold && HallHands.HasLowerButtons && HandHint.Count("pool-buttons", 3)) // Not on the panel: these two are quicker.
+            {
+                PoolBoard.Tell(plays == 0 ? "X: stand behind the ball. A: bend down." : "A: stand behind the ball. X: bend down.");
             }
         }
         catch (Exception e)
@@ -222,7 +238,7 @@ internal sealed partial class PoolTable : IHallGuest
         Talk.Help = new PoolHelp { Line = _lineHelp.Value, HasTipDot = _hasTipDot.Value, Steady = _steady.Value, ShowsLine = _showsLine.Value };
         if (_isAt)
         {
-            HallStand.SetHeight(_tableHeight.Value / 100f);
+            HallStand.WaitWithHeight(_isLow || Cue.IsPlanted || Cue.Held >= 0 ? float.PositiveInfinity : LooksAlongCue);
             if (HallStand.TryEyes(out Vector3 eyes, out _))
             {
                 V3 at = PoolAxes.ToTable(eyes);

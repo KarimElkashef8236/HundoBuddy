@@ -23,7 +23,8 @@ internal static class TableTennisTests
         AimTests.Run, RefereeTests.Run, ServeTests.Run, RecordsTests.Run, RecordsFileTests.Run,
         Tennis.CodecTests.Run, ChainTests.Run, SlideTests.Run, RobotTests.Run, MatchTests.Run,
         OnTheBatTests.Run, LyingTests.Run, TouchTests.Run, OwnBallTests.Run, TwoPlayers.Run, PlaceTests.Run, WholeTableTests.Run, StandTests.Run,
-        StandHereTests.Run, WiringTests.Run, LookTests.Run, GloveTests.Run, DroneTests.Run, MachineLookTests.Run,
+        StandHereTests.Run, StandWatchTests.Run, OtherHandTests.Run, TennisOnlookTests.Run, WatchTests.Run, WiringTests.Run,
+        LookTests.Run, GloveTests.Run, DroneTests.Run, MachineLookTests.Run,
     };
 
     public static void Run()

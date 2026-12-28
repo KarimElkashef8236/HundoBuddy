@@ -21,6 +21,9 @@ internal static class ViewFade
     private static float _since;
     private static int _frame, _ticked = -100;
 
+    /// <summary>Nothing is to be seen just now, so what would jump or hang for a moment can be done.</summary>
+    internal static bool IsDark => _dark;
+
     /// <summary>Whether this SteamVR plugin has what's needed. Looked up once.</summary>
     internal static bool Resolve()
     {

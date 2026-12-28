@@ -21,7 +21,9 @@ internal static class PoolGloveTests
 
     private static readonly TablePlan[] Tables = ((TableSize[])Enum.GetValues(typeof(TableSize))).Select(TablePlan.Of).ToArray();
 
-    public static void Run()
+    public static void Run() => MadeUpHands.With(HandMagnet.Strong, All); // It puts hands everywhere, also high in the air.
+
+    private static void All()
     {
         var gloves = new Parts(HallGlove.Model);
         var skins = new GloveSkins(gloves.File);

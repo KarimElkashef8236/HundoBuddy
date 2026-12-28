@@ -16,10 +16,11 @@ namespace HundoBuddy;
 internal static class HelmScreen
 {
     private const int Pulled = -1;                          // Instead of one of ScreenArm.Places: where a hand left it.
-    private const float Reach = 2f;                         // Metres for the laser and the crosshair, like everything else you use.
+    private const float Reach = 3f;                         // Metres for the laser and the crosshair, like everything else you use.
 
     // Not constants, so they can be tried out while the game runs.
-    private static float _reach = 0.12f, _slips = 0.32f;    // Metres from the palm to a bar, to take it and to lose it.
+    private static float _reach = 0.25f, _slips = 0.32f;    // Metres from the palm to a bar, to take it and to lose it.
+    private static float _touches = 0.12f;                  // And where a hand could also take the wheel.
     private static float _lag = 0.06f, _fastest = 400f;     // In a hand: seconds behind it, and degrees a second.
     private static float _turnsAt = 12f;                    // Degrees that you go round it before it turns after you.
 
@@ -296,8 +297,15 @@ internal static class HelmScreen
             {
                 return float.MaxValue; // The other hand has it.
             }
-            float miss = Nearest(InShip(at), out _);
-            return miss <= _reach ? miss : float.MaxValue;
+            Vector3 palm = InShip(at);
+            float miss = Nearest(palm, out _);
+            return miss <= SpotZone.AtHelm(palm, _touches, _reach) ? miss : float.MaxValue;
+        }
+
+        public override string Hint(int hand, out string key)
+        {
+            key = "video-screen";
+            return "Close your grip to move the screen,\nor point and pull the trigger.";
         }
 
         public override bool Take(int hand, HandPlace at)

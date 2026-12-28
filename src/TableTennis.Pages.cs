@@ -12,7 +12,6 @@ using PlayMode = HundoBuddy.Tennis.PlayMode;
 internal static partial class TableTennis
 {
     private const float TimeStep = 0.010f; // Seconds, for buzz, sound and bat.
-    private const int HeightStep = 1;      // Centimetres.
 
     private static PageKind _pageShown;
     private static PanelButton[] _buttonsShown;
@@ -21,7 +20,8 @@ internal static partial class TableTennis
     private static TalkNews _offer;
 
     private static readonly PanelButton[] YesOrNotYet = { PanelButton.Yes, PanelButton.NotYet, PanelButton.Leave };
-    private static bool _isPoolAsked; // The panel asks whether we go over to the pool.
+    private const string WantsPool = "Your friend wants to play pool with you.";
+    private static string _question; // Not about this game: whether we go over to the pool, or whether an onlooker may play me.
 
     private static void ForgetPages()
     {
@@ -37,22 +37,24 @@ internal static partial class TableTennis
         Buttons.See(new AroundPanel
         {
             HasSeenCard = _hasSeenCard, HasKept = _hasKept, IsTurning = TennisStand.IsTurning, IsFar = _isFar, IsWindowOpen = Watch.IsWindowOpen,
-            IsReached = TennisPanel.IsReached, IsPen = TennisHands.IsPen,
+            IsReached = TennisPanel.IsReached || RadioPanel.IsReached, IsPen = TennisHands.IsPen,
+            IsAsked = HallGames.IsAsked?.Invoke() == true || HallGames.Question != null,
         }, now);
         PageKind page = Buttons.Page;
         PanelButton[] buttons = Buttons.Buttons;
         // It comes before the page of the game, but never in the middle of a rally or of another question of his.
-        bool isAsked = Game.IsBallDead && page is not (PageKind.Asked or PageKind.FixAsked or PageKind.Cut or PageKind.LookAhead)
-            && HallGames.IsAsked?.Invoke() == true;
-        if (isAsked != _isPoolAsked)
+        bool mayAsk = Game.IsBallDead && page is not (PageKind.Asked or PageKind.FixAsked or PageKind.Cut or PageKind.LookAhead);
+        string question = !mayAsk ? null : HallGames.IsAsked?.Invoke() == true ? WantsPool : HallGames.Question;
+        bool isAsked = question != null;
+        if (question != _question)
         {
-            _isPoolAsked = isAsked;
+            _question = question;
             _titleShown = null;
         }
         buttons = isAsked ? YesOrNotYet : buttons;
         Tune(page is PageKind.Sits or PageKind.Times or PageKind.TimesMore);
 
-        string title = isAsked ? "Your friend wants to play pool with you." : page == _pageShown && _titleShown != null && !IsTitleAlive(page) ? _titleShown : TitleFor(page);
+        string title = isAsked ? question : page == _pageShown && _titleShown != null && !IsTitleAlive(page) ? _titleShown : TitleFor(page);
         if (page != _pageShown || buttons != _buttonsShown || title != _titleShown)
         {
             _pageShown = page;
@@ -60,7 +62,8 @@ internal static partial class TableTennis
             _titleShown = title;
             TennisPanel.Show(title, buttons);
         }
-        TennisPanel.ShowBelow(PanelButton.Surroundings, HallGames.HasPool && Buttons.MayPlayPool ? PanelButton.Pool : PanelButton.None);
+        TennisPanel.ShowBelow(!TennisHands.HasFreeHand ? PanelButton.None : TennisHands.IsLeft ? PanelButton.RightHand : PanelButton.LeftHand,
+            PanelButton.Surroundings, HallGames.HasPool && Buttons.MayPlayPool ? PanelButton.Pool : PanelButton.None);
         bool isDim = Buttons.IsDim;
         TennisPanel.Dim(isDim); // Only the panel remembers it. With a second flag here, a new game could leave it dark.
         if ((_isFar || page == PageKind.LookAhead) && !isDim)
@@ -85,7 +88,14 @@ internal static partial class TableTennis
         }
         if (isAsked && !Watch.IsWindowOpen && button is PanelButton.Yes or PanelButton.NotYet) // With a window open nobody can go over.
         {
-            HallGames.Answer(button == PanelButton.Yes);
+            if (ReferenceEquals(question, WantsPool))
+            {
+                HallGames.Answer(button == PanelButton.Yes);
+            }
+            else
+            {
+                HallGames.Asks.Answer(button == PanelButton.Yes);
+            }
         }
         else if (Buttons.CanPress(button) || (isAsked && button == PanelButton.Leave))
         {
@@ -100,7 +110,7 @@ internal static partial class TableTennis
     {
         _isPanelOnLeft = IsPanelOnLeft;
         _isPanelBrought = false;
-        TennisPanel.Place(_end, _isPanelOnLeft);
+        TennisPanel.Place(_end, _isPanelOnLeft, TableEyes.Metres - TableEyes.Standing / 100f);
     }
 
     /// <summary>
@@ -142,8 +152,8 @@ internal static partial class TableTennis
         PageKind.Points => "Match",
         PageKind.Computer => TennisWords.Button(LevelButton()), // The same words as on the button that led here.
         PageKind.Machine => MachineTitle(),
-        PageKind.WarmUp or PageKind.WarmUpMore => HeightTitle("Warm-up"),
-        _ => HeightTitle("Play alone"),
+        PageKind.WarmUp or PageKind.WarmUpMore => _hasKept ? _keptTitle : "Warm-up",
+        _ => "Play alone",
     };
 
     private static PanelButton LevelButton() => Game.Level switch
@@ -182,22 +192,9 @@ internal static partial class TableTennis
         return $"{FriendsName} {what}. Best of {rules.BestOf}, {serves}, {help}." + (Talk.IsMyLot ? " You won the lot." : "");
     }
 
-    private static int _titleHeight = int.MinValue, _titleTimes = -1;
-    private static string _titleOf, _heightTitle, _timesTitle, _machineTitle;
+    private static int _titleTimes = -1;
+    private static string _timesTitle, _machineTitle;
     private static MachineProgram _titleProgram;
-
-    private static string HeightTitle(string what)
-    {
-        string kept = what == "Warm-up" && _hasKept ? _keptTitle : null;
-        string of = kept ?? what;
-        if (_titleHeight != _tableHeight.Value || _titleOf != of)
-        {
-            _titleHeight = _tableHeight.Value;
-            _titleOf = of;
-            _heightTitle = _titleHeight == 0 ? of : $"{of}. Table {_titleHeight:+0;-0} cm";
-        }
-        return _heightTitle;
-    }
 
     private static string MachineTitle()
     {
@@ -229,6 +226,15 @@ internal static partial class TableTennis
     {
         if (Buttons.Press(button, now))
         {
+            return;
+        }
+        if (TableEyes.Press(button, out string said, out bool isRefused))
+        {
+            if (isRefused)
+            {
+                PlayingHand.Refused(IsPanelOnLeft ? 0 : 1); // The hand on the panel's side is the one that presses it.
+            }
+            Say(said);
             return;
         }
         switch (button)
@@ -265,10 +271,6 @@ internal static partial class TableTennis
             case PanelButton.Again:
                 PlayAgain(now);
                 break;
-            case PanelButton.Lower:
-            case PanelButton.Higher:
-                _tableHeight.Value = Mathf.Clamp(_tableHeight.Value + (button == PanelButton.Higher ? HeightStep : -HeightStep), -20, 20);
-                break;
             case PanelButton.StandHere:
                 TennisStand.FaceHead();
                 break;
@@ -283,6 +285,10 @@ internal static partial class TableTennis
                 break;
             case PanelButton.Surroundings:
                 HallRoom.Next();
+                break;
+            case PanelButton.LeftHand:
+            case PanelButton.RightHand:
+                ChangeHands(now, "with the button");
                 break;
             case PanelButton.Pool:
                 if (HallGames.Want(HallKind.Pool) && HallGames.CanFriendCome) // Otherwise the board says already why not.

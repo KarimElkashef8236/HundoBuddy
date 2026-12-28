@@ -14,7 +14,38 @@ internal static class PoolStrokeTests
     private static readonly double[] Rates = { 72, 90, 120 };
     private static readonly MadeUpHands.Kind[] Kinds = { MadeUpHands.Kind.Faster, MadeUpHands.Kind.Even, MadeUpHands.Kind.Slower };
 
-    public static void Run()
+    /// <summary>What was measured for 0.9.0, with its strong hand.</summary>
+    public static void Run() => MadeUpHands.With(HandMagnet.Strong, All);
+
+    /// <summary>The strokes themselves have to be as good with a calm hand. How the bridge comes to stand is in <see cref="PoolCalmTests"/>.</summary>
+    internal static void Strokes()
+    {
+        Errors("a rough one that SteamVR guesses 22 ms ahead", MadeUpHands.Rough, 0.022, 0.07, 0.13);
+        Seen();
+        Spin();
+        Ahead();
+        Trials();
+        Feathers();
+        Breaks();
+        Jabs();
+        Creeps();
+        SteadyHand();
+        OverBall();
+        BallBehind();
+        Lost();
+        Leaning();
+        Settings();
+        RealTouches();
+        Push();
+        Left();
+        Disturbed();
+        Garbage();
+    }
+
+    private static void Check(string name, bool ok, string detail = "") =>
+        Program.Check(MadeUpHands.Magnet == HandMagnet.Strong ? name : $"{MadeUpHands.Magnet} {name}", ok, detail);
+
+    private static void All()
     {
         Errors("a calm hand", MadeUpHands.Calm, 0, 0.026, 0.03);
         Errors("a rough one", MadeUpHands.Rough, 0, 0.05, 0.05);
@@ -33,6 +64,7 @@ internal static class PoolStrokeTests
         Hands();
         SteadyHand();
         HighBridge();
+        OverBall();
         BallBehind();
         Lost();
         Leaning();
@@ -167,9 +199,9 @@ internal static class PoolStrokeTests
             hands.Seen = (input, view, _) =>
             {
                 tips.Add(new CueMoment { Time = input.Shown, Tip = view.Tip, Way = view.Way });
-                if (view.State == CueState.Planted && input.Shown > hands.PlantAt + 0.15 && Math.Abs(view.Speed) < 0.02)
+                if (view.State == CueState.Planted && input.Shown > hands.Stands && Math.Abs(view.Speed) < 0.02 && (input.Grip - view.Bridge).Len > 0.2)
                 {
-                    // Standing: the drawn cue has to be the one that the hands hold.
+                    // Standing: the drawn cue has to be the one that the hands hold. With the fist at the bridge a tremble turns it far.
                     worstReal = Math.Max(worstReal, Math.Acos(Math.Min(1, V3.Dot(hands.Line(out V3 _), view.Way))) / Degree);
                 }
             };
@@ -559,14 +591,17 @@ internal static class PoolStrokeTests
         low.Until(0.6);
         Check("stroke: with the grip the bridge is as high as the hand", Math.Abs(height - 0.205) < 0.004 && Math.Abs(low.View.Bridge.z - 0.045) < 0.004,
             $"{height * 100:0.0} and {low.View.Bridge.z * 100:0.0} cm");
+    }
 
-        // A ball right behind the cue ball: the cue passes over it.
+    /// <summary>A ball right behind the cue ball: the cue passes over it.</summary>
+    private static void OverBall()
+    {
         MadeUpHands over = Hands(14);
         over.Scene.Layout.Put(3, over.Ball.x - 2 * over.Radius - 0.002, 0);
         double least = 1;
         over.Seen = (input, view, _) =>
         {
-            if (view.State == CueState.Planted && input.Shown > 0.45)
+            if (view.State == CueState.Planted && input.Shown > over.Stands + 0.1)
             {
                 V3 to = new V3(over.Ball.x - 2 * over.Radius - 0.002, 0, over.Radius) - view.Tip;
                 double along = V3.Dot(to, view.Way);
@@ -608,7 +643,7 @@ internal static class PoolStrokeTests
                 double touch = hands.Swing(2, Kinds[all % 3]);
                 hands.Seen = (input, view, _) =>
                 {
-                    if (view.State == CueState.Planted && input.Shown > 0.45 && input.Shown < touch)
+                    if (view.State == CueState.Planted && input.Shown > hands.Stands + 0.1 && input.Shown < touch)
                     {
                         double along = V3.Dot(ball - view.Tip, view.Way);
                         least = along < 0 ? Math.Min(least, Math.Sqrt(V3.Dot(ball - view.Tip, ball - view.Tip) - along * along) - radius) : least;
@@ -844,7 +879,7 @@ internal static class PoolStrokeTests
                 hands.Rolling = new MadeUpBall();
                 hands.Scene.IsStrict = i % 5 == 0;
                 hands.Scene.HasSecondTouch = i % 4 != 0;
-                hands.Seen = (input, view, _) => lowest = input.Shown > hands.PlantAt + 0.15 ? Math.Min(lowest, view.Tip.z) : lowest;
+                hands.Seen = (input, view, _) => lowest = input.Shown > hands.Stands ? Math.Min(lowest, view.Tip.z) : lowest;
                 double touch = hands.Swing(speed, Kinds[i % 3]);
                 hands.Until(touch + 0.7);
                 double through = hands.Forward(touch + 0.7) - 0.03;
@@ -868,7 +903,7 @@ internal static class PoolStrokeTests
             double jump = 0;
             steep.Seen = (input, view, _) =>
             {
-                lowest = input.Shown > steep.PlantAt + 0.15 ? Math.Min(lowest, view.Tip.z) : lowest;
+                lowest = input.Shown > steep.Stands ? Math.Min(lowest, view.Tip.z) : lowest;
                 jump = steep.Strikes.Count > 0 ? Math.Max(jump, (view.Tip - last).Len / input.Seconds) : 0;
                 last = view.Tip;
             };
@@ -1231,6 +1266,10 @@ internal static class PoolStrokeTests
             MadeUpHands hand = Hands(i + 1, i % 3 == 0 ? MadeUpHands.Rough : MadeUpHands.Calm);
             hand.Rate = Rates[i / names.Length % 3];
             hand.Lead = i / names.Length % 2 == 0 ? 0 : 0.022; // As SteamVR guesses ahead.
+            if (names[kind] == "grip" && MadeUpHands.Magnet != HandMagnet.Strong)
+            {
+                continue; // Then it means nothing, and he strikes.
+            }
             Disturb(hand, kind);
             hands[kind]++;
             struck[kind] += hand.Strikes.Count > 0 ? 1 : 0;

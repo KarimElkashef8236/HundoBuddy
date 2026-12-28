@@ -65,8 +65,10 @@ internal static partial class QuestionTests
 
     // ---------- Anything at all ----------
 
+    // Without those for the hand and the height, which a match hears nothing of.
     private static readonly PanelButton[] Presses = Enum.GetValues(typeof(PanelButton)).Cast<PanelButton>()
-        .Where(button => button is not (PanelButton.None or PanelButton.Leave or PanelButton.GameMenu)).ToArray();
+        .Where(button => button is not (PanelButton.None or PanelButton.Leave or PanelButton.GameMenu or PanelButton.LeftHand or PanelButton.RightHand
+            or PanelButton.Sitting or PanelButton.Standing)).ToArray();
 
     /// <summary>
     /// Two people press what they like while messages are on their way. Then everything arrives and they only do what the

@@ -24,7 +24,7 @@ internal static class HallHunger
     {
         if (Guard.On)
         {
-            __0 = Counts(__0, HallGames.Mine != HallKind.None, _on.Value);
+            __0 = Counts(__0, HallGames.Mine != HallKind.None || HallWatcher.Kind != HallKind.None, _on.Value);
         }
     }
 }

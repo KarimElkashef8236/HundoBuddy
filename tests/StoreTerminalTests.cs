@@ -536,12 +536,16 @@ internal static class StoreTerminalTests
             && hands.All(held => held == null || world.MyBag.Has(held)), $"{world.MyBag.Things.Count} + {locker.Things.Count}");
     }
 
-    /// <summary>What sits in a hand keeps every other thing out of it, and only the alcove may ask for it.</summary>
+    /// <summary>What sits in a hand keeps every other thing out of it, and only the alcove may ask for it. And your friend's life comes before a bottle.</summary>
     private static void Desk()
     {
         Type[] all = typeof(Grab).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(Grab)) && !type.IsAbstract).ToArray();
         string[] own = all.Where(type => type.GetProperty(nameof(Grab.WithThingInHand)).DeclaringType != typeof(Grab)).Select(type => type.DeclaringType?.Name).ToArray();
-        Check("alcove: of all things one can grip, only it takes a hand with a thing in it", all.Length > 8 && own.Length == 1 && own[0] == nameof(AlcoveHands), $"{all.Length}: {string.Join(" ", own)}");
+        // The fist around the thing itself takes one too (see ThrowHands), but only when nothing else is there.
+        Check("alcove: of all things one can grip, only it and a friend who has passed out take a hand with a thing in it",
+            all.Length > 8 && own.OrderBy(name => name).SequenceEqual(new[] { nameof(AlcoveHands), nameof(FriendHold), nameof(ThrowHands) }), $"{all.Length}: {string.Join(" ", own)}");
+        Check("alcove: and it comes before the fist around that thing", all.Where(type => type.DeclaringType == typeof(ThrowHands))
+            .All(type => ((Grab)Activator.CreateInstance(type, true)).Rank < HandDesk.Body));
     }
 
     private static void Wiring()

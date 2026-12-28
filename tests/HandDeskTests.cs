@@ -11,6 +11,9 @@ internal static class HandDeskTests
     public static void Run()
     {
         Program.Check("hand desk: the first thing in reach gets the hand", HandDesk.Wins(HandDesk.Body, 0.3f, null, float.MaxValue));
+        Program.Check("hand desk: a hand that closed early still takes a friend it comes to", Arrives(HandDesk.Friend, 0.5f) && Arrives(HandDesk.Urgent, 0.5f));
+        Program.Check("hand desk: but no longer a thing", !Arrives(HandDesk.Body, 0.5f) && Arrives(HandDesk.Body, 0.3f));
+        Program.Check("hand desk: a fist from long ago takes nobody", !Arrives(HandDesk.Friend, 0.7f) && !Arrives(HandDesk.Urgent, 0.7f));
         Program.Check("hand desk: a higher rank wins from further away", HandDesk.Wins(HandDesk.Friend, 0.3f, HandDesk.Body, 0f)
             && !HandDesk.Wins(HandDesk.Body, 0f, HandDesk.Friend, 0.3f));
         Program.Check("hand desk: among equals the nearer one wins", HandDesk.Wins(HandDesk.Thing, 0.1f, HandDesk.Thing, 0.2f)
@@ -56,5 +59,21 @@ internal static class HandDeskTests
         bool free = HandDesk.TakeBoth(next);
         HandDesk.GiveBack(next);
         return free;
+    }
+
+    /// <summary>A hand closes on nothing, and comes to something of this rank so many seconds later. Whether it gets it.</summary>
+    private static bool Arrives(int rank, float after)
+    {
+        var grip = new WheelGrip();
+        for (int frame = 0; frame < 200; frame++)
+        {
+            float now = frame / 72f;
+            bool isNear = now >= 1f + after;
+            if (grip.Step(now >= 1f, isNear, true, now, HandDesk.EarlyFor(isNear ? rank : null)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

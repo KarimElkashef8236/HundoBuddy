@@ -15,9 +15,6 @@ internal static partial class PoolLook
 
     private const int Gloves = 5;
 
-    // Metres from the palm to a ball that it carries: from there on the hand is drawn where it is, and not at the ball.
-    private static double _letsGo = 0.20, _takesHold = 0.16;
-
     private static readonly HookGuard HandGuard = new("the free hand at the pool table"), GloveGuard = new("my gloves at the pool table"),
         FriendGuard = new("the friend's gloves at the pool table");
     private static readonly Mesh[] GloveShapes = new Mesh[2 * Gloves];
@@ -100,7 +97,7 @@ internal static partial class PoolLook
 
     /// <summary>The fist round my cue, and what the other hand does.</summary>
     /// <param name="way">How the cue is turned.</param>
-    private static void DrawOwnHands(in CueView view, Quaternion way, bool isLeft, bool isPressing, V3? held)
+    private static void DrawOwnHands(in CueView view, Quaternion way, bool isLeft, bool isPressing, V3? held, MagnetNumbers magnet)
     {
         if (!PoolOwnHands.TryHide())
         {
@@ -108,8 +105,8 @@ internal static partial class PoolLook
             return;
         }
         bool isFree = TryFreeHand(isLeft, isPressing, out Glove pose, out Vector3 palm, out Quaternion turn);
-        bool isBridge = !isPressing && held == null && view.State is CueState.InBothHands or CueState.Planted;
-        _isAtBall = isFree && !isPressing && IsAtBall(held, palm, _isAtBall);
+        bool isBridge = !isPressing && held == null && view.HasArrived && view.State is CueState.InBothHands or CueState.Planted;
+        _isAtBall = isFree && !isPressing && IsAtBall(held, palm, _isAtBall, magnet);
         bool isFist = false, isGlove = false;
         if (GloveGuard.On)
         {
@@ -118,7 +115,7 @@ internal static partial class PoolLook
                 if (_mine.Begin(isLeft, view.Cue, _ownRing))
                 {
                     isFist = _mine.Fist(_table, view.Tip, view.Grip, view.Way, CuePalm(isLeft, view.Way), view.Solid);
-                    isGlove = DrawOwnOther(in view, isBridge, isFree, pose, palm, turn, held);
+                    isGlove = DrawOwnOther(in view, isBridge, isFree, pose, palm, turn, held, magnet.IsCalm);
                 }
                 ShadeHand(_mine, 0);
             }
@@ -150,13 +147,13 @@ internal static partial class PoolLook
 
     /// <summary>The glove that isn't on the cue.</summary>
     /// <returns>False when there is none to see.</returns>
-    private static bool DrawOwnOther(in CueView view, bool isBridge, bool isFree, Glove pose, Vector3 palm, Quaternion turn, V3? held)
+    private static bool DrawOwnOther(in CueView view, bool isBridge, bool isFree, Glove pose, Vector3 palm, Quaternion turn, V3? held, bool isCalm)
     {
         if (isBridge)
         {
-            // Until it stands, the hand is drawn where mine is: the cue lies through it there.
-            bool stands = view.State == CueState.Planted;
-            return _mine.Bridge(_table, view.Tip, stands || !isFree ? view.Bridge : PoolAxes.ToTable(palm), view.Way, stands);
+            // Until it stands, the hand is drawn where mine is: the cue lies through it there. A calm cue lies where the wrist
+            // of the glove is mine, a strong one over my palm.
+            return _mine.Bridge(_table, view.Tip, isCalm || view.IsDown || !isFree ? view.Bridge : PoolAxes.ToTable(palm), view.Way, view.IsDown);
         }
         if (isFree)
         {
@@ -179,8 +176,8 @@ internal static partial class PoolLook
     private static GlovePose PoseOf(Glove glove) => glove == Glove.Points ? GlovePose.Points : glove == Glove.Closed ? GlovePose.Closed : GlovePose.Open;
 
     /// <summary>A hand that carries a ball is drawn at the ball. When it is far away from it, it is only a hand.</summary>
-    private static bool IsAtBall(V3? ball, Vector3 palm, bool isNow) =>
-        ball is V3 at && (at - PoolAxes.ToTable(palm)).Len < (isNow ? _letsGo : _takesHold);
+    private static bool IsAtBall(V3? ball, Vector3 palm, bool isNow, MagnetNumbers magnet) =>
+        ball is V3 at && (at - PoolAxes.ToTable(palm)).Len < (isNow ? magnet.BallTo : magnet.BallFrom);
 
     /// <summary>Where the palm of the hand with the cue looks: as my own does, or down onto the cue while it can't be seen.</summary>
     private static Vector3 CuePalm(bool isLeft, V3 way)
@@ -383,7 +380,7 @@ internal static partial class PoolLook
             return;
         }
         bool isKnown = TryFriendsBody(!cue.IsLeft, out Vector3 wrist, out Quaternion way);
-        _isHisAtBall = hasHands && IsAtBall(ball, PoolAxes.ToUnity(hands.Bridge), _isHisAtBall);
+        _isHisAtBall = hasHands && IsAtBall(ball, PoolAxes.ToUnity(hands.Bridge), _isHisAtBall, MagnetNumbers.Strong);
         if (_isHisAtBall)
         {
             Vector3 fingers = PoolAxes.ToUnity(hands.Bridge - hands.Eyes); // Away from him, when nothing better is known.

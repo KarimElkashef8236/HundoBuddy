@@ -26,6 +26,8 @@ internal static class OptionsPage
     // In this order. The names on the right are for people; the ones on the left are those in the file.
     private static readonly KeyValuePair<string, string>[] Titles =
     {
+        new("Controls", "Your controllers"),
+        new("Performance", "Picture and speed"),
         new("Together", "Friends"),
         new("Hands", "Hands on avatars"),
         new("Movement", "Moving about"),

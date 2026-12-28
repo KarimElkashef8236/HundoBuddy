@@ -56,11 +56,6 @@ internal interface IStandPlan
 
     float Yaw { get; }
 
-    /// <summary>How far the setting for the height may go. The tennis has -0.2 and 0.2.</summary>
-    float LowestHeight { get; }
-
-    float HighestHeight { get; }
-
     /// <summary>How far a step of the stick really goes from here. Never into the table, but whoever is there already can leave.</summary>
     Vector2 Step(Vector2 head, Vector2 step);
 

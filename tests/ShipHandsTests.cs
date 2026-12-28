@@ -306,6 +306,25 @@ internal static class ShipHandsTests
         return string.Join("/", new[] { first, second, third }.Select(Short).Distinct());
     }
 
+    /// <summary>What a screen hears of it, which asks once per frame, before HundoBuddy or after it. It clicks at DU, and at every one of them.</summary>
+    private static string ScreenHears(Func<int, bool> pulled, Func<int, bool> fist, Func<int, bool> mayClose)
+    {
+        var triggers = new[] { new FistTrigger(), new FistTrigger(), new FistTrigger() };
+        var heard = new[] { "", "", "" };
+        for (int i = 1; i < 300; i++)
+        {
+            bool now = pulled(i), was = pulled(i - 1);
+            void Ask(int order) => heard[order] += (triggers[order].Says(now && !was) ? "D" : "") + (triggers[order].SaysUp(!now && was) ? "U" : "");
+            Ask(0);
+            triggers[0].Step(now, fist(i - 1), mayClose(i - 1), i * 0.01f);
+            triggers[1].Step(now, fist(i - 1), mayClose(i - 1), i * 0.01f);
+            Ask(1);
+            triggers[2].Step(was, fist(i - 1), mayClose(i - 1), i * 0.01f); // SteamVR has read the buttons in between.
+            Ask(2);
+        }
+        return string.Join("/", heard.Distinct());
+    }
+
     /// <summary>Held once is enough, and a tool that went up can't go up any further.</summary>
     private static string Short(string heard)
     {
@@ -363,6 +382,12 @@ internal static class ShipHandsTests
             }
         }
         Check("trigger: without a grip every press gets through, near a rung as well, however short", wrong.Count == 0, string.Join(" | ", wrong.Take(3)));
+
+        string[] clicks = Enumerable.Range(1, 60).SelectMany(length => new[] { Never, (Func<int, bool>)(_ => true) }
+            .Select(near => ScreenHears(i => Between(i, 100, 100 + length), Never, near))).Distinct().ToArray();
+        Check("trigger: a screen gets every press once, near something to hold as well, however short", clicks.Length == 1 && clicks[0] == "DU", string.Join(" | ", clicks.Take(5)));
+        string byFist = ScreenHears(i => Between(i, 98, 150), Holds, i => i < takes);
+        Check("trigger: and nothing of a closing fist", byFist == "", byFist);
 
         var waits = new FistTrigger();
         waits.Step(false, false, true, 1f);

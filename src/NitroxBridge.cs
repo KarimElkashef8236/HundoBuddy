@@ -28,6 +28,8 @@ internal static partial class NitroxBridge
 
     private static bool _remoteResolved, _remoteOk;
     private static PropertyInfo _rpBody, _rpModel, _rpVehicle, _rpChair, _rpSubRoot, _rpAnim, _rpId, _animVelocity;
+    private static Func<object, ushort> _idOf;          // Compiled, because these are asked in every picture.
+    private static Action<object, Vector3> _setVelocity;
 
     public static bool RemoteReady => ResolveRemote();
 
@@ -53,6 +55,8 @@ internal static partial class NitroxBridge
             _rpAnim = Prop(remote, "AnimationController");
             _rpId = Prop(remote, "PlayerId");
             _animVelocity = Prop(_rpAnim.PropertyType, "Velocity");
+            _idOf = Compiled.Getter<ushort>(_rpId);
+            _setVelocity = Compiled.Setter<Vector3>(_animVelocity);
             _remoteOk = true;
         }
         catch (Exception e)
@@ -84,11 +88,11 @@ internal static partial class NitroxBridge
         object anim = _rpAnim.GetValue(remote);
         if (anim is UnityEngine.Object unityAnim && unityAnim)
         {
-            _animVelocity.SetValue(anim, velocity);
+            _setVelocity(anim, velocity);
         }
     }
 
-    private static ushort IdOf(object remote) => (ushort)_rpId.GetValue(remote);
+    private static ushort IdOf(object remote) => _idOf(remote);
 
     /// <summary>The player's name, or "Player 3" if it can't be read.</summary>
     public static string NameOf(object remote, ushort id)
@@ -115,6 +119,10 @@ internal static partial class NitroxBridge
     private static PropertyInfo _idGuid, _vmData, _vmRealTime, _mdId, _mdPosition, _mdRotation, _ipId, _ipPosition, _ipRotation;
     private static FieldInfo _v3X, _v3Y, _v3Z, _qX, _qY, _qZ, _qW;
     private static MethodInfo _locateService, _sendOpen, _tryFind, _getAll;
+    private static Func<object, ushort, object> _find;
+    private static Action<object, List<ushort>> _listIds;
+    private static Func<object, bool> _isSynced;
+    private static Func<object, ushort?> _myId;
     private static Type _senderType, _playerManagerType, _localPlayerType, _multiplayerType, _remotePlayerType;
     private static FieldInfo _multiplayerMain;
     private static PropertyInfo _initialSyncCompleted, _localPlayerId, _localBody;
@@ -191,6 +199,10 @@ internal static partial class NitroxBridge
             {
                 throw Missing("RemotePlayer members");
             }
+            _find = Compiled.Finder<ushort>(_tryFind);
+            _listIds = Compiled.Lister<ushort>(_getAll, _rpId);
+            _isSynced = Compiled.Getter<bool>(_initialSyncCompleted);
+            _myId = Compiled.Getter<ushort?>(_localPlayerId);
             HookLifecycle(locator);
             _ok = true;
         }
@@ -261,12 +273,12 @@ internal static partial class NitroxBridge
         {
             return false;
         }
-        if (!(bool)_initialSyncCompleted.GetValue(main))
+        if (!_isSynced(main))
         {
             return false;
         }
         object local = Locate(_localPlayerType, ref _localPlayer);
-        if (local == null || !(_localPlayerId.GetValue(local) is ushort id))
+        if (local == null || !(_myId(local) is ushort id))
         {
             return false;
         }
@@ -292,28 +304,16 @@ internal static partial class NitroxBridge
     {
         into.Clear();
         object manager = Locate(_playerManagerType, ref _playerManager);
-        if (manager == null || !(_getAll.Invoke(manager, null) is IEnumerable all))
+        if (manager != null)
         {
-            return;
-        }
-        foreach (object remote in all)
-        {
-            if (remote != null)
-            {
-                into.Add(IdOf(remote));
-            }
+            _listIds(manager, into);
         }
     }
 
     public static object FindRemote(ushort id)
     {
         object manager = Locate(_playerManagerType, ref _playerManager);
-        if (manager == null)
-        {
-            return null;
-        }
-        object[] args = { id, null };
-        return (bool)_tryFind.Invoke(manager, args) ? args[1] : null;
+        return manager == null ? null : _find(manager, id);
     }
 
     // ---------- Packets ----------

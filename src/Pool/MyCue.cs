@@ -9,6 +9,7 @@ internal struct CueHabits
     public LineHelp Line;
     public SteadyHelp Steady;
     public bool MayJump, HasSecondTouch, IsOneHanded, DoesChalkCount;
+    public HandMagnet Magnet;
 }
 
 /// <summary>
@@ -49,6 +50,9 @@ internal sealed class MyCue
 
     /// <summary>What was felt in this picture.</summary>
     public CueFeel Feel { get; private set; }
+
+    /// <summary>With <see cref="CueFeel.Refused"/>: why.</summary>
+    public BridgeRefusal Refused => _stroke.Refused;
 
     /// <summary>The bridge stands. Buttons count for nothing then, because a tight hand presses them.</summary>
     public bool IsPlanted => _view.State is CueState.Planted or CueState.OnRest;
@@ -119,6 +123,7 @@ internal sealed class MyCue
         Scene.MayJump = habits.MayJump;
         Scene.IsOneHanded = habits.IsOneHanded;
         Scene.Steady = habits.Steady;
+        Scene.Magnet = habits.Magnet;
         Scene.Friction = Chalk.Friction;
         Scene.HasSecondTouch = habits.HasSecondTouch;
         Scene.IsStrict = rules.IsStrict;
@@ -191,6 +196,17 @@ internal sealed class MyCue
         bool hasLine = _hasDiary;
         _hasDiary = false;
         return hasLine ? _diary.Line(_strike, Scene.Steady, isPotted) : null;
+    }
+
+    /// <summary>For the log: where the hands are, and what they hold.</summary>
+    public string Numbers()
+    {
+        double away = (_view.Bridge - _input.Bridge).Len, fist = (_view.Grip - _input.Grip).Len, apart = (_input.Bridge - _input.Grip).Len;
+        return FormattableString.Invariant($"{Scene.Magnet}, {_view.State}, palm {100 * _input.Bridge.z:0} cm over the cloth, {100 * away:0} cm from the bridge")
+            + FormattableString.Invariant($", fist {100 * fist:0} cm from the drawn one, hands {100 * apart:0} cm apart, triggers {On(_input.IsPlantHeld)}")
+            + $"/{On(_input.IsTriggerHeld)}, grips {On(_input.IsHighHeld)}/{On(_input.IsGripHeld)} (bridge/cue)";
+
+        static string On(bool isHeld) => isHeld ? "held" : "open";
     }
 
     /// <summary>For the friend: my cue in his picture.</summary>

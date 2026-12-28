@@ -35,7 +35,7 @@ internal static class InHand
     private static ConfigEntry<bool> _on;
     private static AccessTools.FieldRef<PDA, int> _drawnLater; // The slot the PDA draws again when it closes.
     private static InventoryItem _pulled;
-    private static bool _hadTool;
+    private static int _lastSlot; // The quick slot that was used last.
 
     public static void Bind(ConfigFile config) => _on = config.Bind("Together", "ThingsInYourHand", true,
         "VR: pull anything off the PDA to take it in your hand. Point at it, hold the trigger, move off the PDA and let go. B puts it back in your bag. "
@@ -88,13 +88,15 @@ internal static class InHand
         return carried || hand == 0 || !Inventory.main ? carried : Inventory.main.GetHeld();
     }
 
+    /// <summary>Whether this hand is empty and could keep something. What it holds on to comes first.</summary>
+    public static bool IsFree(int hand) =>
+        HandDesk.Occupant(hand) == null && !HandDesk.Holds(hand) && !ShipHands.IsHolding(hand == 0)
+        && !HelmWheel.IsHolding(hand == 0) && MayCarry(hand) && HandCarry.Free(hand);
+
     /// <summary>Puts something from your bag into a hand, where it stays. False when that hand has no room for it.</summary>
     public static bool Put(int hand, Pickupable item)
     {
-        // What the hand holds on to comes first: a thing that arrives late from a friend would make it let go.
-        bool isFree = HandDesk.Occupant(hand) == null && !HandDesk.Holds(hand) && !GlideTow.Holds(hand)
-            && !ShipHands.IsHolding(hand == 0) && !HelmWheel.IsHolding(hand == 0);
-        if (!isFree || !MayCarry(hand) || !HandCarry.Free(hand) || HandCarry.InBag(item) == null || !HandDesk.Occupy(hand, Me))
+        if (!IsFree(hand) || HandCarry.InBag(item) == null || !HandDesk.Occupy(hand, Me))
         {
             return false;
         }
@@ -109,7 +111,7 @@ internal static class InHand
     /// </summary>
     public static void PutBest(int hand, InventoryItem entry)
     {
-        if (HandDesk.Holds(hand) || GlideTow.Holds(hand))
+        if (HandDesk.Holds(hand))
         {
             return; // It stays in the bag.
         }
@@ -164,14 +166,15 @@ internal static class InHand
         {
             return;
         }
+        int slot = Inventory.main.quickSlots.GetActiveSlotID();
+        _lastSlot = slot >= 0 ? slot : _lastSlot;
         if (_pulled != null)
         {
             InventoryItem pulled = _pulled;
             _pulled = null;
             TakeOff(pulled);
         }
-        bool hasTool = Inventory.main.GetHeld() != null;
-        if ((Mine[0] || Mine[1]) && !hasTool && !_hadTool && PressesB())
+        if ((Mine[0] || Mine[1]) && PressesB())
         {
             for (int hand = 0; hand < Mine.Length; hand++)
             {
@@ -182,7 +185,6 @@ internal static class InHand
                 }
             }
         }
-        _hadTool = hasTool; // B puts your tool away first. The next B is for what the other hand carries.
         for (int hand = 0; hand < Mine.Length; hand++)
         {
             if (Mine[hand] && (!ReferenceEquals(HandDesk.Occupant(hand), Me) || !MayCarry(hand) || !HandCarry.Item(hand)
@@ -193,16 +195,16 @@ internal static class InHand
         }
     }
 
-    // On a chair B stands up, and in the PDA it goes back.
+    // On a chair B stands up, and in the PDA it goes back. The game doesn't hear of this press (see ButtonReferee), so the
+    // tool in your other hand stays there until the next one.
     private static bool PressesB() =>
-        Player.main.GetMode() == Player.Mode.Normal && HelmControls.HandsFree() && !UsesPda(Player.main) && GameInput.GetButtonDown(GameInput.Button.Exit);
+        Player.main.GetMode() == Player.Mode.Normal && HelmControls.HandsFree() && !UsesPda(Player.main) && HelmInput.B.Down();
 
     public static void Reset()
     {
         PutAway(0);
         PutAway(1);
         _pulled = null;
-        _hadTool = false;
     }
 
     // ---------- Off the PDA ----------
@@ -303,7 +305,11 @@ internal static class InHand
         Haptics.Buzz(Haptics.Hand.Right, 0.06f, 100f, 0.6f);
     }
 
-    /// <summary>The quick slot of something the game itself can hold. It gets an empty one when it has none.</summary>
+    /// <summary>
+    /// The quick slot of something the game itself can hold. It gets an empty one when it has none. With all of them full it
+    /// gets the one that was used last: without a slot a tool in your hand would be a picture that does nothing. A live fish
+    /// can wait for an empty one. It is as good without.
+    /// </summary>
     private static bool FindSlot(InventoryItem entry, out int slot)
     {
         slot = -1;
@@ -321,9 +327,17 @@ internal static class InHand
                 slot = slots.GetSlotByItem(entry);
             }
         }
-        if (slot < 0)
+        if (slot < 0 && slots.GetSlotCount() > 0 && !entry.item.GetComponent<Creature>())
         {
-            GameMessages.Show("Your quick slots are full. You can carry this, but it only works once it has a slot.");
+            int used = Mathf.Clamp(_lastSlot, 0, slots.GetSlotCount() - 1);
+            Pickupable before = slots.GetSlotItem(used)?.item;
+            slots.Bind(used, entry);
+            slot = slots.GetSlotByItem(entry);
+            if (slot >= 0 && before)
+            {
+                string name = Language.main.Get(before.GetTechType().AsString());
+                GameMessages.Show($"Your quick slots were full. {name} made room for this.");
+            }
         }
         return slot >= 0;
     }

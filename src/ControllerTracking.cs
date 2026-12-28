@@ -69,6 +69,9 @@ internal sealed class ControllerTracking
         return Counts(Read(now), now, ref _lastGood);
     }
 
+    /// <summary>Whether SteamVR sees it in this very frame. Without that, what it says about the place is made up.</summary>
+    public bool Sees(GameObject controller, float now) => !Resolve() || (IsTracked(controller, now) && _lastGood >= now);
+
     private bool Read(float now)
     {
         if (_active == null || now < _retryAt)
@@ -101,5 +104,28 @@ internal sealed class ControllerTracking
             lastGood = now;
         }
         return good || (now >= lastGood && now - lastGood < HoldFor);
+    }
+}
+
+/// <summary>
+/// Where a hand was when SteamVR last saw it. For the moment in which a lost controller still counts, friends see it stay
+/// there. What SteamVR says about its place by then is made up.
+/// </summary>
+internal sealed class LastSeen
+{
+    private Vector3 _place;
+    private Quaternion _turn;
+    private bool _has;
+
+    public void Bridge(bool sees, ref Vector3 place, ref Quaternion turn)
+    {
+        if (sees)
+        {
+            (_place, _turn, _has) = (place, turn, true);
+        }
+        else if (_has)
+        {
+            (place, turn) = (_place, _turn);
+        }
     }
 }

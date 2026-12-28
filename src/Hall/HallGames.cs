@@ -7,6 +7,7 @@ namespace HundoBuddy.Halls;
 /// <summary>
 /// Which game is played in the ship. There is one hall, so there is one game at a time: whoever takes a bat gets the
 /// table tennis, whoever takes a cue the pool, and the second one joins the game that runs, whatever he takes.
+/// Whoever only looks on plays nothing: see HallWatcher.
 /// </summary>
 internal static class HallGames
 {
@@ -47,8 +48,16 @@ internal static class HallGames
     internal static Action<bool> Answer;
     internal static Action<string> SayAtTennis;
 
+    /// <summary>The game of a friend at which I could look. Set by the conductors as well.</summary>
+    internal delegate bool LooksAt(out SeenHall seen);
+    internal static LooksAt SeenTennis, SeenPool;
+
+    /// <summary>"Play me", from whoever looks on to whoever plays.</summary>
+    internal static readonly StepIn Asks = new(Environment.TickCount);
+
     // What the game itself has to say. Other answers for the tests.
-    internal static Func<HallKind> AskMine = () => !TennisStand.IsHeld ? HallKind.None : TennisStand.HasGuest ? HallKind.Pool : HallKind.Tennis;
+    internal static Func<HallKind> AskMine = () => !TennisStand.IsHeld || HallWatcher.Kind != HallKind.None ? HallKind.None
+        : TennisStand.HasGuest ? HallKind.Pool : HallKind.Tennis;
     internal static Func<bool> AskWindow = () => TennisStand.HasOpenWindow; // Then there is no way to another table, only out of this one.
     internal static Func<int> AskMe = () => NitroxBridge.InSession(out ushort me) ? me : -1;
     internal static Action ClearHall = HallRoom.Clear;
@@ -74,7 +83,11 @@ internal static class HallGames
     internal static bool IsSwitching { get; private set; }
 
     /// <summary>Called by the plugin. The conductors say in their own Register what they can do.</summary>
-    public static void Register() => _nextLook = 0;
+    public static void Register()
+    {
+        _nextLook = 0;
+        TennisWire.OnStepIn = (sender, message) => Asks.Hear(sender, message, (ushort)Math.Max(0, AskMe()), Mine, TennisHub.Now);
+    }
 
     private static bool IsOn(HallKind kind) => (kind == HallKind.Pool ? IsPoolOn : IsTennisOn)?.Invoke() == true;
 
@@ -149,7 +162,120 @@ internal static class HallGames
     }
 
     /// <summary>Every frame: two friends who took a bat and a cue in the same moment end up at the same table.</summary>
-    public static void Tick() => Look(TennisHub.Now);
+    public static void Tick()
+    {
+        double now = TennisHub.Now;
+        Look(now);
+        HallWatcher.Tick(now);
+        WatchKey.Tick(UnityEngine.Time.unscaledTime);
+        ChangeOver(now);
+        HallAside.Tick(Mine, now);
+    }
+
+    // ---------- Looking on ----------
+
+    /// <summary>There is a game of a friend that I can see.</summary>
+    public static bool TrySee(HallKind kind, out SeenHall seen)
+    {
+        seen = default;
+        return (kind == HallKind.Pool ? SeenPool : kind == HallKind.Tennis ? SeenTennis : null)?.Invoke(out seen) == true;
+    }
+
+    /// <summary>What a friend plays in this ship while I play nothing, and one of those who do.</summary>
+    public static HallKind TheirGame(out ushort player)
+    {
+        player = 0;
+        HallKind kind = Mine != HallKind.None ? HallKind.None : Running;
+        int lowest = kind == HallKind.None ? -1 : Lowest(kind, mustKnow: false);
+        if (lowest < 0)
+        {
+            return HallKind.None;
+        }
+        player = (ushort)lowest;
+        return kind;
+    }
+
+    internal static string WordFor(HallKind kind) => kind == HallKind.Pool ? "pool" : "table tennis";
+
+    /// <summary>What my "Play me" has led to. With a yes I go over to the table without leaving the hall.</summary>
+    private static void ChangeOver(double now)
+    {
+        Asks.Tick(now);
+        while (Asks.TryMessage(out TableMessage message))
+        {
+            TennisWire.SendTable(message);
+        }
+        StepNews news = Asks.TakeNews();
+        if (news != StepNews.Yes)
+        {
+            HallWatcher.Answered(news, now);
+            return;
+        }
+        HallKind to = HallWatcher.Kind;
+        if (to == HallKind.None || to != Asks.Wants)
+        {
+            return; // I have gone meanwhile. The other place stays free, and he plays on.
+        }
+        if (AskWindow()) // Then I can't take anything in my hand.
+        {
+            Say("Your friend said yes. Close the window and press \"Play me\" again.");
+            return;
+        }
+        IsSwitching = true;
+        try
+        {
+            HallWatcher.Leave(null);
+            Start(to, to, TennisHands.IsLeft ? 0 : 1);
+        }
+        finally
+        {
+            IsSwitching = false;
+            if (Mine != to)
+            {
+                ClearHall();
+            }
+        }
+    }
+
+    private static string _question, _questionName;
+
+    /// <summary>Somebody who looks on wants to play me: what the panel asks. Null: nobody does. The same text as long as it is he.</summary>
+    public static string Question
+    {
+        get
+        {
+            if (!Asks.IsAsked(Mine, out ushort who))
+            {
+                return null;
+            }
+            string name = NameOf(who);
+            if (name != _questionName)
+            {
+                _questionName = name;
+                _question = $"{name} watches you and wants to play you.";
+            }
+            return _question;
+        }
+    }
+
+    // ---------- Names ----------
+
+    private const double KeepsName = 5; // Seconds. His number may belong to somebody else later.
+    private static readonly Dictionary<ushort, KeyValuePair<double, string>> Names = new();
+
+    /// <summary>As the ship's log writes it. Never put into HundoBuddy's own log. May be asked in every frame.</summary>
+    internal static string NameOf(ushort player)
+    {
+        double now = TennisHub.Now;
+        if (Names.TryGetValue(player, out KeyValuePair<double, string> known) && now < known.Key)
+        {
+            return known.Value;
+        }
+        string name = WallBook.PlayerName(NitroxBridge.NameOf(NitroxBridge.FindRemote(player), player));
+        name = known.Value == name ? known.Value : name; // The same text again, so nobody writes it anew.
+        Names[player] = new KeyValuePair<double, string>(now + KeepsName, name);
+        return name;
+    }
 
     internal static void Look(double now)
     {
@@ -200,12 +326,24 @@ internal static class HallGames
     {
         _nextLook = 0;
         IsSwitching = false;
+        HallWatcher.Leave(null);
+        WatchKey.Remove();
+        HallAside.Clear();
+        Asks.Clear();
+        RoomTalk.Clear();
+        Names.Clear();
     }
 }
 
 /// <summary>The decisions of <see cref="HallGames"/>, as sums.</summary>
 internal static class HallRules
 {
+    /// <summary>What there is to do for somebody who hears that a friend plays.</summary>
+    /// <param name="thing">What one takes from the wall for it.</param>
+    public static string Invitation(bool canWatch, bool hasHeadset, string thing) => !hasHeadset
+        ? canWatch ? "You can watch in the middle room." : "You need a headset to join."
+        : canWatch ? "Watch or join at the games wall." : $"Take the other {thing} to join.";
+
     /// <summary>What somebody plays who takes this from the wall.</summary>
     public static HallKind Joins(HallKind running, HallKind taken) => running != HallKind.None ? running : taken;
 

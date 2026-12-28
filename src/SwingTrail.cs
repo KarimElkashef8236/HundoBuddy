@@ -14,9 +14,10 @@ namespace HundoBuddy;
 internal sealed class SwingTrail
 {
     private const int Size = 64;
-    private const float Window = 0.16f;  // Seconds before the release that count.
+    private const float Window = 0.16f;  // Seconds before the release that count, unless somebody asks for others.
     private const float Stretch = 0.04f; // Seconds one measurement covers.
     private const float Broken = 0.1f;   // A stretch longer than this had a hitch in it.
+    private const int Lately = 8;        // Pictures.
     private const float TooFast = 15f;   // Metres per second. Faster than an arm: the headset lost the controller.
 
     private readonly Vector3[] _places = new Vector3[Size];
@@ -36,12 +37,22 @@ internal sealed class SwingTrail
         }
     }
 
+    /// <summary>Seconds from one picture to the next, over the last few. Zero as long as nothing is known about it.</summary>
+    public float Picture
+    {
+        get
+        {
+            int pictures = Mathf.Min(_count - 1, Lately);
+            return pictures > 0 ? (_times[(_count - 1) % Size] - _times[(_count - 1 - pictures) % Size]) / pictures : 0f;
+        }
+    }
+
     /// <summary>Speed and direction of the fastest stretch, in metres per second. Zero when there is none.</summary>
-    public Vector3 Fastest(float now)
+    public Vector3 Fastest(float now, float within = Window)
     {
         Vector3 best = Vector3.zero;
         int oldest = Mathf.Max(0, _count - Size);
-        for (int end = _count - 1; end > oldest && now - _times[end % Size] <= Window; end--)
+        for (int end = _count - 1; end > oldest && now - _times[end % Size] <= within; end--)
         {
             for (int start = end - 1; start >= oldest; start--)
             {

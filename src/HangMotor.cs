@@ -53,6 +53,7 @@ internal static class HangMotor
             ReefbackRide.Look();
             HangFriends.Place();
             ShipRope.Place();
+            FriendHoldView.Place();
         }
         catch (Exception e)
         {
@@ -65,7 +66,7 @@ internal static class HangMotor
         out Move __state)
     {
         __state = Move.None;
-        if (!Guard.On || GlideTow.Holds(0) || GlideTow.Holds(1) || __instance.rb.isKinematic)
+        if (!Guard.On || FriendHoldMotor.Moves || __instance.rb.isKinematic)
         {
             return;
         }
@@ -117,7 +118,10 @@ internal static class HangMotor
                     {
                         HangOn.StopCoasting();
                     }
-                    body.drag = HangRules.CoastDrag(body.drag, speed.magnitude);
+                    if (!GlideTogether.MotorRuns) // Your own Seaglide needs the whole drag of the water.
+                    {
+                        body.drag = HangRules.CoastDrag(body.drag, speed.magnitude);
+                    }
                     float rise = HangRules.Rise(speed.y, HangOn.RoomAbove(body.position));
                     if (rise == speed.y)
                     {

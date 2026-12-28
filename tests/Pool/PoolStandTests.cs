@@ -107,7 +107,6 @@ internal static class PoolStandTests
         Vector2 spot = PoolStandPlan.SpotOf(1, 0.5);
         Check("the table's axes are the ship's, around its own middle", Near(spot, 0.95f, -0.93f) && PoolStandPlan.YawOf(new V3(1, 0, 0)) == 90f && PoolStandPlan.YawOf(new V3(0, 1, 0)) == 0f
             && Math.Abs(PoolStandPlan.YawOf(new V3(-1, 0, 0)) - 270f) < 1e-3f && Math.Abs(PoolStandPlan.YawOf(new V3(0, -1, 0)) - 180f) < 1e-3f);
-        Check("the height goes from 20 cm lower to 50 cm higher", changed.LowestHeight == -0.2f && changed.HighestHeight == 0.5f);
     }
 
     private static bool Near(Vector2 at, float x, float y) => Math.Abs(at.x - x) < 1e-4f && Math.Abs(at.y - y) < 1e-4f;

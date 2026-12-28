@@ -12,7 +12,8 @@ internal static partial class NitroxBridge
 {
     /// <summary>
     /// What the table tennis table needs of Nitrox: bats and hands that go out sixty times a second, whether the line is
-    /// still up, and your stand-in in Nitrox's motionless copy of the ship.
+    /// still up, and your stand-in in Nitrox's motionless copy of the ship. For somebody who looks on, the bat of the other
+    /// end and the ball go the same way.
     ///
     /// The bats go the way of the hands, as movements of things that don't exist. Their ids differ from those of the hands
     /// in one byte, so a game with an older HundoBuddy, or with none, finds nothing to move and forgets them. As with
@@ -23,9 +24,16 @@ internal static partial class NitroxBridge
         /// <summary>The kinds of entry: the bat, the copy of the last message, the free hand. Next to HandCodec's 2 to 4.</summary>
         internal const byte Bat = Codec.BatEntry, Copy = Codec.CopyEntry, Hand = Codec.HandEntry;
 
-        private const int Kinds = 3, Each = 7, NotOurs = -1, MostKnown = 512;
+        /// <summary>For who looks on: the other end's bat and the ball. The pool has the numbers in between.</summary>
+        internal const byte OtherBat = Codec.OtherBatEntry, Ball = Codec.BallEntry;
+
+        /// <summary>How many kinds there are. Their order here is that of the bits in what TakeStream has found.</summary>
+        internal const int Kinds = 5;
+
+        private const int Each = 7, NotOurs = -1, MostKnown = 512;
         private const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
 
+        private static readonly byte[] Types = { Bat, Copy, Hand, OtherBat, Ball };
         private static readonly byte[][] Ids = new byte[Kinds][];
         private static readonly object[] NitroxIds = new object[Kinds];
         private static readonly Dictionary<Guid, int> Known = new(); // The kind and the sender behind an id, or NotOurs.
@@ -79,12 +87,15 @@ internal static partial class NitroxBridge
                 _idsOf = me;
                 for (int i = 0; i < Kinds; i++)
                 {
-                    Ids[i] = HandCodec.PoseId((byte)(Bat + i), me);
+                    Ids[i] = HandCodec.PoseId(Types[i], me);
                     NitroxIds[i] = null;
                 }
             }
-            return Ids[type - Bat];
+            return Ids[KindOf(type)];
         }
+
+        /// <summary>Where a kind of entry stands in Types. -1: it is none of the tennis's.</summary>
+        internal static int KindOf(byte type) => Array.IndexOf(Types, type);
 
         /// <param name="ids">From Entry.</param>
         /// <param name="floats">Seven for each entry.</param>
@@ -115,12 +126,13 @@ internal static partial class NitroxBridge
         }
 
         /// <summary>
-        /// Takes the bat, the copy and the free hand of one player out of a packet with movements. Everything else stays.
+        /// Takes what one player says about the table tennis out of a packet with movements. Everything else stays.
         /// </summary>
-        /// <param name="found">1 for the bat, 2 for the copy, 4 for the free hand, added up.</param>
+        /// <param name="into">Seven floats for each kind. Only what was found is written.</param>
+        /// <param name="found">1 for the bat, 2 for the copy, 4 for the free hand, 8 for the other bat, 16 for the ball, added up.</param>
         /// <param name="isEmpty">Nothing is left in the packet for anybody else.</param>
         /// <returns>False when there was nothing of ours in it.</returns>
-        public static bool TakeStream(object packet, float[] bat, float[] copy, float[] hand, out byte found, out ushort sender, out double head, out bool isEmpty)
+        public static bool TakeStream(object packet, float[][] into, out byte found, out ushort sender, out double head, out bool isEmpty)
         {
             found = 0;
             sender = 0;
@@ -139,7 +151,7 @@ internal static partial class NitroxBridge
                 }
                 if (found == 0 || from == sender)
                 {
-                    _read(entry, kind == 0 ? bat : kind == 1 ? copy : hand);
+                    _read(entry, into[kind]);
                     found |= (byte)(1 << kind);
                     sender = from;
                 }
@@ -163,7 +175,7 @@ internal static partial class NitroxBridge
                 {
                     Known.Clear();
                 }
-                what = TryReadId(id.ToByteArray(), out byte type, out ushort from) ? ((type - Bat) << 16) | from : NotOurs;
+                what = TryReadId(id.ToByteArray(), out byte type, out ushort from) ? (KindOf(type) << 16) | from : NotOurs;
                 Known[id] = what;
             }
             kind = what >> 16;
@@ -176,7 +188,7 @@ internal static partial class NitroxBridge
         {
             type = 0;
             sender = 0;
-            if (!HandCodec.HasMagic(id) || id[2] != HandCodec.Version || id[3] < Bat || id[3] > Hand)
+            if (!HandCodec.HasMagic(id) || id[2] != HandCodec.Version || KindOf(id[3]) < 0)
             {
                 return false;
             }

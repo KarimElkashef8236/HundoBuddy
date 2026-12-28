@@ -35,6 +35,7 @@ internal sealed class FingerPanel
     public Transform Root;
     public readonly List<FingerPlate> Plates = new();
     public readonly FingerPress[] Fingers = { new(), new() }; // Left and right hand.
+    public readonly Vector3[] Tips = new Vector3[2];          // Where their tips were in the last frame.
 }
 
 /// <summary>
@@ -69,6 +70,9 @@ internal sealed class FingerPad
     /// <summary>False before Open, after Remove, and when the ship it belonged to is gone.</summary>
     public bool Exists => _root;
 
+    /// <summary>What all of it hangs on, or null.</summary>
+    public Transform Root => _root ? _root.transform : null;
+
     // ---------- Pressing ----------
 
     /// <summary>Forgets where the fingertips were, for as long as they shouldn't press anything.</summary>
@@ -100,14 +104,29 @@ internal sealed class FingerPad
             Vector3 tip = free ? joint + (joint - finger.Middle.position).normalized * TipBeyondJoint : default;
             foreach (FingerPanel panel in Panels)
             {
-                Touch(panel, finger, free, tip, now);
+                Touch(panel, finger.Hand, free, tip, now);
             }
         }
     }
 
-    private static void Touch(FingerPanel panel, Finger finger, bool free, Vector3 tip, float now)
+    /// <summary>
+    /// Follows something else that presses, where no hand of the game can be followed: in the hall of the games, where your
+    /// controllers have a bat or a cue in them and are read in another way.
+    /// </summary>
+    /// <param name="tip">In the world.</param>
+    /// <param name="hand">The one that feels it.</param>
+    public void Follow(Vector3 tip, Haptics.Hand hand, float now)
     {
-        FingerPress press = panel.Fingers[(int)finger.Hand];
+        foreach (FingerPanel panel in Panels)
+        {
+            Touch(panel, hand, true, tip, now);
+            panel.Fingers[hand == Haptics.Hand.Left ? 1 : 0].Lost();
+        }
+    }
+
+    private static void Touch(FingerPanel panel, Haptics.Hand hand, bool free, Vector3 tip, float now)
+    {
+        FingerPress press = panel.Fingers[(int)hand];
         if (!free)
         {
             press.Lost();
@@ -116,7 +135,10 @@ internal sealed class FingerPad
         // In the panel's own axes, which move with the ship: x and y along it, z through it. Your hand hangs from the
         // ship as well, so its place from the last frame still fits.
         Vector3 at = panel.Root.InverseTransformPoint(tip);
-        bool through = press.Step(now, at.z * HelmPadLayout.UnitSize);
+        bool through = press.Step(now, at.z * panel.Root.localScale.z); // Metres, also on a panel that is larger than others.
+        Vector3 before = panel.Tips[(int)hand];
+        panel.Tips[(int)hand] = at;
+        at = through ? FingerPress.Through(before, at) : at;
         FingerPlate plate = null;
         foreach (FingerPlate candidate in panel.Plates)
         {
@@ -140,7 +162,7 @@ internal sealed class FingerPad
         if (through && now >= plate.BlockedUntil)
         {
             plate.BlockedUntil = now + BlockFor;
-            Press(plate, finger.Hand, now);
+            Press(plate, hand, now);
         }
     }
 
@@ -201,6 +223,13 @@ internal sealed class FingerPad
         _root.transform.SetParent(ship.transform, false);
         _lookAt = 0f;
         FindFingers();
+    }
+
+    /// <summary>Hangs all of it on something else, with everything on it as it is.</summary>
+    public void MoveTo(Transform on)
+    {
+        _root.transform.SetParent(on, false);
+        Lost();
     }
 
     /// <summary>A panel at this place in the world. From there on it moves with the ship.</summary>
@@ -330,7 +359,7 @@ internal sealed class FingerPad
     }
 
     /// <summary>SubmersedVR moves the hand out of the elbow, but not in every version.</summary>
-    private static Transform Bone(Transform body, string side, string bone)
+    internal static Transform Bone(Transform body, string side, string bone)
     {
         string arm = $"export_skeleton/head_rig/neck/chest/clav_{side}/clav_{side}_aim/shoulder_{side}/";
         string finger = $"hand_{side}/hand_{side}_point_base/hand_{side}_{bone}";
@@ -368,6 +397,18 @@ internal sealed class FingerPress
 
     /// <summary>No finger to follow right now.</summary>
     public void Lost() => _known = _armed = false;
+
+    /// <summary>
+    /// Where a tip went through the panel between two frames. A quick finger that comes from the side is centimetres
+    /// further by the time it is seen behind it, and that may be over another button.
+    /// </summary>
+    /// <param name="before">In front of the panel, in its axes, so below 0 along z.</param>
+    /// <param name="after">In it or behind it.</param>
+    internal static Vector3 Through(Vector3 before, Vector3 after)
+    {
+        float share = before.z / (before.z - after.z);
+        return new Vector3(before.x + (after.x - before.x) * share, before.y + (after.y - before.y) * share, after.z);
+    }
 
     /// <param name="depth">Metres the fingertip is through the panel, so below 0 in front of it.</param>
     /// <returns>True in the one frame in which it presses.</returns>

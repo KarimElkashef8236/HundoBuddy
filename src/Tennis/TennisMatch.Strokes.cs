@@ -25,6 +25,12 @@ internal sealed partial class TennisMatch
     /// <summary>Whether the friend may strike the ball that starts like this.</summary>
     private static bool IsForHim(byte card, HitKind kind) => kind == HitKind.Free ? ChainRules.GoesOver(card) : IsGood(card, kind);
 
+    /// <summary>I have thrown the ball up, and it is still in the air.</summary>
+    public bool IsTossing => _serve.State == BallHand.Tossed;
+
+    /// <summary>The ball is in my free hand, not on the bat.</summary>
+    public bool IsInPalm => _serve.State == BallHand.InHand && !_serve.IsOnBat;
+
     private bool IsTossPlayable => _serve.State == BallHand.Tossed && HasWord && _phase == Phase.Hold;
 
     /// <summary>Whether my bat has struck a ball since the last picture, and all that follows from it.</summary>

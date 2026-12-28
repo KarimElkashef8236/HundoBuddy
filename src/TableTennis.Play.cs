@@ -132,6 +132,7 @@ internal static partial class TableTennis
         CountRow();
         WatchRate();
         PoseFriend();
+        WatchHands(now);
         Panel(now);
         if (!_isAt)
         {
@@ -256,14 +257,14 @@ internal static partial class TableTennis
     /// <summary>Once: a hint when this PC can't keep up. A ball that jumps can't be struck.</summary>
     private static void WatchRate()
     {
-        if (_isTooSlowSaid || !XRSettings.enabled)
+        if (_isTooSlowSaid || FrameRateHint.IsSaid || !XRSettings.enabled)
         {
             return;
         }
         float rate = 1f / Mathf.Max(0.001f, Time.smoothDeltaTime);
         if (Rate.See(Time.unscaledDeltaTime, rate, TennisPages.IsRally(Game.Phase)))
         {
-            _isTooSlowSaid = true;
+            _isTooSlowSaid = FrameRateHint.IsSaid = true;
             GameMessages.Show($"Your PC makes {Mathf.RoundToInt(rate)} pictures a second."
                 + (XRDevice.refreshRate > 75f ? " A lower rate in the headset's settings, 72 or 90 Hz, would be smoother." : ""));
         }

@@ -17,7 +17,8 @@ namespace HundoBuddy;
 /// could be there. When nobody can make it, or nobody answers (alone, no HundoBuddy, or an older one), you die as usual
 /// and don't wait for a second. And while you wait, holding a button ends it at any time.
 ///
-/// BlackoutTow moves you along behind whoever has you, and BlackoutHelp is the friend's side.
+/// Whoever takes hold of you pulls you along (see FriendHeld, and BlackoutTow for hatches and rooms), and gives you some of
+/// their air. BlackoutHelp is the friend's side. When you wake up, you are still in their hand.
 /// </summary>
 internal static class Blackout
 {
@@ -44,14 +45,15 @@ internal static class Blackout
     private static readonly object Hands = new(); // Your hands belong to nothing else while you are out.
 
     // Not constants, so they can be tried out while the game runs.
-    internal static float Dark = 0.82f;
+    internal static float Dark = 0.82f, DarkWhenHeld = 0.5f;
     private static float _wakesWith = 10f;
 
     private static ConfigEntry<bool> _on;
     private static bool _out, _wasHeld, _wasInvincible, _released;
     private static float _since, _endsAt, _aloneSince, _givingUp;
+    private static float _heldShare; // From 0 to 1: it gets lighter when somebody has you, so you see the way up and their hand.
     private static int _depth;    // Where it happened. You wake up somewhere else.
-    private static float _lastAt = float.NegativeInfinity, _wokeAt = float.NegativeInfinity;
+    private static float _lastAt = float.NegativeInfinity, _wokeAt = float.NegativeInfinity, _gaspedAt = float.NegativeInfinity;
     private static float _nextCall, _nextSay, _nextLook, _nextText;
     private static string _words = "", _why, _whyLogged;
     private static float _whyAt;
@@ -65,8 +67,8 @@ internal static class Blackout
     internal static bool IsOut => _out;
 
     public static void Bind(ConfigFile config) => _on = config.Bind("Together", "PullMeOut", true,
-        "When you run out of air and a friend could reach you, you pass out instead of dying. They get 40 seconds to pull you to air. "
-        + "You can give up at any time by holding a button. Works at most once every ten minutes, and both of you need it on.");
+        "When you run out of air and a friend could reach you, you pass out instead of dying. They get a minute to bring you air. "
+        + "You can give up at any time by holding a button. Works at most once a minute, and both of you need it on.");
 
     public static void Register()
     {
@@ -78,7 +80,6 @@ internal static class Blackout
         Hooks.Add(Hooks.Game, "Player", "TryEject", typeof(Blackout), prefix: nameof(Eject_Prefix));
         Hooks.Add(Hooks.Game, "PlayerMotor", "Update", typeof(Blackout), postfix: nameof(Input_Postfix));
         BlackoutTow.Register();
-        BlackoutHelp.Register();
     }
 
     /// <summary>Called every frame.</summary>
@@ -130,12 +131,14 @@ internal static class Blackout
         Player player = Player.main;
         if (!player || !player.IsSuffocating())
         {
-            if (Helpers.Count > 0)
+            // One breath from a friend's tank ends it for a moment. Who could come is still known when it goes on.
+            if (Helpers.Count > 0 && now - _gaspedAt > Fresh)
             {
                 Helpers.Clear();
             }
             return;
         }
+        _gaspedAt = now;
         if (now >= _nextCall && _on.Value && !WaitScreen.IsWaiting && player.IsAlive())
         {
             _nextCall = now + CallEvery;
@@ -191,7 +194,7 @@ internal static class Blackout
         _out = true;
         _since = _lastAt = _aloneSince = now;
         _endsAt = now + BlackoutRules.Longest;
-        _givingUp = 0f;
+        _givingUp = _heldShare = 0f;
         _depth = (int)Ocean.GetDepthOf(player.gameObject);
         _wasHeld = _released = false;
         _nextSay = _nextText = 0f;
@@ -222,6 +225,7 @@ internal static class Blackout
         }
         Look(player, now);
         bool held = BlackoutTow.Tick(player, now);
+        _heldShare = Mathf.MoveTowards(_heldShare, held ? 1f : 0f, Time.unscaledDeltaTime);
         if (held && !_wasHeld)
         {
             _wasHeld = true; // Only once, or two friends could go on for ever.
@@ -535,7 +539,7 @@ internal static class Blackout
             if (_out)
             {
                 dark.enabled = true;
-                dark.canvasRenderer.SetAlpha(BlackoutRules.Darkness(now - _since));
+                dark.canvasRenderer.SetAlpha(BlackoutRules.Darkness(now - _since, _heldShare));
             }
             else if (dark.enabled)
             {

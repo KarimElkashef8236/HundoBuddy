@@ -28,7 +28,7 @@ Nitrox and SubmersedVR were never made to run together. This is what goes wrong 
 | Lying down leaves a black screen | The server keeps the time, and never answers | Wakes you, and skips the night when everyone sleeps |
 | The Cyclops is thrown away | The game that doesn't move the ship keeps the speed of every bump, and uses it when it takes over | Hands over the ship's real speed, and takes away what a bump adds |
 | A swapped power cell or battery leaves an empty slot | Nitrox can apply taking out and putting in in the wrong order | Puts the right one in |
-| The Seaglide's torch and map seem to switch together | A is also the button for taking things, the trigger switches the torch whatever you point at, and a new battery or a friend's game lights it too | One press does one thing, and only you switch your torch |
+| The Seaglide's torch and map seem to switch together | A is also the button for taking things, the trigger switches the torch whatever you point at, and a new battery or a friend's game lights it too | In VR the trigger drives, a short press of A is the light and holding A the map. Only you switch your light |
 | A friend stays invisible after being knocked out | A fish that nibbles at them eats their body in your game | Fish leave friends' bodies alone, and a lost one doesn't stop them from joining again |
 | A thrown light stick or locker lies somewhere else for your friend | Nitrox reads its place wrongly, or never sends where it drifts to | Sends the right place, until it lies still |
 | An opened crate or databox is closed again | Nitrox doesn't share or save that somebody opened it | Whoever opens it says so, and every game remembers it |

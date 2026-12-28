@@ -118,12 +118,16 @@ internal static class GiveAndTakeTests
     {
         var eyes = new Vector3(0f, 1.7f, 0f);
         var chest = new Vector3(0f, 1.35f, 0f);
-        Check("first aid: against the chest or the belly", FirstAid.FromBody(new Vector3(0.2f, 1.4f, 0f), eyes, chest, 0.4f) < 0.21f
-            && FirstAid.FromBody(new Vector3(0f, 1f, 0.25f), eyes, chest, 0.4f) < 0.26f);
-        Check("first aid: not at the knees, nor above the head", FirstAid.FromBody(new Vector3(0f, 0.5f, 0f), eyes, chest, 0.4f) > 0.42f
-            && FirstAid.FromBody(new Vector3(0f, 2.2f, 0f), eyes, chest, 0.4f) > 0.42f);
-        Check("first aid: a swimmer lies on their belly", FirstAid.FromBody(new Vector3(0f, 0.1f, -0.7f), Vector3.zero, new Vector3(0f, -0.05f, -0.35f), 0.4f) < 0.25f);
-        Check("first aid: an avatar without a neck does no harm", Near(FirstAid.FromBody(new Vector3(0f, 0f, 1f), eyes, eyes, 0.4f), Vector3.Distance(new Vector3(0f, 0f, 1f), eyes)));
+        Vector3 hips = new(0f, 1f, 0.05f);
+        Check("first aid: against the chest or the belly", FirstAid.FromBody(new Vector3(0.2f, 1.4f, 0f), eyes, chest, hips) < 0.21f
+            && FirstAid.FromBody(new Vector3(0f, 1f, 0.25f), eyes, chest, hips) < 0.26f);
+        Check("first aid: not at the knees, nor above the head", FirstAid.FromBody(new Vector3(0f, 0.5f, 0f), eyes, chest, hips) > 0.42f
+            && FirstAid.FromBody(new Vector3(0f, 2.2f, 0f), eyes, chest, hips) > 0.42f);
+        Check("first aid: a swimmer lies on their belly", FirstAid.FromBody(new Vector3(0f, 0.1f, -0.7f), Vector3.zero,
+            new Vector3(0f, -0.03f, -0.21f), new Vector3(0f, -0.05f, -0.78f)) < 0.2f);
+        Check("first aid: with a Seaglide the belly isn't where the neck points", FirstAid.FromBody(new Vector3(0f, 0f, -0.6f), Vector3.zero,
+            new Vector3(0f, -0.11f, -0.18f), new Vector3(0f, -0.15f, -0.69f)) < 0.16f);
+        Check("first aid: an avatar without a neck does no harm", Near(FirstAid.FromBody(new Vector3(0f, 0f, 1f), eyes, eyes, eyes), Vector3.Distance(new Vector3(0f, 0f, 1f), eyes)));
     }
 
     private static void Drinks()

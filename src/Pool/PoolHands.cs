@@ -37,7 +37,9 @@ internal sealed class PoolButtons
     }
 
     /// <param name="isFree">No bridge stands, no menu is open: buttons are wishes.</param>
-    public void Step(in HallHands.Reading cue, in HallHands.Reading other, bool isFree, float seconds, out HandWishes wishes)
+    /// <param name="isCalm">Only what nobody does by accident. Turning with the stick also moved the eyes up and down, and a
+    /// short touch of Y or B took another cue. The panel has both.</param>
+    public void Step(in HallHands.Reading cue, in HallHands.Reading other, bool isFree, bool isCalm, float seconds, out HandWishes wishes)
     {
         wishes = default;
         Vector2 stick = cue.Stick;
@@ -51,9 +53,9 @@ internal sealed class PoolButtons
             wishes.WantsCall = cue.Trigger && !_trigger;
             wishes.WantsLineUp = cue.Lower && !_lower;
             wishes.WantsLowOrHigh = other.Lower && !_otherLower;
-            wishes.WantsNextCue = isLetGo && _upperFor < _short;
+            wishes.WantsNextCue = !isCalm && isLetGo && _upperFor < _short;
             wishes.Turn = pushes && across >= along ? stick.x > 0f ? 1 : -1 : 0;
-            wishes.Lean = pushes && across < along ? stick.y > 0f ? 1 : -1 : 0;
+            wishes.Lean = !isCalm && pushes && across < along ? stick.y > 0f ? 1 : -1 : 0;
             wishes.Walk = other.Stick;
         }
         (_trigger, _lower, _otherLower, _upper) = (cue.Trigger, cue.Lower, other.Lower, isUpper);
@@ -72,12 +74,14 @@ internal struct HandPulse
 /// </summary>
 internal static class PoolHands
 {
-    private const float Smooth = 140f, Coarse = 55f; // Hertz.
+    private const float Smooth = 140f, Coarse = 55f, Weak = 40f; // Hertz.
+    private const float CuffUnder = 0.016f, CuffBehind = 0.055f; // Metres from the palm of the open glove to its wrist, see art/kit/grips.py.
     private static float _butt = 0.30f;              // Metres from the fist to the end of the cue.
     private static double _longestLead = 0.1;        // Seconds. Nothing guesses further ahead than that and is still right.
 
     private static readonly PoolButtons Buttons = new();
     private static readonly HandThere Other = new();
+    private static readonly OtherHandTake Taker = new();
     private static bool _isLeft;
     private static Vector3 _press;
 
@@ -98,12 +102,16 @@ internal static class PoolHands
     /// </summary>
     public static bool IsBridgeHandGone => !Other.IsThere;
 
+    /// <summary>What the bridge hand wants at the other fist, as of the last <see cref="Read"/>. On a cue the hands are far apart.</summary>
+    public static HandWish Wish { get; private set; }
+
     /// <summary>What presses the panel: the bridge hand's fingertip, or the butt of the cue when there is only one controller.</summary>
     public static Vector3 PressPoint => _press;
 
     /// <summary>Both hands and all buttons of this picture.</summary>
-    /// <param name="isPlanted">Then only the triggers, the cue hand's grip and the menu count: a tight hand presses buttons.</param>
-    public static void Read(in HallFrame frame, bool isPlanted, out CueInput input, out HandWishes wishes)
+    /// <param name="isPlanted">Then only the triggers, the grips and the menu count: a tight hand presses buttons.</param>
+    /// <param name="isCalm">See <see cref="PoolButtons.Step"/>.</param>
+    public static void Read(in HallFrame frame, bool isPlanted, bool isCalm, out CueInput input, out HandWishes wishes)
     {
         int hand = _isLeft ? 0 : 1;
         HallHands.Read(hand, out HallHands.Reading cue);
@@ -116,18 +124,29 @@ internal static class PoolHands
         HallHands.Fist(hand, out Vector3 fist, out Vector3 along, out _, out _);
         HallHands.Fist(1 - hand, out _, out _, out Vector3 palm, out Vector3 fingerTip);
         Fill(frame, cue, other, way, fist, along, palm, out input);
+        input.Wrist = PoolAxes.ToTable(way.Point(other.Place + other.Way * WristOf(palm, fingerTip, !_isLeft)));
+        input.Side = _isLeft ? 1 : -1;
         input.IsReady = isThere && frame.IsLocked && HallStand.IsHeld;
         if (HallStand.TryEyes(out Vector3 eyes, out Quaternion look))
         {
             input.Eyes = PoolAxes.ToTable(eyes);
             input.Look = PoolAxes.ToTable(look * new Vector3(0f, 0f, 1f));
         }
+        float apart = cue.IsSeen && other.IsSeen ? (float)(input.Bridge - input.Grip).Len : float.NaN;
+        Wish = Taker.Step(frame.Shown, apart, Mathf.Max(cue.Speed.magnitude, other.Speed.magnitude), other.Grip, input.IsReady);
         Other.Step(other.IsSeen, frame.Seconds);
-        Buttons.Step(cue, other, input.IsReady && !isPlanted, frame.Seconds, out wishes);
+        Buttons.Step(cue, other, input.IsReady && !isPlanted, isCalm, frame.Seconds, out wishes);
         if (Other.IsThere ? other.IsSeen : cue.IsSeen) // Out of sight for a moment, the finger stays where it was.
         {
             _press = Other.IsThere ? way.Point(other.Place + other.Way * fingerTip) : way.Point(cue.Place + cue.Way * (fist - along * _butt));
         }
+    }
+
+    /// <summary>Where the wrist of the open glove is, in the axes of the controller. The free hand is drawn like that: see PoolLook.</summary>
+    internal static Vector3 WristOf(Vector3 palm, Vector3 fingerTip, bool isLeft)
+    {
+        Vector3 up = BatGrip.Palm(isLeft);
+        return palm - up * CuffUnder - TennisLook.Fingers(up, fingerTip - palm, !isLeft, Vector3.forward) * CuffBehind;
     }
 
     /// <summary>The places of both hands in the axes of the table. All of a controller's own places are in its own axes.</summary>
@@ -190,6 +209,15 @@ internal static class PoolHands
             cue = Pulse(0.008f, Smooth, 0.3f);
             bridge = Pulse(0.012f, Smooth, 0.5f);
         }
+        else if ((feel & CueFeel.WentAway) != 0)
+        {
+            bridge = Pulse(0.030f, Coarse, 0.4f);
+        }
+        else if ((feel & CueFeel.Refused) != 0)
+        {
+            HandPulse no = Pulse(0.020f, Weak, 0.15f);
+            (cue, bridge) = (feel & CueFeel.RestCame) != 0 ? (no, default(HandPulse)) : (default(HandPulse), no);
+        }
         else if ((feel & CueFeel.Slid) != 0)
         {
             bridge = Pulse(0.004f, Smooth, 0.1f);
@@ -221,6 +249,8 @@ internal static class PoolHands
     public static void Restart()
     {
         Buttons.Restart();
+        Taker.Restart();
+        Wish = HandWish.None;
         HallHands.Read(_isLeft ? 1 : 0, out HallHands.Reading other);
         Other.Restart(other.IsSeen);
     }

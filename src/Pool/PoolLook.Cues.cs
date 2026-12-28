@@ -91,7 +91,8 @@ internal static partial class PoolLook
     /// <summary>My cue, and my two hands on it.</summary>
     /// <param name="isPressing">The bridge hand is near the panel, so one finger points.</param>
     /// <param name="held">The ball that the bridge hand carries, or null.</param>
-    public static void Cue(in CueView view, bool isLeft, bool isPressing, V3? held = null)
+    /// <param name="magnet">How far from its real place a hand may be drawn.</param>
+    public static void Cue(in CueView view, bool isLeft, bool isPressing, V3? held, MagnetNumbers magnet)
     {
         if (!MayDraw)
         {
@@ -108,7 +109,7 @@ internal static partial class PoolLook
             Marks.CueShade(_table, 0, view.Tip, view.Way, true);
             bool isOnRest = view.State == CueState.OnRest;
             PutRest(isOnRest, view.Bridge, view.Way, isLeft);
-            DrawOwnHands(in view, way, isLeft, isPressing, held);
+            DrawOwnHands(in view, way, isLeft, isPressing, held, magnet);
             Chalk(view.Tip);
         }
         catch (Exception e)

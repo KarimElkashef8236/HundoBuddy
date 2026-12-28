@@ -20,6 +20,14 @@ internal abstract class HandSpot
     /// <summary>Whether an open hand feels a tiny tick when it comes into reach.</summary>
     public virtual bool Ticks => true;
 
+    /// <summary>A few words next to an open hand that is in reach, such as "Close your grip and pull". Null for none.</summary>
+    /// <param name="key">Which hint it is. Each is shown a few times (see HandHint).</param>
+    public virtual string Hint(int hand, out string key)
+    {
+        key = null;
+        return null;
+    }
+
     /// <summary>How far the palm is from it: 0 when it is right there, float.MaxValue when it is out of reach.</summary>
     public abstract float Distance(Vector3 palm);
 

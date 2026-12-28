@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using HundoBuddy.Halls;
 using HundoBuddy.Pool;
 using HundoBuddy.Tennis;
@@ -15,6 +16,7 @@ internal sealed partial class PoolTable
     private const double MostWork = 0.0010, MostWhenLate = 0.0040; // Seconds in one picture.
     private const double LateSound = 0.15;       // What was longer ago than this isn't heard any more: he has only just come.
     private const float WarnsFor = 1.0f;
+    private const float HintFor = 2.5f;          // Seconds that the words stay at the bridge hand.
     private static float _lowEyes = 0.40f;       // Metres over the cloth when somebody bends down with a button.
     private static int _portion = 20;            // Steps of the shot between two looks at the clock. A hundred can take 2.5 ms in a break.
 
@@ -30,7 +32,8 @@ internal sealed partial class PoolTable
     private static PoolGame _drawnGame;
     private static uint _racked, _onBefore; // Every ball that was on the table since the rack was set up, and before the last shot.
     private static bool _isLow, _isTrigger, _isStopped, _mayPlay, _isLostSaid, _isOneHandSaid;
-    private static float _warnUntil;
+    private static float _warnUntil, _hintUntil;
+    private static BridgeRefusal _hint;
     private static V3 _warnAt;
     private static CueMessage _otherCue; // The computer's or the friend's as it was drawn last, for those who look on.
     private static bool _hasOtherCue;
@@ -50,8 +53,8 @@ internal sealed partial class PoolTable
         }
         HallFrame frame = given;
         _drawnAt = frame.Now;
-        frame.IsNewPath |= Move(frame.Seconds);
-        PoolHands.Read(frame, Cue.IsPlanted, out CueInput input, out _wishes);
+        frame.IsNewPath |= Move(frame.Seconds) | ChangeHands();
+        PoolHands.Read(frame, Cue.IsPlanted, _magnet.Value != HandMagnet.Strong, out CueInput input, out _wishes);
         _isTrigger = PoolHands.IsBridgeHandGone ? input.IsTriggerHeld : input.IsPlantHeld;
         if (PoolHands.IsBridgeHandGone && !_isOneHandSaid)
         {
@@ -64,8 +67,10 @@ internal sealed partial class PoolTable
         {
             Line = _lineHelp.Value, Steady = _steady.Value, MayJump = _mayJump.Value, HasSecondTouch = _hasSecondTouch.Value,
             IsOneHanded = _isOneHanded.Value || PoolHands.IsBridgeHandGone, DoesChalkCount = _doesChalkCount.Value,
+            Magnet = _magnet.Value,
         };
         Cue.Step(input, _wishes, match, habits, _mayPlay);
+        WatchHands(frame.Now);
         bool hasFriend = FriendsCue.TryCue(frame.Shown, out CueMessage friend);
         bool hasHands = FriendsCue.TryHands(frame.Shown, out HandsMessage hands);
         HoldBall(match, hasHands && Evening.IsShared, hands);
@@ -132,7 +137,7 @@ internal sealed partial class PoolTable
         CueScene scene = Cue.Scene;
         int ball = Lines.Choose(scene, match.Now.On, PoolAxes.ToTable(eyes), look, TennisHub.Now);
         LineUp.Stand(scene, ball, look, out double x, out double y, out V3 ahead);
-        HallStand.MoveTo(PoolStandPlan.SpotOf(x, y), PoolStandPlan.YawOf(ahead), byHead: !_isSitting); // A chair doesn't turn.
+        HallStand.MoveTo(PoolStandPlan.SpotOf(x, y), PoolStandPlan.YawOf(ahead), byHead: !TableEyes.IsSitting); // A chair doesn't turn.
     }
 
     // ---------- What the hands do ----------
@@ -168,6 +173,10 @@ internal sealed partial class PoolTable
     private static void Feel(PoolMatch match, double shown)
     {
         CueFeel feel = Cue.Feel;
+        if (HallPanel.IsReached || RadioPanel.IsReached)
+        {
+            feel &= ~CueFeel.Refused; // The trigger was meant for a button.
+        }
         PoolHands.Buzz(feel, Cue.StruckWith, Cue.IsMiscue, _vibration.Value);
         if ((feel & CueFeel.Planted) != 0)
         {
@@ -188,10 +197,53 @@ internal sealed partial class PoolTable
             _isLostSaid = true; // Once in each game. After that it is known.
             GameMessages.Show("Your cue hand is out of the headset's sight. Hold it further forward.");
         }
+        TellOfBridge(feel);
         if (PoolLook.IsOnChalk && _doesChalkCount.Value)
         {
             Cue.Chalk.Rub();
         }
+    }
+
+    /// <summary>
+    /// Why no bridge came is said on the board and at the hand, if I could have struck. And every bridge leaves a line in the
+    /// log: the first evening with the table left nothing that told which magnet was meant.
+    /// </summary>
+    private static void TellOfBridge(CueFeel feel)
+    {
+        if ((feel & CueFeel.Refused) != 0)
+        {
+            HandLog.Say("pool-refused", $"{Cue.Refused}: {Cue.Numbers()}");
+            if (Cue.Scene.MayStrike)
+            {
+                (_hint, _hintUntil) = (Cue.Refused, Time.unscaledTime + HintFor);
+                PoolBoard.Tell(BridgeWords.Of(_hint));
+            }
+        }
+        else if ((feel & CueFeel.WentAway) != 0)
+        {
+            HandLog.Say("pool-away", Cue.Numbers());
+        }
+        else if ((feel & CueFeel.Planted) != 0)
+        {
+            _hintUntil = 0f;
+            HandLog.Say("pool-bridge", Cue.Numbers());
+        }
+        if (Cue.HasStruck)
+        {
+            HandLog.Say("pool-strike", $"{Cue.StruckWith.ToString("0.0", CultureInfo.InvariantCulture)} m/s: {Cue.Numbers()}");
+        }
+        if (Time.unscaledTime < _hintUntil)
+        {
+            bool isCueHand = _isOneHanded.Value || PoolHands.IsBridgeHandGone;
+            HandHint.Near(PoolHands.IsLeft == isCueHand ? 0 : 1, BridgeWords.Key(_hint), BridgeWords.Of(_hint));
+        }
+    }
+
+    /// <summary>The button on the page "Aiming help": calm, strong, off, and calm again.</summary>
+    internal static void NextMagnet()
+    {
+        _magnet.Value = (HandMagnet)(((int)_magnet.Value + 1) % 3);
+        PoolBoard.Tell(BridgeWords.Of(_magnet.Value));
     }
 
     /// <summary>The sound of a strike that is about to come, mine or the computer's, is ordered before it happens.</summary>
@@ -293,7 +345,7 @@ internal sealed partial class PoolTable
         PoolLook.For(GameOf(match));
         PoolLook.Balls(Views, 0f);
         PoolLook.Potted(Potted(match));
-        PoolLook.Cue(Cue.View, PoolHands.IsLeft, HallPanel.IsReached, Cue.Held >= 0 ? Cue.HeldAt : (V3?)null);
+        PoolLook.Cue(Cue.View, PoolHands.IsLeft, HallPanel.IsReached || RadioPanel.IsReached, Cue.Held >= 0 ? Cue.HeldAt : (V3?)null, MagnetNumbers.Of(_magnet.Value));
         PoolLook.Aids(Cue.Aim, Cue.Aids, Cue.View, _hasTipDot.Value && Cue.Scene.MayStrike);
         PoolLook.Pocket(match.CalledPocket);
         PoolBoard.Chalk(Cue.Chalk.Left);

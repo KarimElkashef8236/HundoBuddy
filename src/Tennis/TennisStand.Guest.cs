@@ -15,8 +15,6 @@ internal static partial class TennisStand
     private static IHallGuest _guest;
     private static Vector2 _spot;               // Over which place in the ship the head was last put, or was a moment ago.
     private static float _yaw;                  // Where your room's ahead points in the ship, in degrees.
-    private static float _guestHeight;          // The setting. The tennis table has one of its own.
-    private static float _footing;              // How high the rig is for your real height, before any setting.
     private static float _eyesAt = float.NaN;   // "Low": how high your eyes were put in the ship. NaN: as high as they are.
     private static float _raised;               // By "Lean", while it isn't "Low".
 
@@ -24,6 +22,9 @@ internal static partial class TennisStand
 
     /// <summary>Who has the hall instead of the tennis. Null while nobody does.</summary>
     internal static IHallGuest Guest => _guest;
+
+    /// <summary>In whose axes the game has everything, also where the hands are. Null while there is none.</summary>
+    internal static Transform GameRoot => HasGuest ? _plan.Root : TennisPlace.TableRoot;
 
     /// <summary>False, and nothing has changed, when that isn't possible now or somebody plays already.</summary>
     internal static bool Take(SubRoot ship, IStandPlan plan, IHallGuest guest) =>
@@ -33,30 +34,10 @@ internal static partial class TennisStand
     {
         _spot = _plan.Spot;
         _yaw = _plan.Yaw;
-        _guestHeight = HallSums.Clamp(_guestHeight, _plan.LowestHeight, _plan.HighestHeight);
-        _eyesAt = float.NaN;
-        _raised = 0f;
         Put();
     }
 
-    /// <summary>The setting for the guest's table, in metres. Raises it by lowering you, in a blink.</summary>
-    internal static void SetGuestHeight(float metres)
-    {
-        float height = HasGuest ? HallSums.Clamp(metres, _plan.LowestHeight, _plan.HighestHeight) : metres;
-        if (height == _guestHeight || float.IsNaN(height))
-        {
-            return;
-        }
-        float change = height - _guestHeight;
-        _guestHeight = height;
-        if (IsHeld && HasGuest && _isVr)
-        {
-            _eyesAt -= change;
-            Raise(-change);
-        }
-    }
-
-    // As Put does it for the tennis: measured anew, for the first time or after SteamVR was re-centred.
+    // As Put does it for the tennis: measured again, for the first time or after SteamVR was re-centred.
     private static void PutGuest()
     {
         Blink();
@@ -64,16 +45,9 @@ internal static partial class TennisStand
         _stepping = Vector2.zero;
         if (_isVr && TryHead(out Vector3 head, out Quaternion looks))
         {
-            TennisSteam.Zero zero = TennisSteam.ReadZero();
-            if (!zero.IsSame(_zero))
-            {
-                _aside = 0f;
-            }
-            _zero = zero;
-            _zeroChangedAt = 0;
-            _footing = StandSums.Height(_zero.IsKnown ? _zero.Y : float.NaN, head.y, 0f);
+            Measure(head);
             HallSums.Put(_spot, _yaw, _aside, false, head, looks, 0f, out _place, out _way, out _yaw);
-            _place.y = float.IsNaN(_eyesAt) ? _footing - _guestHeight + _raised : _eyesAt - (_way * head).y;
+            _place.y = float.IsNaN(_eyesAt) ? _footing + _raised : _eyesAt - (_way * head).y;
             Nail();
         }
         else if (!_isVr)
@@ -82,9 +56,6 @@ internal static partial class TennisStand
         }
         MoveBody();
     }
-
-    /// <summary>For the next time that everything has to be measured anew.</summary>
-    private static void RememberSpot() => _spot = HallSums.Ground(_head);
 
     /// <summary>Your head over a spot, looking that way, in one blink. Nothing happens while something else has the view.</summary>
     internal static void MoveTo(Vector2 spot, float yaw, bool byHead)
@@ -122,7 +93,7 @@ internal static partial class TennisStand
         {
             return;
         }
-        float rig = float.IsNaN(height) ? _footing - _guestHeight : height - (_way * head).y;
+        float rig = float.IsNaN(height) ? _footing : height - (_way * head).y;
         _eyesAt = height;
         _raised = 0f;
         Raise(rig - _place.y);
@@ -142,17 +113,6 @@ internal static partial class TennisStand
         }
         _eyesAt += step;
         Raise(step);
-    }
-
-    private static void Raise(float metres)
-    {
-        if (metres == 0f)
-        {
-            return;
-        }
-        Blink();
-        _place.y += metres;
-        Nail();
     }
 
     /// <summary>
@@ -191,17 +151,6 @@ internal static partial class TennisStand
             Vector3 step = StandSums.Turn(StandSums.Heading(_way * looks)) * new Vector3(_stepping.x * seconds, 0f, _stepping.y * seconds);
             _place += HallSums.Over(_plan.Step(HallSums.Ground(InShip(head)), HallSums.Ground(step)));
             Nail(); // The rig stands already in this picture, and the hands are read right after this.
-        }
-    }
-
-    /// <summary>Your eyes over the real floor. NaN when SteamVR doesn't know the floor, or says nonsense about it.</summary>
-    internal static float EyesOverFloor
-    {
-        get
-        {
-            TennisSteam.Zero zero = TennisSteam.ReadZero();
-            float eyes = zero.IsKnown && TryHead(out Vector3 head, out _) ? zero.Y + head.y : float.NaN;
-            return eyes >= StandSums.LowestEyes && eyes <= StandSums.HighestEyes ? eyes : float.NaN;
         }
     }
 

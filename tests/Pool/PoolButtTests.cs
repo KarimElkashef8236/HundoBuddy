@@ -13,6 +13,12 @@ internal static class PoolButtTests
 
     public static void Run()
     {
+        MadeUpHands.With(HandMagnet.Strong, All);
+        All();
+    }
+
+    private static void All()
+    {
         Strikes();
         Flat();
         Raising();
@@ -21,7 +27,7 @@ internal static class PoolButtTests
         Mirrored();
     }
 
-    private static void Check(string name, bool ok, string detail = "") => Program.Check("raised butt: " + name, ok, detail);
+    private static void Check(string name, bool ok, string detail = "") => Program.Check($"raised butt, {MadeUpHands.Magnet}: {name}", ok, detail);
 
     /// <summary>Somebody who points down at the middle of the ball, so many degrees steep. The bridge hand lies on the cloth.</summary>
     private static MadeUpHands Steep(int seed, double behind, double degrees, double lead = 0)
@@ -165,7 +171,7 @@ internal static class PoolButtTests
             V3 tip = default;
             hands.Seen = (input, view, _) =>
             {
-                if (input.Shown > hands.PlantAt + 0.15 && input.Shown < swings)
+                if (input.Shown > hands.Stands && input.Shown < swings)
                 {
                     fastest = Math.Max(fastest, (view.Tip - tip).Len / input.Seconds);
                     nearest = Math.Min(nearest, view.Behind);
@@ -227,11 +233,8 @@ internal static class PoolButtTests
                 MadeUpHands hands = Steep(i, 0.15, 30);
                 hands.LineHigh += high * hands.Radius;
                 hands.High = high * hands.Radius;
-                hands.Disturb = (double time, ref CueInput input) =>
-                {
-                    input.IsHighHeld = time < 1.2; // Letting go of it later changes nothing.
-                    input.Bridge.z += 0.02;
-                };
+                hands.IsGripped = true;
+                hands.Disturb = (double time, ref CueInput input) => input.IsHighHeld &= time < 1.2; // Letting go of it later changes nothing.
                 double touch = hands.Swing(3, MadeUpHands.Kind.Even, 1.5);
                 hands.Until(1.5);
                 height = Math.Max(height, Math.Abs(hands.View.Bridge.z - hands.LineHigh.Value));

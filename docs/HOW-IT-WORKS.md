@@ -168,14 +168,15 @@ on your PC, so they notice when an update changes something.
 - **Two players on a bad line:** two simulated PCs play whole matches while messages get lost or come late. In one pool test
   the friend's PC gets a slightly different stroke on purpose, and both still have to end up with the same match.
 - **Lockers:** two or three simulated games move things at once. In the end each has to be in one place, the same for everyone.
-- **The real game:** 0.9.0 was tried in two running copies of it, one with a simulated headset. [TESTING.md](TESTING.md) is a checklist.
+- **The real game:** 1.0.0 was tried in two running copies of it. One had a simulated Quest 3: a SteamVR driver that moves the
+  head and both controllers and presses their buttons. [TESTING.md](TESTING.md) is a checklist.
 
 ## What happens when something doesn't fit
 
 Source: [Hooks](../src/Hooks.cs), [HookGuard in HelmControls](../src/HelmControls.cs)
 
 HundoBuddy looks up Nitrox's types and methods by name, and only after Nitrox has loaded. Version 0.1.0 did it earlier, and
-that stopped Nitrox from starting. With SubmersedVR there are 361 hooks, without it 228. The log counts them.
+that stopped Nitrox from starting. With SubmersedVR there are 370 hooks, without it 233. The log counts them.
 
 - **A method is missing,** perhaps after an update: that one fix stays off, the log names it, and the others go in.
 - **A type never turns up:** 90 seconds after Nitrox has loaded, HundoBuddy stops looking and logs a warning.

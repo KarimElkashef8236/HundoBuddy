@@ -85,6 +85,8 @@ internal static class MyCueTests
         public readonly PoolEvening Evening;
         public CueHabits Habits;
         public bool MayPlay = true, Plays = true;
+        /// <summary>Why the last bridge didn't come.</summary>
+        public string Refused = "";
         public HandWishes Wishes;
         public int Mine, Theirs, Calls, Carried, Miscues, Lines, Both;
         public double WorstWay, WorstHold, WorstTip;
@@ -141,6 +143,7 @@ internal static class MyCueTests
                 match.LastStrike.Level(out double x, out double y); // The butt may be lifted over a rail. Over the cloth it is the same way.
                 WorstWay = Math.Max(WorstWay, (new V3(x, y, 0) - Hands.Way).Len);
             }
+            Refused = (Cue.Feel & CueFeel.Refused) != 0 ? $"{Cue.Refused}: {Cue.Numbers()}" : Refused;
             Evening.Play(time, !MayPlay);
             for (int i = 0; i < 30 && !Evening.Work(3000); i++)
             {
@@ -257,6 +260,7 @@ internal static class MyCueTests
             Hands.Way = new V3(way.x / level, way.y / level, 0);
             Hands.Side = plan.Strike.SideMetres;
             Hands.High = plan.Strike.HighMetres;
+            Hands.Reach(0.25);
             Hands.PlantAt = time + 0.2;
             _strikesAt = Hands.Swing(Math.Max(0.4, plan.Strike.MetresPerSecond), MadeUpHands.Kind.Faster, time + 0.9);
         }
@@ -282,7 +286,7 @@ internal static class MyCueTests
             person.Until(() => person.Match.MayStrike, 5);
             person.Press(PoolButton.OtherGame, games[i], PoolButton.Easy, PoolButton.Start);
             bool isOver = person.Until(() => person.Match.Now.Phase == PoolPhase.Match, 2400);
-            bad += isOver ? "" : $"{games[i]}: {person.Match.Rules.Game} {person.Match.Now.Phase} {person.Match.Moment} turn {person.Match.Now.Turn}, {person.Mine} : {person.Theirs} shots ";
+            bad += isOver ? "" : $"{games[i]}: {person.Match.Rules.Game} {person.Match.Now.Phase} {person.Match.Moment} turn {person.Match.Now.Turn}, {person.Mine} : {person.Theirs} shots {person.Refused} ";
             won += person.Match.Now.Winner == person.Match.Me ? 1 : 0;
             mine += person.Mine;
             theirs += person.Theirs;

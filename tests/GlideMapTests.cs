@@ -18,7 +18,7 @@ internal static class GlideMapTests
         Buttons();
         Holding();
         Wiring();
-        Raising();
+        OutOfTheWay();
         GroundPieces();
         Depth();
         SolidCopy();
@@ -32,14 +32,6 @@ internal static class GlideMapTests
 
     private static void Buttons()
     {
-        Check("glide map: the trigger is the torch when you point at nothing",
-            GlideMapRules.Trigger(false, false, false) == GlideMapRules.TriggerDoes.Torch
-            && GlideMapRules.Trigger(false, true, false) == GlideMapRules.TriggerDoes.Torch);
-        Check("glide map: the trigger takes what you point at", GlideMapRules.Trigger(true, false, false) == GlideMapRules.TriggerDoes.Take);
-        Check("glide map: nothing is taken twice", GlideMapRules.Trigger(true, true, false) == GlideMapRules.TriggerDoes.Nothing);
-        bool[] either = { false, true };
-        Check("glide map: on a screen or a cuddlefish, the trigger neither lights the torch nor takes anything",
-            either.All(take => either.All(other => GlideMapRules.Trigger(take, other, true) == GlideMapRules.TriggerDoes.Nothing)));
         Check("glide map: A was meant for an item, also when it has just gone into your bag",
             GlideMapRules.IsForA(true, false) && GlideMapRules.IsForA(false, true));
         Check("glide map: A isn't meant for an item that can't be taken", !GlideMapRules.IsForA(false, false));
@@ -55,49 +47,47 @@ internal static class GlideMapTests
     }
 
     // Presses a button and says what came out of it, frame by frame.
-    private static List<GlideButton.Step> Press(GlideButton button, float from, float seconds, bool mayStart = true, float stopsAt = 1000f)
+    private static string Press(GlideButton button, float from, float seconds, float frame = 1f / 72f, float busyFrom = 1000f)
     {
         var steps = new List<GlideButton.Step>();
-        for (int frame = 0; frame / 72f < seconds; frame++)
+        for (int i = 0; i * frame < seconds; i++)
         {
-            steps.Add(button.Update(from + frame / 72f, true, mayStart, frame / 72f < stopsAt));
+            steps.Add(button.Update(from + i * frame, true, i * frame < busyFrom));
         }
-        steps.Add(button.Update(from + seconds, false, mayStart, seconds < stopsAt));
+        steps.Add(button.Update(from + seconds, false, seconds < busyFrom));
         steps.RemoveAll(s => s == GlideButton.Step.None);
-        return steps;
+        return string.Join(" ", steps);
     }
-
-    private static string Text(List<GlideButton.Step> steps) => string.Join(" ", steps);
 
     private static void Holding()
     {
         var button = new GlideButton();
-        Check("glide map: a short press is one short press", Text(Press(button, 10f, 0.2f)) == "Short");
-        Check("glide map: holding is one long press, and nothing on letting go", Text(Press(button, 11f, 0.7f)) == "Long");
-        Check("glide map: holding on goes on", Text(Press(button, 13f, GlideButton.HoldFor + GlideButton.NextAfter + 0.1f)) == "Long Long");
-        Check("glide map: a press that takes something is left alone, however long",
-            Press(button, 16f, 0.2f, mayStart: false).Count == 0 && Press(button, 17f, 2f, mayStart: false).Count == 0);
-        Check("glide map: the next press counts again", Text(Press(button, 20f, 0.1f)) == "Short");
-        Check("glide map: opening the PDA in between cancels it", Press(button, 21f, 0.3f, stopsAt: 0.1f).Count == 0
-                                                                 && Press(button, 22f, 2f, stopsAt: 0.1f).Count == 0);
-        Check("glide map: letting go twice is nothing", button.Update(30f, false, true, true) == GlideButton.Step.None);
+        Check("glide map: a short press is one short press", Press(button, 10f, 0.2f) == "Short");
+        Check("glide map: holding is one long press, however long, and nothing on letting go", Press(button, 11f, 0.7f) == "Long" && Press(button, 13f, 5f) == "Long");
+        Check("glide map: it is felt while A is still down", button.Update(20f, true, true) == GlideButton.Step.None
+            && button.Update(20.44f, true, true) == GlideButton.Step.None && button.Update(20.46f, true, true) == GlideButton.Step.Long
+            && button.Update(20.5f, false, true) == GlideButton.Step.None);
+        Check("glide map: the same with slow frames", Press(button, 25f, 0.2f, 1f / 30f) == "Short" && Press(button, 27f, 0.7f, 1f / 30f) == "Long");
+        Check("glide map: a tap during a hitch is still a tap", button.Update(30f, true, true) == GlideButton.Step.None
+            && button.Update(30.8f, false, true) == GlideButton.Step.Short);
+        Check("glide map: opening the PDA in between cancels it", Press(button, 40f, 0.3f, busyFrom: 0.1f) == "" && Press(button, 42f, 2f, busyFrom: 0.1f) == "");
+        Check("glide map: letting go twice is nothing", button.Update(50f, false, true) == GlideButton.Step.None);
 
-        button.Update(40f, true, true, true);
+        button.Update(60f, true, true);
         button.Forget(); // The Seaglide is put away while A is down, and drawn again much later.
-        Check("glide map: a press from before doesn't switch it when you draw the Seaglide", button.Update(50f, false, true, true) == GlideButton.Step.None);
-        Check("glide map: and the next press counts", Text(Press(button, 51f, 0.1f)) == "Short");
+        Check("glide map: a press from before doesn't switch it when you draw the Seaglide", button.Update(70f, false, true) == GlideButton.Step.None);
+        Check("glide map: and the next press counts", Press(button, 71f, 0.1f) == "Short");
         button.Forget();
-        Check("glide map: A that is held while you draw it does nothing, however long", Press(button, 60f, 2f).Count == 0);
-        Check("glide map: after letting go, A counts again", Text(Press(button, 63f, 0.1f)) == "Short");
+        Check("glide map: A that is held while you draw it does nothing, however long", Press(button, 80f, 2f) == "");
+        Check("glide map: after letting go, A counts again", Press(button, 83f, 0.1f) == "Short");
     }
 
     /// <summary>What needs the running game is at least asked, and in the right order.</summary>
     private static void Wiring()
     {
         List<MethodInfo> hand = Calls(typeof(GlideMap), "HandUpdate_Postfix"), map = Calls(typeof(GlideMap), "MapUpdate_Prefix");
-        Check("glide map: a press asks for a screen and for a target before it does anything",
-            Before(hand, "PointsAtScreen", "Trigger") && Before(hand, "PointedAt", "Trigger") && Before(hand, "PointsAtScreen", "Update"));
-        Check("glide map: a pull that had to wait aboard isn't missed", !hand.Any(m => m.DeclaringType == typeof(HelmInput)));
+        Check("glide map: only an A that ButtonReferee leaves to the tool counts", Before(hand, "GetButtonHeld", "Update")
+            && !hand.Any(m => m.DeclaringType == typeof(HelmInput)));
         Check("glide map: what A has just taken counts as pointed at", Calls(typeof(GlideMap), "PointedAt").Any(m => m.Name == "IsForA"));
         Check("glide map: another tool in your hand forgets the press",
             Calls(typeof(GlideMap), "LookInHand").Contains(AccessTools.Method(typeof(GlideButton), "Forget")));
@@ -114,23 +104,41 @@ internal static class GlideMapTests
         return at >= 0 && at < calls.FindIndex(m => m.Name == then);
     }
 
-    private static void Raising()
+    private static void OutOfTheWay()
     {
-        var raise = new GlideRaise();
-        bool passing = false;
-        for (float t = 0f; t < 0.15f; t += 0.01f) passing |= raise.Update(t, 0.35f, 10f);
-        passing |= raise.Update(0.16f, 0.6f, 10f);
-        Check("glide map: a hand passing your face doesn't open it", !passing);
-        for (float t = 1f; t < 1.4f; t += 0.01f) raise.Update(t, 0.4f, 20f);
-        Check("glide map: held up, it opens", raise.Raised);
-        for (float t = 2f; t < 3f; t += 0.01f) raise.Update(t, 0.5f, 40f);
-        Check("glide map: it stays open while you move a little", raise.Raised);
-        for (float t = 3f; t < 3.4f; t += 0.01f) raise.Update(t, 0.5f, 70f);
-        Check("glide map: looking away closes it", !raise.Raised);
-        for (float t = 4f; t < 5f; t += 0.01f) raise.Update(t, 0.5f, 10f);
-        Check("glide map: half-way up isn't enough", !raise.Raised);
-        for (float t = 6f; t < 6.4f; t += 0.01f) raise.Update(t, 0.39f, 40f);
-        Check("glide map: held at the height of your chin, it opens without a nod", raise.Raised);
+        const float Radius = 0.16f, Free = 0.16f;
+        float Degrees(Vector3 a, Vector3 b) => Mathf.Acos(Mathf.Clamp(Vector3.Dot(a.normalized, b.normalized), -1f, 1f)) * Mathf.Rad2Deg;
+        float least = float.MaxValue, highest = float.MinValue, leap = 0f, moved = 0f;
+        foreach (float up in new[] { -60f, -30f, 0f, 20f, 50f })
+        {
+            var ahead = new Vector3(0f, Mathf.Sin(up * Mathf.Deg2Rad), Mathf.Cos(up * Mathf.Deg2Rad));
+            Vector3 before = Vector3.zero;
+            for (float height = -0.7f; height <= 0.3f; height += 0.01f) // The hand goes up, from the lap to over the eyes.
+            {
+                var hand = new Vector3(0.02f, height, 0.6f);
+                Vector3 place = GlideMapRules.OutOfTheWay(hand, ahead, Radius, Free);
+                float along = Vector3.Dot(place, ahead);
+                if (along > 0.3f) // Nearer than that it is pushed away from your eyes anyway.
+                {
+                    Vector3 below = Vector3.down + ahead * ahead.y;
+                    least = Math.Min(least, Degrees(place, ahead) - Mathf.Atan2(Radius, along) * Mathf.Rad2Deg);
+                    highest = Math.Max(highest, Vector3.Dot(place - ahead * along, -below));
+                }
+                leap = before != Vector3.zero ? Math.Max(leap, (place - before).magnitude) : leap;
+                moved = up == 0f && height < -0.28f ? Math.Max(moved, (place - hand).magnitude) : moved;
+                before = place;
+            }
+        }
+        Check("glide map: it leaves the way ahead free, wherever the hand is", least > 5f && highest < 0f, $"{least:0.0} degrees");
+        Check("glide map: low enough, it stays at the hand, and it never leaps", moved == 0f && leap < 0.05f, $"{leap:0.000} m");
+        Vector3 behind = new(0.1f, -0.2f, -0.4f), beside = new(0.7f, 0f, 0.5f);
+        Check("glide map: beside you or behind you it isn't in the way", GlideMapRules.OutOfTheWay(behind, Vector3.forward, Radius, Free) == behind
+            && GlideMapRules.OutOfTheWay(beside, Vector3.forward, Radius, Free) == beside);
+        Vector3 east = Vector3.right;
+        Check("glide map: it is held out the way you go, and never freezes while you look somewhere",
+            GlideMapRules.Heading(new Vector3(0.6f, 0.8f, 0f), Vector3.forward, Vector3.back) == east
+            && GlideMapRules.Heading(new Vector3(0.1f, -0.99f, 0f), new Vector3(0.7f, -0.7f, 0f), Vector3.back) == east
+            && GlideMapRules.Heading(Vector3.down, Vector3.down, east) == east && GlideMapRules.Heading(Vector3.zero, east, Vector3.back) == east);
     }
 
     private static void GroundPieces()

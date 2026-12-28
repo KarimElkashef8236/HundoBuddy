@@ -17,8 +17,8 @@ internal static class FirstAid
     private const float KitHeals = 50f; // As in the game, see Survival.Use.
     private const float AnswerWithin = 4f, SayAgain = 10f;
 
-    // Metres: from your palm to the middle of their body, and how much further it goes from the chest down to the belly.
-    private static float _reach = 0.3f, _letGo = 0.35f, _belly = 0.4f;
+    // Metres from your palm to the middle of their body.
+    private static float _reach = 0.3f, _letGo = 0.35f;
 
     // Seconds to hold it there.
     private static float _holdFor = 0.8f;
@@ -132,7 +132,7 @@ internal static class FirstAid
             {
                 continue;
             }
-            float distance = FromBody(palm, friend.Eyes.position, friend.Chest.position, _belly);
+            float distance = FromBody(palm, friend.Eyes.position, friend.Chest.position, HipsOf(friend));
             if (distance < best && distance < (friend.Id == hand.Friend ? _letGo : _reach))
             {
                 best = distance;
@@ -143,20 +143,16 @@ internal static class FirstAid
     }
 
     /// <summary>
-    /// How far a hand is from the middle of a body. The body is a line from the eyes through the chest to the belly, so it is
-    /// right for somebody who stands and for somebody who swims.
+    /// How far a hand is from the middle of a body: from the eyes to the chest and on to the hips. That is no straight line.
+    /// Somebody who floats with a Seaglide in hand has the belly 20 cm beside where the neck points.
     /// </summary>
-    internal static float FromBody(Vector3 palm, Vector3 eyes, Vector3 chest, float belly)
+    internal static float FromBody(Vector3 palm, Vector3 eyes, Vector3 chest, Vector3 hips) =>
+        Mathf.Min(FriendHoldRules.ToLine(palm, eyes, chest), FriendHoldRules.ToLine(palm, chest, hips));
+
+    private static Vector3 HipsOf(FriendBodies.Friend friend)
     {
-        Vector3 down = chest - eyes;
-        float neck = down.magnitude;
-        if (neck < 0.01f)
-        {
-            return Vector3.Distance(palm, chest);
-        }
-        down /= neck;
-        float along = Mathf.Clamp(Vector3.Dot(palm - eyes, down), 0f, neck + belly);
-        return Vector3.Distance(palm, eyes + down * along);
+        Transform hips = GlideFriends.Find(friend.Id)?.Hips;
+        return hips ? hips.position : friend.Chest.position;
     }
 
     private static void Help(int index, ushort friend, float now)

@@ -8,13 +8,12 @@ namespace HundoBuddy;
 ///
 /// The game lights it by itself whenever there is power again, so a new battery came with a lit torch. It also starts
 /// every Seaglide with its torch on and switches it off a moment after you first draw it, which clicks. And the right
-/// trigger is always the torch, even when you point at something you want to pick up. In VR, SubmersedVR lets you point
-/// with that same hand.
+/// trigger is the torch. In VR that one drives (see GlideThrottle), so there the torch is a short press of A (see GlideMap).
 /// </summary>
 internal static class GlideTorch
 {
     private static Seaglide _held;
-    private static bool _wasLit, _unpowered, _letThrough;
+    private static bool _wasLit, _unpowered;
 
     public static void Register()
     {
@@ -44,22 +43,20 @@ internal static class GlideTorch
         }
     }
 
-    /// <summary>The torch's own reaction to the trigger, once it is clear that the press was meant for it.</summary>
-    public static void Press(Seaglide held)
+    /// <summary>On, or off again. It clicks, and Nitrox tells your friend, whoever switches it.</summary>
+    public static void Switch(Seaglide held)
     {
-        _letThrough = true;
-        try
+        if (!held.toggleLights.lightsActive && !held.HasEnergy())
         {
-            held.toggleLights.CheckLightToggle();
+            GlideThrottle.SayEmpty();
+            return;
         }
-        finally
-        {
-            _letThrough = false;
-        }
+        held.toggleLights.SetLightsActive(!held.toggleLights.lightsActive);
+        Haptics.Buzz(Haptics.Hand.Right, 0.03f, 90f, 0.25f);
     }
 
     internal static bool CheckToggle_Prefix(ToggleLights __instance) =>
-        _letThrough || !GlideMap.ReadsHand || !_held || !ReferenceEquals(__instance, _held.toggleLights);
+        !GlideMap.ReadsHand || !_held || !ReferenceEquals(__instance, _held.toggleLights);
 
     internal static bool PoweredChanged_Prefix(ToggleLights __instance, bool powered)
     {

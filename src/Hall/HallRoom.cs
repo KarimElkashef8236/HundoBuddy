@@ -49,6 +49,7 @@ internal static class HallRoom
     private static readonly string[] Words = { "Room: dark hall", "Room: Cyclops", "Room: games room" };
 
     private static ConfigEntry<Surroundings> _chosen;
+    private static Surroundings? _instead;
     private static SubRoot _ship;
     private static HallKind _game;
     private static bool _isWanted, _isHallUp, _isTightSaid, _isLightAsked;
@@ -79,7 +80,23 @@ internal static class HallRoom
         config.Save(); // The old one is gone from the file, too, so it can't come back over a later choice.
     }
 
-    public static Surroundings Chosen => _chosen?.Value ?? Surroundings.DarkHall;
+    public static Surroundings Chosen => _instead ?? _chosen?.Value ?? Surroundings.DarkHall;
+
+    /// <summary>Whoever looks on is in the room of the one who plays. My own choice stays as it is, and counts again afterwards.</summary>
+    /// <param name="his">Null: mine.</param>
+    internal static void Follow(Surroundings? his)
+    {
+        if (his == _instead)
+        {
+            return;
+        }
+        _instead = his;
+        if (Chosen == Surroundings.GamesRoom)
+        {
+            ModelStock.Want(Model);
+        }
+        WantLights();
+    }
 
     /// <summary>For a button. It says what is chosen now, and pressing it goes on to the next one.</summary>
     public static string Word => Words[(int)Chosen];

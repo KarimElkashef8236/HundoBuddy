@@ -11,7 +11,8 @@ internal enum PanelButton : byte
     TimeOut, WrongCall, PlayAgain, MyPoint, FriendsPoint, Back, Ready, Again, WarmUp, GoOn, AllFree, Leave, GameMenu,
     Keep, Undo, Reset, NextPage, BuzzEarlier, BuzzLater, SoundEarlier, SoundLater, BatLess, BatMore,
     PenGrip, FistGrip, IServe, IReceive, OtherEnd,
-    Surroundings, Pool, // On the strip below the panel. From 100 on they belong to a guest of the hall.
+    Surroundings, Pool, LeftHand, RightHand, Sitting, Standing, // On the strips below the panel, with Lower and Higher.
+    // From 100 on they belong to a guest of the hall.
 }
 
 /// <summary>
@@ -28,8 +29,12 @@ internal static class TennisPanel
     private static readonly HookGuard Guard = new("the panel at the tennis table");
     private static readonly TennisMade Made = new();
     private static readonly TennisPanelLayout Layout = new();
-    private static readonly FingerPress Press = new();
+    private static readonly FingerPress[] Presses = { new(), new() }; // Only an onlooker presses with both hands.
+    private static readonly FingerPace[] Paces = { new(), new() };
+    private static readonly Vector3[] Alone = new Vector3[1];
     private static readonly PanelPatience Patience = new();
+    private static readonly HeldPress Held = new();
+    private static int _heldBy; // The hand that has pressed last.
     private const float ReachFrom = 200f; // Millimetres in front of a button.
 
     private sealed class Plate
@@ -40,8 +45,8 @@ internal static class TennisPanel
         public Color Color;
     }
 
-    // The six places, the two corners at the top, and the two buttons below.
-    private static readonly Plate[] Plates = new Plate[TennisPanelLayout.BelowRight + 1];
+    // The six places, the two corners at the top, and the buttons on the strips below.
+    private static readonly Plate[] Plates = new Plate[TennisPanelLayout.AllPlaces];
 
     private static Transform _root;
     private static CanvasGroup _group;
@@ -55,11 +60,13 @@ internal static class TennisPanel
     private static bool _isDim;
     private static float _at, _light = 1f; // How well it can be seen right now.
     private static float _alpha = 1f;
+    private static float _lean, _turn, _lowest = float.MinValue; // As it was put last.
+    private static bool _isBrought;
     private static Func<PanelButton, string> _words;
     private static Func<bool> _isLeftPressing;
-    private static GameObject _strip;
-    private static PanelButton _belowLeft, _belowRight;
-    private static string _leftWords, _rightWords;
+    private static readonly GameObject[] Strips = new GameObject[TennisPanelLayout.Strips];
+    private static readonly PanelButton[] Below = new PanelButton[TennisPanelLayout.Strips * TennisPanelLayout.OnStrip];
+    private static readonly string[] BelowWords = new string[TennisPanelLayout.Strips * TennisPanelLayout.OnStrip];
 
     /// <summary>The panel of the tennis, or of a guest who brings words, pairs and a hand of his own.</summary>
     /// <param name="words">What is written on a guest's button. Null, or an answer of null: what the tennis writes there.</param>
@@ -110,14 +117,20 @@ internal static class TennisPanel
             Plates[i] = AddPlate(sheet, like, i == TennisPanelLayout.Arrow ? TennisPanelLayout.BackSpot
                 : i == TennisPanelLayout.More ? TennisPanelLayout.MoreSpot : Layout.SpotOf(0, i));
         }
-        _strip = new GameObject("Strip", typeof(RectTransform));
-        _strip.transform.SetParent(sheet, false);
-        Paper(_strip.transform, TennisPanelLayout.Strip.Y, TennisPanelLayout.Strip.Width, TennisPanelLayout.Strip.Height);
-        for (int i = TennisPanelLayout.BelowLeft; i <= TennisPanelLayout.BelowRight; i++)
+        for (int strip = 0; strip < TennisPanelLayout.Strips; strip++)
         {
-            Plates[i] = AddPlate(_strip.transform, like, Layout.BelowSpot(i));
+            var thing = new GameObject("Strip", typeof(RectTransform));
+            thing.transform.SetParent(sheet, false);
+            TennisBoardLayout.Spot at = TennisPanelLayout.Strip(strip);
+            Paper(thing.transform, at.Y, at.Width, at.Height);
+            for (int i = 0; i < TennisPanelLayout.OnStrip; i++)
+            {
+                int place = TennisPanelLayout.BelowFirst + strip * TennisPanelLayout.OnStrip + i;
+                Plates[place] = AddPlate(thing.transform, like, Layout.BelowSpot(place));
+            }
+            thing.SetActive(false);
+            Strips[strip] = thing;
         }
-        _strip.SetActive(false);
     }
 
     private static void Paper(Transform sheet, float y, float width, float height)
@@ -178,13 +191,14 @@ internal static class TennisPanel
 
     /// <param name="end">Your own end.</param>
     /// <param name="isOnTheLeft">On which side of you it stands: that of the hand that presses it.</param>
-    public static void Place(Side end, bool isOnTheLeft)
+    /// <param name="higher">Metres above its usual place.</param>
+    public static void Place(Side end, bool isOnTheLeft, float higher = 0f)
     {
         if (!_root)
         {
             return;
         }
-        TennisPanelLayout.Stand(end, isOnTheLeft, out Vector3 place, out float lean, out float turn);
+        TennisPanelLayout.Stand(end, isOnTheLeft, out Vector3 place, out float lean, out float turn, higher);
         Put(place, lean, turn, isBrought: false);
     }
 
@@ -208,6 +222,7 @@ internal static class TennisPanel
         {
             return false;
         }
+        _lowest = lowest;
         TennisPanelLayout.Bring(eyes, heading, out Vector3 place, out float lean, out float turn, aside, lowest);
         Put(place, lean, turn, isBrought: true);
         return true;
@@ -223,6 +238,10 @@ internal static class TennisPanel
         return _root;
     }
 
+    /// <summary>Metres from there to the nearest place on it, the buttons below it included. In the axes of the table.</summary>
+    public static float Away(Vector3 point) =>
+        _root ? 0.001f * TennisPanelLayout.Away(_root.InverseTransformPoint(_root.parent.TransformPoint(point))) : float.MaxValue;
+
     /// <summary>A place in the plane of the panel: so many metres above its middle, whichever way it leans.</summary>
     public static bool TryAbove(float up, out Vector3 place, out Quaternion turn)
     {
@@ -235,8 +254,20 @@ internal static class TennisPanel
     {
         _root.localPosition = place;
         _root.localRotation = Quaternion.Euler(lean, turn, 0f);
+        (_lean, _turn, _isBrought) = (lean, turn, isBrought);
         TennisLectern.Put(place, lean, turn, isBrought);
-        Press.Lost(); // It moved, not the finger.
+        Lose(); // It moved, not the finger.
+    }
+
+    /// <summary>Your eyes were put higher or lower, and it goes with them. So the finger that has done it is still on its button.</summary>
+    internal static void Raise(float metres)
+    {
+        if (_root)
+        {
+            Vector3 place = _root.localPosition;
+            place.y = Mathf.Max(place.y + metres, Mathf.Min(place.y, _lowest)); // A guest's table would swallow it.
+            Put(place, _lean, _turn, _isBrought);
+        }
     }
 
     /// <summary>
@@ -249,18 +280,22 @@ internal static class TennisPanel
         {
             return;
         }
-        if (title == _titleShown && IsSame(buttons))
+        bool isSame = IsSame(buttons);
+        if (title == _titleShown && isSame)
         {
             return;
         }
-        Patience.Changed(_at);
+        if (!isSame || PanelPatience.IsQuestion(buttons))
+        {
+            Patience.Changed(_at);
+            Lose(); // Two questions have the same buttons. A finger on its way to one must not answer the other.
+        }
         if (title != _titleShown)
         {
             _titleShown = title;
             _title.text = title ?? "";
-            Press.Lost(); // Two questions have the same buttons. A finger on its way to one must not answer the other.
         }
-        if (IsSame(buttons))
+        if (isSame)
         {
             return;
         }
@@ -273,30 +308,56 @@ internal static class TennisPanel
     }
 
     /// <summary>
-    /// One or two buttons on the strip below the panel, whatever page it shows. They come and go with the panel, and are as
-    /// dead as it is during a rally. May be called every frame.
+    /// Up to three buttons on the strip below the panel, whatever page it shows, and below that always the height of the
+    /// table. They come and go with the panel, and are as dead as it is during a rally. May be called every frame.
     /// </summary>
-    /// <param name="right">None: the left one gets the whole strip.</param>
-    public static void ShowBelow(PanelButton left, PanelButton right = PanelButton.None)
+    /// <param name="right">None: the others share the strip.</param>
+    public static void ShowBelow(PanelButton left, PanelButton middle = PanelButton.None, PanelButton right = PanelButton.None)
     {
         if (!_root)
         {
             return;
         }
-        string words = left == PanelButton.None ? null : WordsOn(left), others = right == PanelButton.None ? null : WordsOn(right);
-        if (left == _belowLeft && right == _belowRight && words == _leftWords && others == _rightWords)
+        ShowStrip(0, left, middle, right);
+        ShowStrip(1, PanelButton.Lower, TableEyes.IsSitting ? PanelButton.Standing : PanelButton.Sitting, PanelButton.Higher);
+    }
+
+    private static void ShowStrip(int strip, PanelButton one, PanelButton two, PanelButton three)
+    {
+        int from = strip * TennisPanelLayout.OnStrip, count = 0;
+        bool isNew = false;
+        for (int i = 0; i < TennisPanelLayout.OnStrip; i++)
+        {
+            PanelButton button = i == 0 ? one : i == 1 ? two : three;
+            if (button != PanelButton.None)
+            {
+                isNew |= Change(from + count++, button);
+            }
+        }
+        Layout.Below[strip] = count;
+        for (int i = count; i < TennisPanelLayout.OnStrip; i++)
+        {
+            isNew |= Change(from + i, PanelButton.None);
+        }
+        if (!isNew)
         {
             return;
         }
-        _belowLeft = left;
-        _belowRight = right;
-        _leftWords = words;
-        _rightWords = others;
-        Layout.Below = left == PanelButton.None ? 0 : right == PanelButton.None ? 1 : 2;
-        Write(Plates[TennisPanelLayout.BelowLeft], Layout.BelowSpot(TennisPanelLayout.BelowLeft), words);
-        Write(Plates[TennisPanelLayout.BelowRight], Layout.BelowSpot(TennisPanelLayout.BelowRight), Layout.Below < 2 ? null : others);
-        _strip.SetActive(Layout.Below > 0);
-        Press.Lost(); // Whoever keeps his finger there presses it once, and not through all that there is.
+        for (int i = from; i < from + TennisPanelLayout.OnStrip; i++)
+        {
+            Write(Plates[TennisPanelLayout.BelowFirst + i], Layout.BelowSpot(TennisPanelLayout.BelowFirst + i), BelowWords[i]);
+        }
+        Strips[strip].SetActive(count > 0);
+        Lose(); // Whoever keeps his finger there presses it once, and not through all that there is.
+    }
+
+    private static bool Change(int at, PanelButton button)
+    {
+        string words = button == PanelButton.None ? null : WordsOn(button);
+        bool isNew = Below[at] != button || BelowWords[at] != words;
+        Below[at] = button;
+        BelowWords[at] = words;
+        return isNew;
     }
 
     private static string WordsOn(PanelButton button) => _words?.Invoke(button) ?? TennisWords.Button(button, _buttons);
@@ -327,7 +388,7 @@ internal static class TennisPanel
         Write(Plates[TennisPanelLayout.Arrow], TennisPanelLayout.BackSpot, Layout.HasBack ? WordsOn(PanelButton.Back) : null);
         Write(Plates[TennisPanelLayout.More], TennisPanelLayout.MoreSpot, Layout.HasMore ? WordsOn(PanelButton.NextPage) : null);
         TennisBoard.Put(_title.rectTransform, Layout.TitleSpot(_page));
-        Press.Lost(); // A finger that has just pressed something has to come out again before it presses the next thing.
+        Lose(); // A finger that has just pressed something has to come out again before it presses the next thing.
     }
 
     private static void Write(Plate plate, TennisBoardLayout.Spot at, string words)
@@ -347,15 +408,16 @@ internal static class TennisPanel
         if (_isDim != isRally)
         {
             _isDim = isRally;
-            Press.Lost();
+            Lose();
+            Held.Stop();
         }
     }
 
     /// <summary>How well it can be seen: 1, and <see cref="DimTo"/> in a rally. 1 also when there is none.</summary>
     internal static float Seen => _light;
 
-    /// <summary>There are buttons on the strip below it.</summary>
-    internal static bool HasStrip => Layout.Below > 0;
+    /// <summary>There are buttons on the strips below it.</summary>
+    internal static bool HasStrip => Layout.Below[0] > 0 || Layout.Below[1] > 0;
 
     /// <summary>It belongs to a guest of the hall.</summary>
     internal static bool IsGuests => _isLeftPressing != null;
@@ -366,12 +428,21 @@ internal static class TennisPanel
     /// <summary>Every frame, also in a rally: it moves the ring and the lights, too.</summary>
     /// <param name="point">What presses, in the axes of the table (TennisHands.PressPoint).</param>
     /// <param name="canPress">False while it only comes by.</param>
-    public static bool TryPressed(Vector3 point, bool canPress, float now, out PanelButton button)
+    /// <param name="hands">The fingertips of both hands, when either of them may press. Then the point is one of them.</param>
+    /// <param name="with">The one of them that has pressed.</param>
+    public static bool TryPressed(Vector3 point, bool canPress, float now, out PanelButton button, Vector3[] hands = null, Action<int> with = null)
     {
         button = PanelButton.None;
         IsReached = false;
         float seconds = Mathf.Clamp(now - _at, 0f, 0.1f);
         _at = now;
+        if (hands == null)
+        {
+            Alone[0] = point;
+            hands = Alone;
+        }
+        // An arm that drops or swings goes through the panel, too, and there is a "Leave" on it.
+        float pace = Paces[0].Step(now, hands[0]), otherPace = hands.Length > 1 ? Paces[1].Step(now, hands[1]) : 0f;
         if (!_root || !_root.gameObject.activeSelf || !Guard.On)
         {
             return false;
@@ -388,20 +459,43 @@ internal static class TennisPanel
             int under = -1;
             if (!canPress || !Patience.Takes(now))
             {
-                Press.Lost();
+                Lose();
+                Held.Stop();
             }
             else if (!_isDim)
             {
-                // Millimetres on the panel, and behind it.
-                Vector3 at = _root.InverseTransformPoint(_root.parent.TransformPoint(point));
-                under = Layout.Hit(_page, at.x, at.y);
-                IsReached = under >= 0 && at.z < 0f && at.z > -ReachFrom;
-                bool isPressed = Press.Step(now, at.z * 0.001f);
-                if (isPressed && under >= 0)
+                Vector3 at = OnPanel(point);
+                IsReached = at.z < 0f && at.z > -ReachFrom && Layout.Hit(_page, at.x, at.y) >= 0;
+                bool isHolding = false;
+                int pressed = -1, by = 0;
+                float nearest = float.MinValue;
+                for (int i = 0; i < hands.Length; i++)
                 {
-                    button = Pressed(under, now);
+                    at = OnPanel(hands[i]);
+                    int place = Layout.Hit(_page, at.x, at.y);
+                    if (Presses[i].Step(now, at.z * 0.001f) && (i == 0 ? pace : otherPace) <= RadioPlaces.FingerFastest && place >= 0)
+                    {
+                        pressed = place;
+                        by = i;
+                    }
+                    if (Presses[i].Near && place >= 0 && at.z > nearest)
+                    {
+                        nearest = at.z;
+                        under = place;
+                    }
+                    isHolding |= i == _heldBy && IsHolding(at);
                 }
-                under = Press.Near ? under : -1;
+                if (pressed >= 0)
+                {
+                    _heldBy = by;
+                    with?.Invoke(by);
+                    button = Pressed(pressed, now, hands.Length > 1 ? by : -1);
+                }
+                else if (Held.Step(now, isHolding))
+                {
+                    with?.Invoke(_heldBy);
+                    button = Pressed(Held.Place, now, hands.Length > 1 ? _heldBy : -1, isAgain: true);
+                }
             }
             Light(under, now);
         }
@@ -412,11 +506,25 @@ internal static class TennisPanel
         return button != PanelButton.None;
     }
 
-    private static PanelButton Pressed(int place, float now)
+    /// <summary>Millimetres on the panel, and behind it.</summary>
+    private static Vector3 OnPanel(Vector3 point) => _root.InverseTransformPoint(_root.parent.TransformPoint(point));
+
+    private static void Lose()
+    {
+        Presses[0].Lost();
+        Presses[1].Lost();
+    }
+
+    // The finger that has pressed it is still in it, or was a moment ago: a height that changes takes it a little away.
+    private static bool IsHolding(Vector3 at) => Held.Place >= 0 && at.z > -1000f * HeldPress.Slack
+        && TennisPanelLayout.IsOn(Layout.BelowSpot(Held.Place), at.x, at.y, 1000f * HeldPress.Slack);
+
+    /// <param name="by">The hand that did it. -1: nobody knows, so the one that is nearer feels it.</param>
+    private static PanelButton Pressed(int place, float now, int by, bool isAgain = false)
     {
         Plates[place].LitUntil = now + LitFor;
         Patience.Pressed(now);
-        bool isLeft = _isLeftPressing?.Invoke() ?? TennisHands.IsLeft == TennisHands.DoesBatPress;
+        bool isLeft = by >= 0 ? by == 0 : _isLeftPressing?.Invoke() ?? TennisHands.IsLeft == TennisHands.DoesBatPress;
         Haptics.Now(isLeft ? Haptics.Hand.Left : Haptics.Hand.Right, 0.03f, 140f, 0.6f);
         WallPanel.PlayClick(Plates[place].Box.transform.position);
         if (place == TennisPanelLayout.More)
@@ -431,8 +539,16 @@ internal static class TennisPanel
             Patience.Changed(now);
             return PanelButton.None;
         }
-        return place == TennisPanelLayout.Arrow ? PanelButton.Back : place == TennisPanelLayout.BelowLeft ? _belowLeft
-            : place == TennisPanelLayout.BelowRight ? _belowRight : Layout.At(_page, place);
+        if (place >= TennisPanelLayout.BelowFirst)
+        {
+            PanelButton below = Below[place - TennisPanelLayout.BelowFirst];
+            if (!isAgain && below is PanelButton.Lower or PanelButton.Higher)
+            {
+                Held.Start(place, now);
+            }
+            return below;
+        }
+        return place == TennisPanelLayout.Arrow ? PanelButton.Back : Layout.At(_page, place);
     }
 
     private static void Light(int under, float now)
@@ -477,14 +593,16 @@ internal static class TennisPanel
         _buttons = Array.Empty<PanelButton>();
         _words = null;
         _isLeftPressing = null;
-        _strip = null;
-        _belowLeft = _belowRight = PanelButton.None;
-        _leftWords = _rightWords = null;
-        Layout.Below = 0;
+        Array.Clear(Strips, 0, Strips.Length);
+        Array.Clear(Below, 0, Below.Length);
+        Array.Clear(BelowWords, 0, BelowWords.Length);
+        Array.Clear(Layout.Below, 0, Layout.Below.Length);
+        Held.Stop();
         Layout.Pairs = null;
-        _isDim = false;
+        _isDim = _isBrought = false;
+        _lowest = float.MinValue;
         _light = _alpha = 1f;
         Array.Clear(Plates, 0, Plates.Length);
-        Press.Lost();
+        Lose();
     }
 }

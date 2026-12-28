@@ -254,12 +254,15 @@ internal static class CourtTests
         Check("nothing covers the score", IsFree("Frame", 0f, TennisBoardLayout.Width, TennisBoardLayout.Height));
         Check("nor the panel", IsFree("Tray", 0f, TennisPanelLayout.Width, TennisPanelLayout.Height)
             && IsFree("Below", 0f, TennisPanelLayout.Width, TennisPanelLayout.Height));
-        TennisBoardLayout.Spot strip = TennisPanelLayout.Strip;
+        TennisBoardLayout.Spot strip = TennisPanelLayout.Strip(0);
         Check("nor the strip below it", IsFree("Below", strip.Y, strip.Width, strip.Height)
             && IsFree("Tray", strip.Y, strip.Width, strip.Height));
         Check("each has a rim all round", HasRim("Frame", 0f, TennisBoardLayout.Width, TennisBoardLayout.Height)
             && HasRim("Tray", 0f, TennisPanelLayout.Width, TennisPanelLayout.Height)
             && HasRim("Below", strip.Y, strip.Width, strip.Height));
+        // The second strip has the same frame, further down.
+        float step = TennisPanelLayout.StripStep / 1000f, top = Points(_court, "Below").Where(at => at.z < 0.012f).Max(at => at.y), end = Points(_court, "Below").Where(at => at.z < 0.012f).Min(at => at.y);
+        Check("the frames of the two strips don't meet", top - step < end && top - step > end - 0.004f, $"{top:0.0000} {end:0.0000}");
         // A finger that comes from below or from the side must not go through a thick frame.
         Check("the rims are flat", Points(_court, "Frame").Concat(Points(_court, "Tray")).Concat(Points(_court, "Below")).All(at => at.z > -0.008f));
     }
@@ -367,7 +370,8 @@ internal static class CourtTests
         TennisPanelLayout.Stand(end, isLeft, out Vector3 place, out float lean, out float turn);
         CourtSums.Post post = CourtSums.Stand(place, lean, turn, TennisShapes.FloorY);
         Quaternion around = StandSums.Turn(turn), leaning = around * CourtSums.Tilt(lean);
-        return Points(_court, "Tray").Concat(Points(_court, "Below")).Select(at => ("Tray", place + leaning * at))
+        var lower = new Vector3(0f, -TennisPanelLayout.StripStep / 1000f, 0f);
+        return Points(_court, "Tray").Concat(Points(_court, "Below")).Concat(Points(_court, "Below").Select(at => at + lower)).Select(at => ("Tray", place + leaning * at))
             .Concat(Points(_court, "Fork").Select(at => ("Fork", post.Joint + around * at)))
             .Concat(Points(_court, "Tube").Select(at => ("Tube", new Vector3(post.Joint.x, post.TubeFrom, post.Joint.z) + around * new Vector3(at.x, at.y * post.TubeLong, at.z))))
             .Concat(Points(_court, "Foot").Select(at => ("Foot", new Vector3(post.Joint.x, TennisShapes.FloorY, post.Joint.z) + around * at)));

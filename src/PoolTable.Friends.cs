@@ -10,7 +10,7 @@ namespace HundoBuddy;
 // Who else is there, and what they want.
 internal sealed partial class PoolTable
 {
-    private const double LookEvery = 0.25, HeardAfter = 12, InviteEvery = 45, SpotEvery = 5; // Seconds.
+    private const double LookEvery = 0.25, HeardAfter = 12, SpotEvery = 5; // Seconds.
     private const float NearWall = 4f; // Metres.
     private const string TakenBack = "A window is open. Ask your friend again later.";
     private static readonly ModVersion FirstWithPool = new(0, 9, 0);
@@ -19,8 +19,10 @@ internal sealed partial class PoolTable
     private static readonly Dictionary<ushort, double> SeenSince = new();
     private static readonly Dictionary<ushort, string> Names = new();
     private static readonly Queue<PoolTalkNews> Outside = new(); // News that wait for Tick.
-    private static bool _isSomebodyNew, _isAnnounced, _isHeadsetSaid, _isOldSaid, _isSwitchAsked, _isFetched;
-    private static double _nextLook, _nextInvite, _nextSpot;
+    private static bool _isSomebodyNew, _isAnnounced, _isOldSaid, _isSwitchAsked, _isFetched;
+    private static double _nextLook, _nextSpot;
+    private static readonly PlayCall Calls = new();
+    private static readonly System.Predicate<ushort> IsAtTable = player => Talk.EndOf(player) != Side.None;
     private static SubRoot _announcedShip;
     private static ushort _cueOf;
 
@@ -30,7 +32,8 @@ internal sealed partial class PoolTable
         SeenSince.Clear();
         Names.Clear();
         Outside.Clear();
-        _isSomebodyNew = _isAnnounced = _isHeadsetSaid = _isOldSaid = _isSwitchAsked = _isFetched = false;
+        Calls.Clear();
+        _isSomebodyNew = _isAnnounced = _isOldSaid = _isSwitchAsked = _isFetched = false;
         _announcedShip = null;
     }
 
@@ -114,7 +117,12 @@ internal sealed partial class PoolTable
                 SeenSince[player] = now;
                 _isSomebodyNew = true;
             }
+            if (isOn && IsAtTable(player))
+            {
+                Invite(player, now); // Also when he plays already and it is I who has come.
+            }
         }
+        Calls.Keep(IsAtTable);
         if (SeenSince.Count > Players.Count)
         {
             ForgetGone();
@@ -282,21 +290,12 @@ internal sealed partial class PoolTable
     /// <summary>Only a hand in the headset can take a cue. On a monitor the wall doesn't react, so somebody has to say why.</summary>
     private static bool CanPlayHere => Hooks.SubmersedVr && XRSettings.enabled;
 
+    /// <summary>One line each time that a friend begins to play, and never one while I play myself.</summary>
     private static void Invite(ushort player, double now)
     {
-        if (now < _nextInvite || !TennisPlace.Ship || HallGames.Mine != HallKind.None)
+        if (TennisPlace.Ship && Calls.Begins(player, now) && HallGames.Mine == HallKind.None)
         {
-            return;
-        }
-        if (CanPlayHere)
-        {
-            _nextInvite = now + InviteEvery;
-            GameMessages.Show($"{NameOf(player)} wants to play pool. Take the other cue.", "A friend is at the pool table.");
-        }
-        else if (!_isHeadsetSaid)
-        {
-            _isHeadsetSaid = true;
-            GameMessages.Show($"{NameOf(player)} is at the pool table. You need a headset to join.", "A friend is at the pool table.");
+            GameMessages.Show($"{NameOf(player)} plays pool. {HallRules.Invitation(canWatch: true, CanPlayHere, "cue")}", "A friend is at the pool table.");
         }
     }
 

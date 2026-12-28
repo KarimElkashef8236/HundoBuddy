@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HundoBuddy;
 
 /// <summary>
-/// The Seaglide's map in VR: a clear model of the sea floor that stands over the front of the Seaglide like on a table.
+/// The Seaglide's map in VR: a small, clear model of the sea floor that stands over the front of the Seaglide like on a table.
 ///
 /// The game's own map was made for a monitor, where the Seaglide always hangs in the same place in front of you. In VR it
 /// hangs on one hand. The map then sits beside that hand, swings with every turn of the wrist, and is placed before the
@@ -14,6 +14,7 @@ namespace HundoBuddy;
 /// - It is placed after your hands and head have moved, follows the hand softly, and doesn't turn with the wrist. North is
 ///   always the same way. It leans a little towards your eyes. Where it is, is remembered relative to your room, so it
 ///   doesn't lag behind when you swim or turn with the stick. Your own view is never touched.
+/// - It stays below the way you go. It once hung right there, and whoever looked at it dived.
 /// - It is clear up to the rim, has no grain and doesn't pulse.
 /// - High above the sea floor its middle slides down, so there is always ground to see. You stay on top, on a line that
 ///   says how deep it is.
@@ -25,15 +26,15 @@ internal static class GlideMapView
     private const float NoCeiling = 100000f;
     private const string ShaderName = "FX/WBOIT-HoloMap", SolidShader = "Hidden/Internal-Colored";
 
-    // Everything about how it looks. None of this has been seen in a headset yet, so all of it can be changed while the
-    // game runs: it is read again every frame.
-    private static float[] _radius = { 0.16f, 0.25f, 0.34f }; // Metres, for the three sizes.
-    private static float[] _sight = { 150f, 150f, 200f };     // Metres of sea from the middle to the rim.
-    // Where its middle is, seen from your right hand, along the way the Seaglide points. Metres, for the middle size.
-    private static float _forward = 0.28f, _up = 0.16f, _left = 0.2f;
+    // Everything about how it looks. All of it can be changed while the game runs, to try it out in a headset: it is read
+    // again every frame.
+    private static float _radius = 0.16f;       // Metres.
+    private static float _sight = 150f;         // Metres of sea from the middle to the rim.
+    // Where its middle is, seen from your right hand, along the way you go. Metres.
+    private static float _forward = 0.2f, _up = 0.13f, _left = 0.19f;
     private static Vector3 _handle = new(0.215f, 0f, 0.018f); // Where your right hand is on the Seaglide.
-    private static float _forwardPerSize = 1f, _upPerSize = 0.3f; // A bigger one stands further off by so much of the difference.
     private static float _fromEyes = 0.38f;     // Metres. It never comes closer.
+    private static float _free = 0.16f;         // What is free between it and the way you go: 9 degrees.
     private static float _tilt = 16f;           // Degrees towards your eyes. More than 18 cuts the hills off at the far side.
     private static float _lower = 0.1f;         // Parts of the radius. The glow's middle is so much lower: more to see below.
     private static float _calm = 3f, _quick = 14f, _quickFrom = 0.12f; // How it follows the hand. See GlideMapRules.Follow.
@@ -62,8 +63,8 @@ internal static class GlideMapView
     private static Color _color;
     private static Vector3 _floorAt; // Where you were when the ground under you was last found.
     private static bool _placed;
-    private static Vector3 _at, _heading, _lean; // Relative to your room.
-    private static float _opened, _openedAt, _slide, _slideGoal, _nextLook, _radiusNow, _sightNow, _ceiling = NoCeiling;
+    private static Vector3 _at, _heading = Vector3.forward, _lean; // Relative to your room.
+    private static float _opened, _openedAt, _slide, _slideGoal, _nextLook, _ceiling = NoCeiling;
     private static bool _wasWanted, _missing, _failed;
 
     /// <summary>Something it needs isn't there, or it kept failing.</summary>
@@ -87,8 +88,8 @@ internal static class GlideMapView
     public static Vector3 ToSeaDirection(Vector3 world) => _land.InverseTransformDirection(world);
 
     /// <summary>Metres of sea from the middle to the rim, and metres on the disc for each of them.</summary>
-    public static float Sight => _sightNow;
-    public static float Scale => _radiusNow / Mathf.Max(_sightNow, 1f);
+    public static float Sight => _sight;
+    public static float Scale => _radius / Mathf.Max(_sight, 1f);
 
     /// <summary>How far it has faded in. 0 when there is nothing to see.</summary>
     public static float Opened => _root && _root.activeSelf ? _opened : 0f;
@@ -97,8 +98,7 @@ internal static class GlideMapView
 
     /// <param name="map">The part of the Seaglide in your hand that has the game's map. Null when there is none.</param>
     /// <param name="wanted">Whether the map is on and can be shown here.</param>
-    /// <param name="size">0, 1 or 2.</param>
-    public static void Tick(VehicleInterface_MapController map, bool wanted, int size)
+    public static void Tick(VehicleInterface_MapController map, bool wanted)
     {
         Transform land = _land = Land();
         wanted &= map && land && !Broken && Player.main;
@@ -109,9 +109,9 @@ internal static class GlideMapView
         float seconds = Time.unscaledDeltaTime;
         if (wanted)
         {
-            Prepare(land, size, seconds);
+            Prepare(land, seconds);
         }
-        GlideMapGround.Tick(wanted, You, You + Vector3.down * (_slideGoal + _lower * _sightNow), _sightNow);
+        GlideMapGround.Tick(wanted, You, You + Vector3.down * (_slideGoal + _lower * _sight), _sight);
         if (!_root)
         {
             return;
@@ -135,10 +135,9 @@ internal static class GlideMapView
     private static Transform Land() =>
         LargeWorldStreamer.main && LargeWorldStreamer.main.land ? LargeWorldStreamer.main.land.transform : null;
 
-    private static void Prepare(Transform land, int size, float seconds)
+    private static void Prepare(Transform land, float seconds)
     {
         float now = Time.unscaledTime;
-        float radius = _radius[size], sight = _sight[size];
         if (!_wasWanted)
         {
             _openedAt = now;
@@ -147,8 +146,6 @@ internal static class GlideMapView
         }
         bool first = _opened <= 0f;
         _wasWanted = true;
-        _radiusNow = first ? radius : Mathf.MoveTowards(_radiusNow, radius, seconds * 0.5f);
-        _sightNow = first ? sight : Mathf.MoveTowards(_sightNow, sight, seconds * 250f);
         You = land.InverseTransformPoint(Player.main.transform.position);
         if (now >= _nextLook || !FloorKnown)
         {
@@ -186,32 +183,22 @@ internal static class GlideMapView
         Transform room = eyes.transform.parent, glide = held.transform;
         float seconds = Time.unscaledDeltaTime;
 
-        Vector3 ahead = glide.forward;
-        ahead.y = 0f;
-        // Pointing straight up or down it has no direction. Then the last one stays.
-        Vector3 heading = ahead.magnitude > 0.35f || !_placed ? room.InverseTransformDirection(ahead).normalized : _heading;
-        if (heading == Vector3.zero)
-        {
-            heading = Vector3.forward;
-        }
-        _heading = _placed ? Vector3.Lerp(_heading, heading, 1f - Mathf.Exp(-_turning * seconds)) : heading;
-        if (_heading.sqrMagnitude < 0.01f)
-        {
-            _heading = heading; // Half-way through a turn to the exact opposite.
-        }
-        ahead = room.TransformDirection(_heading);
-        ahead.y = 0f;
-        ahead.Normalize();
+        // Where you go, and not where the nose points: that trembles, and while your head steers it says nothing.
+        Vector3 look = eyes.transform.forward, way = GlideSteer.ByHand ? GlideSteer.Way : look;
+        Vector3 heading = room.InverseTransformDirection(GlideMapRules.Heading(way, look, room.TransformDirection(_heading)));
+        _heading = _placed ? GlideSteer.Steady(_heading, heading, seconds, 1f / _turning) : heading;
+        Vector3 ahead = room.TransformDirection(_heading);
 
-        float bigger = _radiusNow - _radius[1];
         // From the hand, which stays where it is when the wrist turns, and not from the middle of the Seaglide, which swings.
-        Vector3 goal = glide.TransformPoint(_handle) + ahead * (_forward + bigger * _forwardPerSize)
-                       + Vector3.up * (_up + bigger * _upPerSize) - Vector3.Cross(Vector3.up, ahead) * _left;
+        Vector3 goal = glide.TransformPoint(_handle) + ahead * _forward + Vector3.up * _up - Vector3.Cross(Vector3.up, ahead) * _left;
         Vector3 fromEyes = goal - eyes.transform.position;
+        // While your head steers, the way ahead is wherever you look. Then the map would flee from your eyes.
+        fromEyes = GlideMapRules.OutOfTheWay(fromEyes, GlideSteer.ByHand && way != Vector3.zero ? way : ahead, _radius, _free);
         if (fromEyes.magnitude < _fromEyes)
         {
-            goal = eyes.transform.position + (fromEyes.sqrMagnitude > 0.0001f ? fromEyes.normalized : ahead) * _fromEyes;
+            fromEyes = (fromEyes.sqrMagnitude > 0.0001f ? fromEyes.normalized : ahead) * _fromEyes;
         }
+        goal = eyes.transform.position + fromEyes;
         goal = room.InverseTransformPoint(goal);
         float follow = GlideMapRules.Follow(Vector3.Distance(_at, goal), _calm, _quick, _quickFrom, seconds);
         _at = _placed ? Vector3.Lerp(_at, goal, follow) : goal;
@@ -226,10 +213,10 @@ internal static class GlideMapView
         _root.transform.SetPositionAndRotation(at, rotation);
         _sheet.localScale = Vector3.one * (Scale * GlideMapRules.MetresPerUnit);
         _sheet.localPosition = Middle * -Scale;
-        _look.SetVector(ShaderPropertyID._MapCenterWorldPos, at + Vector3.down * (_lower * _radiusNow));
+        _look.SetVector(ShaderPropertyID._MapCenterWorldPos, at + Vector3.down * (_lower * _radius));
         Vector3 up = Quaternion.Inverse(rotation) * Vector3.up;
-        float lower = _lower * _sightNow;
-        GlideMapGround.Renew(Middle - up * lower, up, _sightNow, _ceiling + _slide + lower);
+        float lower = _lower * _sight;
+        GlideMapGround.Renew(Middle - up * lower, up, _sight, _ceiling + _slide + lower);
     }
 
     // ---------- The look ----------
@@ -290,8 +277,8 @@ internal static class GlideMapView
         color.a = _solidness * _opened;
         _look.SetColor(ShaderPropertyID._Color, color);
         _look.SetColor(ShaderPropertyID._ColorStrength, new Color(_strength, _strength, _strength, 1f));
-        _look.SetFloat(ShaderPropertyID._FadeRadius, _radiusNow);
-        _look.SetFloat(ShaderPropertyID._FadeSharpness, 1f / Mathf.Max(0.001f, _radiusNow * _rim));
+        _look.SetFloat(ShaderPropertyID._FadeRadius, _radius);
+        _look.SetFloat(ShaderPropertyID._FadeSharpness, 1f / Mathf.Max(0.001f, _radius * _rim));
         _look.SetFloat(WireframeIntensity, _lines);
         _look.SetFloat(WireframeDensity, _linesPer4m);
         _look.SetFloat(WireframeWidth, _lineWidth);

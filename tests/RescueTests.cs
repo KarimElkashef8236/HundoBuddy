@@ -13,7 +13,6 @@ internal static class RescueTests
         Deciding();
         WhileOut();
         Messages();
-        TwoHands();
         Pulled();
         Walked();
         Sound();
@@ -38,12 +37,13 @@ internal static class RescueTests
             && BlackoutRules.CanMakeIt(BlackoutRules.Needs(400f, glide, 0f)));
         Check("getting out of the ship takes time as well", BlackoutRules.Needs(100f, swim, 10f) > BlackoutRules.Needs(100f, swim, 0f) + 9.9f);
         Check("a speed of nothing doesn't divide by nothing", !float.IsInfinity(BlackoutRules.Needs(100f, 0f, 0f)));
-        Check("once every ten minutes", BlackoutRules.IsTooSoon(599f) && !BlackoutRules.IsTooSoon(600f)
+        Check("and so does noticing it at all", Near(BlackoutRules.Needs(66.4f + 1.5f, swim, 0f), 15f, 0.01f));
+        Check("once a minute", BlackoutRules.IsTooSoon(59f) && !BlackoutRules.IsTooSoon(60f)
             && !BlackoutRules.IsTooSoon(float.PositiveInfinity));
         string far = BlackoutRules.TooFar("Ben", 412.4f, 61.7f, BlackoutRules.Swimming);
         Check("it says in numbers why nobody could come", far == "Ben was 412 m away. That is 62 seconds swimming, too far to pull you out.", far);
-        string soon = BlackoutRules.TooSoon(130f);
-        Check("and when the last time was", soon.Contains("within 10 minutes") && soon.EndsWith("The last time was 2 minutes ago."), soon);
+        string soon = BlackoutRules.TooSoon(41.6f);
+        Check("and when the last time was", soon.Contains("only 42 seconds before") && soon.EndsWith("twice in a minute."), soon);
     }
 
     private static void WhileOut()
@@ -58,12 +58,14 @@ internal static class RescueTests
         Check("giving up takes a second and a half", steps >= 149 && steps <= 152, $"{steps}");
         float after = BlackoutRules.GivingUp(0.8f, false, 0.1f);
         Check("a short press is soon forgotten", after < 0.6f && BlackoutRules.GivingUp(0.05f, false, 1f) == 0f, $"{after}");
-        Check("it begins black and gets a little lighter", BlackoutRules.Darkness(0f) == 1f && Near(BlackoutRules.Darkness(10f), Blackout.Dark, 0.001f));
+        Check("it begins black and gets a little lighter", BlackoutRules.Darkness(0f, 0f) == 1f && Near(BlackoutRules.Darkness(10f, 0f), Blackout.Dark, 0.001f));
+        Check("and lighter still in a friend's hand", Near(BlackoutRules.Darkness(10f, 1f), Blackout.DarkWhenHeld, 0.001f)
+            && BlackoutRules.Darkness(10f, 1f) < BlackoutRules.Darkness(10f, 0f) - 0.25f);
         Check("whoever is held gets time to reach air, but never less than was left", BlackoutRules.LeftWhenHeld(3f) == 20f
             && BlackoutRules.LeftWhenHeld(35f) == 35f);
-        Check("the heart gets slower", BlackoutRules.Pulse(40f) > BlackoutRules.Pulse(5f) && BlackoutRules.Pulse(0f) > 30f);
-        string mine = BlackoutRules.ForYou(31, "Ben", 43.4f, 6.2f, false, "B");
-        Check("you read who comes, how long it takes and how to end it", mine.Contains("Ben is 43 m away, about 6 seconds.")
+        Check("the heart gets slower", BlackoutRules.Pulse(60f) > BlackoutRules.Pulse(5f) && BlackoutRules.Pulse(0f) > 30f);
+        string mine = BlackoutRules.ForYou(31, "Ben", 43.4f, 11.2f, false, "B");
+        Check("you read who comes, how long it takes and how to end it", mine.Contains("Ben is 43 m away, about 11 seconds.")
             && mine.Contains("31 seconds left.") && mine.Contains("Hold B to give up."), mine);
         Check("no zero seconds", !BlackoutRules.ForYou(31, "Ben", 4f, 0.4f, false, "B").Contains("about"), BlackoutRules.ForYou(31, "Ben", 4f, 0.4f, false, "B"));
         Check("and when somebody has you, or nobody can come", BlackoutRules.ForYou(9, "Ben", 1f, 0f, true, "E").Contains("Ben has you.")
@@ -91,20 +93,10 @@ internal static class RescueTests
         BlackoutRules.UnpackOut(BlackoutRules.PackOut(31.5f, true, 65535), out float left, out bool held, out ushort by);
         Check("how long and who has them comes back as well", left == 31.5f && held && by == 65535);
         BlackoutRules.UnpackOut(new Vector3(1e9f, 0f, -3f), out left, out held, out by);
-        Check("nobody is out for ever", left <= 60f && !held && by == 0);
+        Check("nobody is out for ever", left <= 80f && !held && by == 0);
     }
 
-    private static void TwoHands()
-    {
-        int left = BlackoutRules.WithHand(0, 0), both = BlackoutRules.WithHand(left, 1);
-        Check("a second hand on them is noticed", BlackoutRules.HasHand(both, 0) && BlackoutRules.HasHand(both, 1) && !BlackoutRules.HasHand(left, 1));
-        int right = BlackoutRules.WithoutHand(both, 0);
-        Check("opening one of two hands doesn't let go of them", right != 0 && BlackoutRules.HasHand(right, 1) && !BlackoutRules.HasHand(right, 0));
-        Check("opening the last one does", BlackoutRules.WithoutHand(right, 1) == 0 && BlackoutRules.WithoutHand(left, 0) == 0);
-        Check("a hand that closes twice still counts once", BlackoutRules.WithoutHand(BlackoutRules.WithHand(left, 0), 0) == 0);
-    }
-
-    /// <summary>Pulled through the water: behind a friend who swims, races, turns round, stops and comes up.</summary>
+    /// <summary>Pulled by a friend with an older HundoBuddy: behind them when they swims, races, turns round, stops and comes up.</summary>
     private static void Pulled()
     {
         foreach (float pace in new[] { 6f, 14.6f })

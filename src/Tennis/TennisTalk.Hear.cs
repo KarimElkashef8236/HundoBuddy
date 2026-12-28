@@ -34,6 +34,11 @@ internal sealed partial class TennisTalk
             return;
         }
         friend.IsAboard = isAboard;
+        if (message.What == TableKind.LooksOn)
+        {
+            LooksOn(friend, message, now);
+            return;
+        }
         friend.Help = message.Help; // Each message has it. It may have been changed since the last "hello".
         switch (message.What)
         {

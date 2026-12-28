@@ -32,7 +32,7 @@ internal sealed partial class PoolTable
         SubRoot ship = TennisPlace.Ship;
         // Never in the middle of a tennis table: a friend with an older HundoBuddy may play tennis while the others play pool.
         bool isThere = ship && Talk.IsFriendAtTable && HallGames.Running == HallKind.Pool;
-        bool isNear = isThere && Looking.On && PoolWire.IsThere && IsNearTable(ship);
+        bool isNear = isThere && Looking.On && PoolWire.IsThere && (HallWatcher.Kind == HallKind.Pool || IsNearTable(ship));
         PoolMatch match = Evening.LookOn(now, isNear) ? Evening.Onlooker.Match : null;
         if (match == null)
         {
@@ -56,8 +56,9 @@ internal sealed partial class PoolTable
             _isShownAboard = true;
         }
         PoolLook.For(match != null ? GameOf(match) : rules.Game);
-        PoolLook.ShowAboard(true);
-        string hint = !CanPlayHere ? "You need a headset to play" : Talk.FreeEnd == Side.None ? "The table is taken" : "Take the other cue";
+        bool isInHall = HallWatcher.Kind == HallKind.Pool;
+        PoolLook.ShowSeen(isInHall);
+        string hint = isInHall ? "" : !CanPlayHere ? "You need a headset to play" : Talk.FreeEnd == Side.None ? "The table is taken" : "Take the other cue";
         if (match == null)
         {
             PoolBoard.Tell(hint);
@@ -72,6 +73,24 @@ internal sealed partial class PoolTable
             Looking.Failed(e);
             LookAway();
         }
+    }
+
+    /// <summary>A friend plays pool in this ship. Any HundoBuddy that has the pool shows it to whoever looks on.</summary>
+    private static bool TryLookAt(out SeenHall seen)
+    {
+        seen = default;
+        ushort before = Evening.Onlooker.IsLooking ? Evening.Onlooker.Player : (ushort)0;
+        if (_isAt || !IsOn || !Looking.On || !PoolWire.IsThere || !_root || !_isShownAboard || !Talk.TryPlayer(before, out ushort player, out _))
+        {
+            return false;
+        }
+        bool isNew = PeerCheck.Knows(player, TableTennis.FirstWithCrowd);
+        seen.Player = player;
+        seen.Table = _root;
+        seen.Half = HallRoom.ForPool;
+        seen.Room = RoomTalk.Of(player, TennisHub.Now) ?? (isNew ? Surroundings.DarkHall : null);
+        seen.CanStepIn = isNew && CanPlayHere && Talk.FreeEnd != Side.None;
+        return true;
     }
 
     private static bool IsNearTable(SubRoot ship)

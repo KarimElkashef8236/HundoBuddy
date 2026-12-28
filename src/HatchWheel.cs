@@ -41,7 +41,7 @@ internal static class HatchWheel
     private const string Click = "event:/loot/hit_breakable", Clank = "event:/sub/cyclops/impact_solid_soft";
 
     // Seconds until it turns back, and degrees per second on the way back and after a friend's hand.
-    private static float _restsFor = 4f, _back = 120f, _follow = 400f;
+    private static float _restsFor = 8f, _back = 120f, _follow = 400f;
     private static float _clickVolume = 0.35f, _clankVolume = 0.6f;
 
     private static readonly List<Wheel> Wheels = new();
@@ -53,7 +53,7 @@ internal static class HatchWheel
 
     public static void Bind(ConfigFile config) =>
         _on = config.Bind("Cyclops", "HatchWheelByHand", true,
-            "In VR, close your grip on the wheel of the Cyclops's lower dive hatch, or just above it, and turn it half round to leave. Clicking on the hatch still works.");
+            "In VR, close your grip above the wheel of the Cyclops's lower dive hatch and turn it to leave. Pointing at the hatch and pulling the trigger works as well.");
 
     public static void Register() => PeerEvents.Listen(PeerEvents.HatchWheel, Received);
 

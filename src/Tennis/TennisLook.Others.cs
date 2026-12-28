@@ -76,6 +76,8 @@ internal static partial class TennisLook
         _friendFree?.Hide();
         _machine?.Hide();
         _drone?.Hide();
+        _seenHim?.Hide();
+        _seenOther?.Hide();
         _isDressed = false;
     }
 
@@ -90,6 +92,7 @@ internal static partial class TennisLook
         _drone = null;
         _friendBody = null;
         _isDressed = false;
+        ForgetSeen();
     }
 
     private static void DrawFriend(in Picture picture)

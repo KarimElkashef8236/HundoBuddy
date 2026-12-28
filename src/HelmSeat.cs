@@ -30,9 +30,8 @@ internal static class HelmSeat
     private static ConfigEntry<float> _forward, _height;
     private static int _muted;
     private static float _satAt = -100f, _shiftedAt = -100f;
-    private static bool _moved, _adjusting;
+    private static bool _adjusting;
     private static float _newForward, _newHeight;
-    private static Vector3 _seat, _usualPlace; // Where your view is now, from the place the game gave it.
     private static string _text;
     private static int _textForward, _textHeight;
 
@@ -146,14 +145,9 @@ internal static class HelmSeat
         _satAt = -100f;
         Head.Stand();
         Stick.Step(Time.unscaledTime, false);
-        if (_moved)
+        if (ViewHeight.MoveOf(ViewHeight.Who.Helm) != Vector3.zero)
         {
-            _moved = false;
-            _seat = Vector3.zero;
-            if (MainCameraControl.main)
-            {
-                MainCameraControl.main.cameraUPTransform.localPosition = _usualPlace;
-            }
+            ViewHeight.Move(ViewHeight.Who.Helm, Vector3.zero);
         }
     }
 
@@ -195,19 +189,11 @@ internal static class HelmSeat
     private static void MoveSeat()
     {
         var wanted = new Vector3(0f, _adjusting ? _newHeight : _height.Value, _adjusting ? _newForward : _forward.Value);
-        if (wanted == _seat || !MainCameraControl.main)
+        if (wanted == ViewHeight.MoveOf(ViewHeight.Who.Helm) || !MainCameraControl.main)
         {
             return;
         }
-        // Everything of yours hangs from this: your view and, through SubmersedVR's rig, your hands. The game only turns it.
-        Transform view = MainCameraControl.main.cameraUPTransform;
-        if (!_moved)
-        {
-            _moved = true;
-            _usualPlace = view.localPosition;
-        }
-        _seat = wanted; // At once, also when a setting changes: a view that drifts by itself makes people sick.
-        view.localPosition = _usualPlace + wanted;
+        ViewHeight.Move(ViewHeight.Who.Helm, wanted);
         _shiftedAt = Time.unscaledTime;
     }
 

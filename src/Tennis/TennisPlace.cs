@@ -17,8 +17,8 @@ internal static class TennisPlace
     /// <summary>No wall is free. Then the bats and the cues hang around the doorway, with a sign over it.</summary>
     internal const byte NoRoom = 3;
 
-    private const float Reach = 0.12f;     // Metres from the palm to a bat's handle.
-    private const float CueReach = 0.09f;  // And to the middle of a cue, of which there is more to miss.
+    private const float Reach = 0.18f;     // Metres from the palm to a bat's handle.
+    private const float CueReach = 0.14f;  // And to the middle of a cue, of which there is more to miss.
     private const float LookEvery = 1f;    // Seconds.
     private const float RoomSaidFor = 2f;  // Seconds that the sign shows which room you have chosen.
     private const float FriendReach = 0.6f; // Metres. His hand has gone on by the time we hear of what it took.
@@ -76,20 +76,22 @@ internal static class TennisPlace
             return distance <= (_isCue ? CueReach : Reach) && !(_isCue && _folded.IsAtKey(at, Time.unscaledTime)) ? distance : float.MaxValue;
         }
 
+        public override string Hint(int hand, out string key)
+        {
+            key = _isCue ? "pool-cue" : "tennis-bat";
+            return $"Close your grip to play {(_isCue ? "pool" : "table tennis")},\nor point and pull the trigger.";
+        }
+
+        public override string Missed(int hand, HandPlace at)
+        {
+            float distance;
+            _ = _isCue ? _folded.NearestCue(at.Palm, out distance) : _folded.NearestBat(at.Palm, out distance);
+            return distance < 0.6f ? $"{distance:F2} m from it" : null;
+        }
+
         public override bool Take(int hand, HandPlace at)
         {
-            // Whatever you take, you may get the other thing: your friend's game counts. Then either of them will do.
-            _batPicked = _isCue ? -1 : _folded.NearestBat(at.Palm, out _);
-            _cuePicked = _isCue ? _folded.NearestCue(at.Palm, out _) : -1;
-            // Told in Tick: both games need both hands, and the desk is still busy with this one.
-            if (_isCue)
-            {
-                _cueTakenBy = hand;
-            }
-            else
-            {
-                _takenBy = hand;
-            }
+            Pick(_isCue, _isCue ? _folded.NearestCue(at.Palm, out _) : _folded.NearestBat(at.Palm, out _), hand);
             return false;
         }
 
@@ -97,6 +99,31 @@ internal static class TennisPlace
 
         public override void LetGo(int hand, bool opened)
         {
+        }
+    }
+
+    /// <summary>
+    /// A bat or a cue is taken. Told in Tick: both games need both hands, and the desk is still busy with this one.
+    ///
+    /// Whatever you take, you may get the other thing: your friend's game counts. Then either of them will do.
+    /// </summary>
+    private static void Pick(bool isCue, int which, int hand)
+    {
+        _batPicked = isCue ? -1 : which;
+        _cuePicked = isCue ? which : -1;
+        (_takenBy, _cueTakenBy) = isCue ? (-1, hand) : (hand, -1);
+    }
+
+    /// <summary>Whether a click on a bat or a cue would take it: when a closing hand would, too.</summary>
+    internal static bool MayTake(bool isCue) => (isCue ? TakeCue != null : TableTennis.IsOn) && _folded != null && _folded.Exists
+        && !TennisStand.IsHeld && !HandDesk.HasBoth && Player.main.currentSub == Ship;
+
+    /// <summary>The same as closing a hand on it, with the hand that you played with last.</summary>
+    internal static void TakeFromAfar(bool isCue, int which)
+    {
+        if (MayTake(isCue))
+        {
+            Pick(isCue, which, TennisHands.IsLeft ? 0 : 1);
         }
     }
 
@@ -195,6 +222,7 @@ internal static class TennisPlace
             CyclopsHelmHUDManager helm = ship.GetComponentInChildren<CyclopsHelmHUDManager>(true);
             TextMeshProUGUI letters = helm ? helm.depthText : null;
             _folded = new FoldedTable(ship, Spots[_spot], Quaternion.Euler(0f, Turns[_spot], 0f), _spot == NoRoom, _isOpen, letters, NextRoom);
+            WallTouch.Dress(_folded);
         }
     }
 

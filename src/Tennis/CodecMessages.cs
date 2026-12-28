@@ -64,7 +64,11 @@ internal struct BeatMessage
     public double Held;
 }
 
-internal enum TableKind : byte { None, Hello, Join, Leave, Offer, No, Start, Yes, Gone }
+/// <summary>
+/// The last three are for who looks on, and 0.9.0 doesn't hear them: "I look on" with MatchId as the player, the answer to
+/// "Play me", and that wish itself. See TennisTalk.Crowd.cs and StepIn.
+/// </summary>
+internal enum TableKind : byte { None, Hello, Join, Leave, Offer, No, Start, Yes, Gone, LooksOn, PlayMe, WantsIn }
 
 /// <summary>Who has a table, who takes a bat, and how a match begins.</summary>
 internal struct TableMessage

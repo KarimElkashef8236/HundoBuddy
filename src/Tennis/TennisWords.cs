@@ -221,6 +221,10 @@ internal static class TennisWords
         PanelButton.OtherEnd => "Other end",
         PanelButton.Surroundings => HallRoom.Word,
         PanelButton.Pool => "Play pool",
+        PanelButton.LeftHand => "Bat to left hand",
+        PanelButton.RightHand => "Bat to right hand",
+        PanelButton.Sitting => "I'm sitting",
+        PanelButton.Standing => "I'm standing",
         _ => "",
     };
 }

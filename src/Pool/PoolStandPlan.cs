@@ -63,10 +63,6 @@ internal sealed class PoolStandPlan : IStandPlan
 
     public Transform Root { get; }
 
-    public float LowestHeight => -0.2f;
-
-    public float HighestHeight => 0.5f;
-
     public Vector2 Step(Vector2 head, Vector2 step)
     {
         HallArea free = Free();
@@ -88,7 +84,10 @@ internal sealed class PoolStandPlan : IStandPlan
         (float)table.OuterLength / 2 + around - Math.Abs(at.x - HallRoom.MiddleX),
         (float)table.OuterWidth / 2 + around - Math.Abs(at.y - HallRoom.MiddleZ));
 
-    public Vector3 OnFloor(Vector2 head)
+    public Vector3 OnFloor(Vector2 head) => FreeFloor(head);
+
+    /// <summary>The nearest place on the free floor of the ship, for the walking copy of anybody who is in the hall.</summary>
+    internal static Vector3 FreeFloor(Vector2 head)
     {
         float x = HallSums.Clamp(head.x, FloorLeft, FloorRight);
         float front = x > ConsoleLeft && x < ConsoleRight ? ConsoleFront : FloorFront;

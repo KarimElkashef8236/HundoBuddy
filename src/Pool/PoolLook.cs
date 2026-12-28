@@ -205,13 +205,14 @@ internal static partial class PoolLook
         thing = null;
     }
 
-    /// <summary>In the ship, where the friend sees it standing in the room. Without the lamp, which would hang in the ceiling.</summary>
-    public static void ShowAboard(bool isShown)
+    /// <summary>For somebody who has no cue. In the ship it stands without its lamp, which would hang in the ceiling.</summary>
+    /// <param name="isInHall">He has the hall around him, as whoever plays.</param>
+    public static void ShowSeen(bool isInHall)
     {
         if (_root)
         {
-            _isAboard = true;
-            _root.gameObject.SetActive(isShown);
+            _isAboard = !isInHall;
+            _root.gameObject.SetActive(true);
         }
     }
 

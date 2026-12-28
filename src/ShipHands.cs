@@ -17,43 +17,50 @@ namespace HundoBuddy;
 /// a choice in the menu, so Nitrox shares and stores it. And the real item is always in the bag, in a slot or in its
 /// holder. The hand only carries a picture of it (see HandCarry), so nothing is lost when something goes wrong.
 ///
-/// Only on foot aboard a Cyclops, and only with nothing in the way: no menu, PDA, ladder, helm or habitat builder. A
-/// grip that closes on nothing does what it always did.
+/// Only on foot aboard a Cyclops, and only with nothing in the way: no menu, PDA, ladder, helm or habitat builder.
 ///
-/// A fist also pulls the trigger, and the left trigger clicks what the laser points at. So for an open left hand that
-/// is in reach of something, the click waits a moment to see whether the grip follows, as it does at the helm's wheel.
-/// The right trigger works the tool in that hand, which would spray foam or throw a flare at every rung. See FistTrigger.
+/// Real hands close too early, a hand's width beside the thing, and the headset loses sight of them. So a fist that
+/// comes a little early still takes what it comes to, a hold outlasts a moment without the controller, and a hand that
+/// closed beside something is told so. Everything is written to the log, with the places.
+///
+/// A fist also pulls the trigger, and the triggers click, spray foam or throw a flare. ButtonReferee sorts that out.
 /// </summary>
 internal static class ShipHands
 {
     private sealed class Hand
     {
         public readonly WheelGrip Grip = new();
-        public HandSpot Held, Near;
+        public ShipSpot Held, Near;
         public Vector3 Palm;         // In the ship's axes.
         public Vector3 InRoom, From; // The palm in the room you play in, now and when it took hold.
-        public float NextTick, TookAt = -100f;
+        public float NextTick, TookAt = -100f, SeenAt = -100f;
+        public float Frozen;         // Seconds for which it was always at the very same place, or not seen at all.
+        public bool Ticked;
+
+        // A hand that closed and got nothing.
+        public float ClosedAt = -100f, Away;
+        public bool WasClosed = true, Misses;
+        public ShipSpot Beside;
+
+        // What it is being told.
+        public string Key, Text;
+        public float TellUntil = -100f;
     }
 
     internal const float GripFollows = 0.2f; // Seconds between the fingers of a closing fist.
-    private const float TriggerFollows = 0.5f;
+    private const float Early = 0.35f; // Seconds that a hand may close before it is there.
     private const float FastestHand = 6f; // Metres per second. Faster than that, the view was recentred.
     private const float TickEvery = 1f;
+    private const float Tells = 2.5f; // Seconds.
+    private static float _blind = 1.5f;  // Seconds that a hold lasts without seeing the hand.
+    private static float _returns = 0.4f; // Metres. An arm can have got that far meanwhile.
 
     private static readonly Hand[] Hands = { new(), new() };
-    private static readonly List<HandSpot> Spots = new();
-    private static readonly HookGuard Trigger = new("the left trigger of a hand that takes hold of something");
-    private static readonly FistTrigger RightTrigger = new();
+    private static readonly List<ShipSpot> Spots = new();
     private static ConfigEntry<bool> _bottles, _cells, _ladders, _decoys, _doors;
     private static SubRoot _ship;
-    private static float _tickedAt = -100f;
-    private static int _triggerFrame = -100; // The last one in which RightTrigger was kept up to date.
-
-    // A click of the left trigger that waits for the grip.
-    private static GameObject _clicked;
-    private static GUIHand _clicker;
-    private static float _clickAt;
-    private static bool _clicking;
+    private static Vector3 _head; // In the room you play in.
+    private static bool _viewJumped;
 
     public static void Bind(ConfigFile config)
     {
@@ -76,8 +83,6 @@ internal static class ShipHands
         if (Hooks.SubmersedVr)
         {
             DoorSpot.Register();
-            Hooks.Add(Hooks.Game, "GUIHand", "Send", typeof(ShipHands), prefix: nameof(Send_Prefix));
-            Hooks.Add(Hooks.Game, "GameInput", "GetButtonDown", typeof(ShipHands), postfix: nameof(ButtonDown_Postfix));
         }
     }
 
@@ -92,11 +97,41 @@ internal static class ShipHands
         HatchSpot.Add(ship, Spots, HatchWheel.On);
     }
 
+    /// <summary>Where the middle of this palm was last seen, in the ship's axes.</summary>
+    public static Vector3 Palm(int hand) => Hands[hand].Palm;
+
+    /// <summary>What the log calls the thing that this belongs to, or null when it is none of these.</summary>
+    public static string NameOf(GameObject target)
+    {
+        foreach (ShipSpot spot in Spots)
+        {
+            if (!spot.Gone && spot.IsOn(target))
+            {
+                return spot.Name;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>A few words next to this hand, for a moment. As often as any other hint (see HandHint).</summary>
+    public static void Tell(int hand, string key, string text)
+    {
+        Hands[hand].Key = key;
+        Hands[hand].Text = text;
+        Hands[hand].TellUntil = Time.unscaledTime + Tells;
+    }
+
     /// <summary>Whether this hand has hold of something aboard, so it neither knocks nor claps.</summary>
     public static bool IsHolding(bool left) => Hands[left ? 0 : 1].Held != null;
 
     /// <summary>Whether this hand is open and in reach of something aboard.</summary>
     public static bool Reaches(int hand) => _ship && Hands[hand].Near != null;
+
+    /// <summary>Whether this hand is closed around something aboard, or has just closed, so its trigger is only a finger.</summary>
+    public static bool IsFist(int hand, float now, float within) => Hands[hand].Held != null || now - Hands[hand].TookAt < within;
+
+    /// <summary>Whether this hand is open and would take something if it closed, so a pulled trigger may be the start of that.</summary>
+    public static bool MayClose(int hand, float now) => Hands[hand].Grip.Trigger(now) == TriggerUse.Wait;
 
     public static void Tick()
     {
@@ -106,8 +141,6 @@ internal static class ShipHands
         {
             return;
         }
-        _tickedAt = now;
-        FollowRightTrigger(now);
         SubRoot ship = Aboard();
         if (ship && !ReferenceEquals(ship, _ship))
         {
@@ -116,6 +149,13 @@ internal static class ShipHands
             _ship = ship; // First, so that a failure isn't repeated every frame.
             Spots.Clear();
             LookAround(ship);
+        }
+        if (ship)
+        {
+            ShipSpot.Look(ship.transform, Time.unscaledDeltaTime);
+            Vector3 head = MainCamera.camera ? MainCamera.camera.transform.localPosition : _head;
+            _viewJumped = HelmWheelShape.Jumped(_head, head, FastestHand, Time.unscaledDeltaTime);
+            _head = head;
         }
         for (int hand = 0; hand < Hands.Length; hand++)
         {
@@ -134,7 +174,6 @@ internal static class ShipHands
                 throw;
             }
         }
-        ClickLate(ship, now);
         ExtinguisherSpot.Tick(now, Hands[1].Palm);
         DoorSpot.Tick(now);
     }
@@ -145,8 +184,6 @@ internal static class ShipHands
         Drop(1);
         Spots.Clear();
         _ship = null;
-        _clicked = null;
-        _triggerFrame = -100;
         ExtinguisherSpot.Reset();
         DoorSpot.Reset();
         PowerCellSpot.Reset();
@@ -185,17 +222,25 @@ internal static class ShipHands
             Vector3 palm = wrist + way * HelmWheelHands.Palm(index), was = hand.InRoom;
             hand.Palm = ship.InverseTransformPoint(palm);
             hand.InRoom = Quaternion.Inverse(room.rotation) * (palm - room.position);
-            if (HelmWheelShape.Jumped(was, hand.InRoom, FastestHand, Time.unscaledDeltaTime))
+            float moved = (hand.InRoom - was).magnitude;
+            if (_viewJumped || WasPut(moved, hand.Frozen, Time.unscaledDeltaTime))
             {
                 hand.From += hand.InRoom - was;
             }
+            hand.Frozen = moved < 0.0005f ? hand.Frozen + Time.unscaledDeltaTime : 0f;
+            hand.SeenAt = now;
+        }
+        else
+        {
+            hand.Frozen += Time.unscaledDeltaTime;
         }
 
-        HandSpot spot = tracked && hand.Held == null && !HandDesk.Busy(index) ? Nearest(index, hand.Palm) : null;
-        bool took = hand.Grip.Step(closed, spot != null, tracked && hand.Held != null, now);
+        ShipSpot spot = tracked && hand.Held == null && !HandDesk.Busy(index) && !HandDesk.HasTaken(index) ? Nearest(index, hand.Palm) : null;
+        bool keeps = hand.Held != null && now - hand.SeenAt < _blind; // Where it was last seen, until it is back.
+        bool took = hand.Grip.Step(closed, spot != null, keeps, now, Early);
         if (hand.Held != null && !hand.Grip.Holding)
         {
-            LetGo(index, opened: tracked && !closed);
+            LetGo(index, opened: keeps && !closed);
         }
         else if (took)
         {
@@ -203,12 +248,14 @@ internal static class ShipHands
         }
         else if (hand.Held != null)
         {
-            HandSpot held = hand.Held;
+            ShipSpot held = hand.Held;
             hand.Held = null; // It only has it again when that went well.
             Vector3 pulled = Quaternion.Inverse(ship.rotation) * (room.rotation * (hand.InRoom - hand.From));
             if (!held.Gone && held.Hold(index, hand.Palm, pulled))
             {
                 hand.Held = held;
+                string text = held.Doing(index, out string key);
+                HandHint.Near(index, key, text);
             }
             else
             {
@@ -219,15 +266,84 @@ internal static class ShipHands
         {
             ComesNear(index, spot, now);
         }
+        FollowMiss(index, spot, closed, tracked, now);
     }
 
-    private static HandSpot Nearest(int index, Vector3 palm)
+    /// <summary>
+    /// Whether a hand that is somewhere else than a frame ago was put there, so that isn't a pull: nobody moves that fast.
+    /// One that was out of sight comes back where it really is by now, and that is a pull like any other.
+    /// </summary>
+    /// <param name="moved">Metres since the last frame.</param>
+    /// <param name="frozen">Seconds before that in which it didn't move at all.</param>
+    internal static bool WasPut(float moved, float frozen, float seconds) =>
+        frozen > 0.05f ? moved > _returns : seconds > 0f && moved > FastestHand * seconds;
+
+    /// <summary>A hand that closed and still has nothing when it can't get anything any more hears how it goes, if it was close.</summary>
+    private static void FollowMiss(int index, ShipSpot spot, bool closed, bool tracked, float now)
     {
-        HandSpot nearest = null, inOther = Hands[1 - index].Held;
+        Hand hand = Hands[index];
+        if (closed && !hand.WasClosed)
+        {
+            hand.ClosedAt = now;
+            hand.Misses = true;
+            hand.Beside = null;
+            hand.Away = float.MaxValue;
+        }
+        hand.WasClosed = closed;
+        if (hand.Misses)
+        {
+            hand.Misses = hand.TookAt < hand.ClosedAt && !HandDesk.Busy(index) && !(index == 1 && RightFist.Closed(now, now - hand.ClosedAt + Early));
+            if (hand.Misses && tracked && ShipSpot.Stands)
+            {
+                FindBeside(index, hand);
+            }
+            if (hand.Misses && !(closed && now - hand.ClosedAt < Early))
+            {
+                hand.Misses = false;
+                if (hand.Beside != null)
+                {
+                    ShipSpot.Weak(index);
+                    string words = hand.Beside.Hint(index, out string key);
+                    Tell(index, key + "-beside", words);
+                    hand.Beside.Note(index, $"closed {hand.Away * 100f:F0} cm beside it");
+                }
+            }
+        }
+        if (now < hand.TellUntil)
+        {
+            HandHint.Near(index, hand.Key, hand.Text);
+        }
+        else if (closed && spot != null && hand.TookAt < hand.ClosedAt && now - hand.ClosedAt > 2f * Early && ShipSpot.Stands)
+        {
+            HandHint.Near(index, "open-first", "Open your hand, then close it here.");
+        }
+    }
+
+    /// <summary>What this hand may have been meant for. The closest it came counts, because hands are still moving then.</summary>
+    private static void FindBeside(int index, Hand hand)
+    {
+        foreach (ShipSpot spot in Spots)
+        {
+            if (spot.Gone || spot.TellsWithin <= 0f)
+            {
+                continue;
+            }
+            float away = spot.Outside(hand.Palm);
+            if (away <= spot.TellsWithin && away < hand.Away && spot.Ready(index))
+            {
+                hand.Away = away;
+                hand.Beside = spot;
+            }
+        }
+    }
+
+    private static ShipSpot Nearest(int index, Vector3 palm)
+    {
+        ShipSpot nearest = null, inOther = Hands[1 - index].Held;
         float best = float.MaxValue;
         for (int i = Spots.Count - 1; i >= 0; i--)
         {
-            HandSpot spot = Spots[i];
+            ShipSpot spot = Spots[i];
             if (spot.Gone)
             {
                 Spots.RemoveAt(i);
@@ -243,42 +359,47 @@ internal static class ShipHands
         return nearest;
     }
 
-    private static void Take(int index, HandSpot spot)
+    private static void Take(int index, ShipSpot spot)
     {
         Hand hand = Hands[index];
-        if (index == 0)
-        {
-            _clicked = null; // The trigger was part of the fist.
-        }
         hand.Near = spot;
+        hand.Ticked = true;
+        hand.TellUntil = -100f;
         hand.TookAt = Time.unscaledTime;
         hand.From = hand.InRoom;
         if (spot.Take(index, hand.Palm))
         {
             hand.Held = spot;
             Haptics.Buzz((Haptics.Hand)index, 0.04f, 120f, 0.8f);
+            spot.Note(index, "taken");
         }
     }
 
-    private static void ComesNear(int index, HandSpot spot, float now)
+    private static void ComesNear(int index, ShipSpot spot, float now)
     {
         Hand hand = Hands[index];
-        if (ReferenceEquals(spot, hand.Near))
+        if (spot != null && ShipSpot.Stands)
         {
-            return;
+            string text = spot.Hint(index, out string key);
+            HandHint.Near(index, key, text);
         }
-        hand.Near = spot;
-        if (spot != null && spot.Ticks && now >= hand.NextTick)
+        if (!ReferenceEquals(spot, hand.Near))
         {
+            hand.Near = spot;
+            hand.Ticked = false;
+        }
+        if (spot != null && !hand.Ticked && spot.Ticks && now >= hand.NextTick)
+        {
+            hand.Ticked = true;
             hand.NextTick = now + TickEvery;
-            Haptics.Buzz((Haptics.Hand)index, 0.02f, 150f, 0.2f);
+            Haptics.InReach(index);
         }
     }
 
     private static void LetGo(int index, bool opened)
     {
         Hand hand = Hands[index];
-        HandSpot held = hand.Held;
+        ShipSpot held = hand.Held;
         hand.Held = null;
         held.LetGo(index, hand.Palm, opened);
         HandCarry.Drop(index); // Whatever the spot did: a hand that holds nothing carries nothing.
@@ -289,6 +410,9 @@ internal static class ShipHands
     {
         Hand hand = Hands[index];
         hand.Near = null;
+        hand.WasClosed = true;
+        hand.Misses = false;
+        hand.TellUntil = -100f;
         hand.Grip.Step(true, false, false, Time.unscaledTime);
         if (hand.Held != null)
         {
@@ -302,167 +426,4 @@ internal static class ShipHands
         Hands[index].Held = Hands[index].Near = null;
         HandCarry.Drop(index);
     }
-
-    /// <summary>Before the hands are followed, so that it doesn't stand still when that fails.</summary>
-    private static void FollowRightTrigger(float now)
-    {
-        Hand right = Hands[1];
-        bool climbed = LadderSpot.Resting(now), closed = climbed && HelmWheelInput.Closed(1);
-        bool fist = right.Held != null || now - right.TookAt < TriggerFollows || closed || RightFist.Closed(now, TriggerFollows);
-        bool mayClose = right.Grip.Trigger(now) == TriggerUse.Wait || (climbed && !closed) || RightFist.MayClose;
-        RightTrigger.Step(RightTriggerHeld, fist, mayClose && Inventory.main && Inventory.main.GetHeld() != null, now);
-        _triggerFrame = Time.frameCount;
-        PlayerTool tool = RightTrigger.GoesUp && Inventory.main ? Inventory.main.GetHeldTool() : null;
-        if (tool)
-        {
-            tool.OnRightHandUp();
-        }
-    }
-
-    // SteamVR is only asked once a hand could close on something. In the main menu it doesn't know its buttons yet.
-    private static bool RightTriggerHeld => (_ship is not null || RightFist.IsUsed) && HelmInput.RightTriggerHeld();
-
-    // When Tick has stopped for good, the trigger is the tool's.
-    private static bool FollowsRightTrigger => Time.frameCount - _triggerFrame <= 1;
-
-    /// <summary>Whether the game isn't told about the right trigger now.</summary>
-    public static bool HidesRightTrigger => FollowsRightTrigger && RightTrigger.Hides(RightTriggerHeld);
-
-    // Postfix on GameInput.GetButtonDown(action), for a press that had to wait. SubmersedVR has answered already.
-    public static void ButtonDown_Postfix(GameInput.Button action, ref bool __result)
-    {
-        if (action == GameInput.Button.RightHand && RightTrigger.GoesDown && FollowsRightTrigger)
-        {
-            __result = true;
-        }
-    }
-
-    // Prefix on GUIHand.Send(target, event, hand). It also runs every frame for what you only point at.
-    public static bool Send_Prefix(GameObject __0, HandTargetEventType __1, GUIHand __2)
-    {
-        // When Tick has stopped for good, nothing may wait for it.
-        if (__1 != HandTargetEventType.Click || _clicking || !Trigger.On || Time.unscaledTime - _tickedAt > 1f)
-        {
-            return true;
-        }
-        try
-        {
-            if (!HelmInput.LeftTriggerDown()) // It is A, which never belongs to a fist.
-            {
-                return true;
-            }
-            Hand left = Hands[0];
-            float now = Time.unscaledTime;
-            if (left.Held != null || now - left.TookAt < TriggerFollows || BoardHand.Has(0))
-            {
-                return false;
-            }
-            if (left.Grip.Trigger(now) != TriggerUse.Wait && !(BoardHand.Reaches(0) && Aboard()))
-            {
-                return true;
-            }
-            _clicked = __0;
-            _clicker = __2;
-            _clickAt = now + GripFollows;
-            return false;
-        }
-        catch (Exception e)
-        {
-            Trigger.Failed(e);
-            return true;
-        }
-    }
-
-    /// <summary>The grip didn't follow, so the trigger was a click after all.</summary>
-    private static void ClickLate(SubRoot ship, float now)
-    {
-        if (_clicked is null || (ship && now < _clickAt))
-        {
-            return;
-        }
-        GameObject target = _clicked;
-        _clicked = null;
-        if (!ship || !target || !_clicker || BoardHand.Has(0))
-        {
-            return;
-        }
-        _clicking = true;
-        try
-        {
-            GUIHand.Send(target, HandTargetEventType.Click, _clicker);
-        }
-        finally
-        {
-            _clicking = false;
-        }
-    }
-}
-
-/// <summary>
-/// Whether a press of the right trigger is meant for the tool in that hand, or part of a fist around something aboard.
-///
-/// The fingers of a fist don't close all at once. So a press belongs to it while the hand holds something, shortly after
-/// it took hold, and when the grip follows within a moment. The tool hears nothing of such a press until the trigger was
-/// let go, also when the hand has let go long before.
-///
-/// While an open hand is in reach of something, nobody can tell yet, so the press waits. When no grip follows, the tool
-/// gets it a little later. A short tap is over by then, so it goes down in one frame and up in the next.
-/// </summary>
-internal sealed class FistTrigger
-{
-    private enum Press
-    {
-        Tools,
-        Fists,
-        /// <summary>It waits for the grip.</summary>
-        Open,
-    }
-
-    private Press _press;
-    private bool _down, _fist, _mayClose; // At the last step.
-    private bool _toolKnows;              // The tool saw it go down, so it has to see it go up as well.
-    private float _since;
-
-    /// <summary>For the tool, a press that waited goes down now, until the next step.</summary>
-    public bool GoesDown { get; private set; }
-
-    /// <summary>And it is over already.</summary>
-    public bool GoesUp { get; private set; }
-
-    /// <summary>Once per frame.</summary>
-    /// <param name="fist">The hand holds something aboard, or took hold a moment ago.</param>
-    /// <param name="mayClose">It is open, has a tool in it, and is where it might take hold of something.</param>
-    public void Step(bool down, bool fist, bool mayClose, float now)
-    {
-        GoesUp = GoesDown && !down;
-        GoesDown = false;
-        if (down && !_down)
-        {
-            // Judged by the last step, because some tools have asked in this frame already.
-            _press = _fist ? Press.Fists : _mayClose ? Press.Open : Press.Tools;
-            _toolKnows = _press == Press.Tools;
-            _since = now;
-        }
-        if (_press == Press.Open && !fist && (!down || now - _since >= ShipHands.GripFollows))
-        {
-            _press = Press.Tools;
-            GoesDown = _toolKnows = true;
-        }
-        else if (fist && (down || _press == Press.Open))
-        {
-            _press = Press.Fists;
-        }
-        else if (!down && !_down) // Only a step after it went up, because "up" is hidden too.
-        {
-            _press = Press.Tools;
-        }
-        _down = down;
-        _fist = fist;
-        _mayClose = mayClose;
-    }
-
-    /// <summary>Whether the tool may not know about the trigger. It can be asked at any time between two steps.</summary>
-    /// <param name="down">How the trigger is right now, which may be newer than the last step.</param>
-    public bool Hides(bool down) =>
-        down && !_down ? _fist || _mayClose : _press != Press.Tools && (down || !_toolKnows);
 }

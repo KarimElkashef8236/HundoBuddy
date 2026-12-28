@@ -626,7 +626,7 @@ internal static class StoreNet
             Worth = WorthOf(item),
             Order = BitConverter.ToUInt64(id.ToByteArray(), 0),
             InUse = isMine && (mine.GetHeld() == item || mine.quickSlots.GetSlotByItem(entry) >= 0
-                || HandCarry.Item(0) == item || HandCarry.Item(1) == item),
+                || HandCarry.Item(0) == item || HandCarry.Item(1) == item || Throws.IsLoose(item)),
             IsTool = Game.KindOf(type) == StoreKind.Tools && item.GetComponent<PlayerTool>(),
         };
         return isKnown;

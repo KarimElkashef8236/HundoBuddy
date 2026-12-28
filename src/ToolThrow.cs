@@ -22,8 +22,9 @@ internal static class ToolThrow
     private const float PassTime = 1f;      // Seconds in which a thrown thing doesn't bump into you.
     private const float LostTrigger = 0.5f; // Nobody has looked at the trigger for this long: don't wait for it.
 
-    // Metres per second. Below the first it isn't a throw. An arm in a chair has less room than the sea, so it gets help.
-    private static float _slowestSwing = 1.3f, _help = 2.2f, _fastest = 14f;
+    // Metres per second. Below the first it isn't a throw but the game's own drop. From there on the thing goes with the hand,
+    // and from the second on with all the help: an arm in a chair has less room than the sea.
+    private static float _slowestSwing = 0.4f, _realSwing = 1.3f, _help = 2.2f, _fastest = 14f;
 
     private static readonly HookGuard Guard = new("throwing things with your arm");
     private static readonly SwingTrail Trail = new();
@@ -146,7 +147,7 @@ internal static class ToolThrow
         Vector3 swing = rig ? rig.TransformDirection(Trail.Fastest(now)) : Vector3.zero;
         if (swing.sqrMagnitude >= _slowestSwing * _slowestSwing && MayThrow(tool))
         {
-            Throw(hand, tool, Speed(swing, _help, _fastest) + Player.main.playerController.velocity, due, now);
+            Throw(hand, tool, Speed(swing, HelpFor(swing.magnitude, _slowestSwing, _realSwing, _help), _fastest) + Player.main.playerController.velocity, due, now);
         }
         else if (due)
         {
@@ -156,10 +157,35 @@ internal static class ToolThrow
 
     private static bool IsHeld(PlayerTool tool) => Inventory.main && Inventory.main.GetHeld() == tool.pickupable;
 
+    /// <summary>
+    /// How much faster a thing leaves than the hand moves. A gentle push isn't made any stronger, and there is no speed at
+    /// which it suddenly jumps ahead.
+    /// </summary>
+    internal static float HelpFor(float swing, float slowest, float real, float help) =>
+        Mathf.Lerp(1f, help, (swing - slowest) / (real - slowest));
+
     /// <summary>The speed a thing leaves with, for the speed of the hand.</summary>
     internal static Vector3 Speed(Vector3 swing, float help, float fastest) => Vector3.ClampMagnitude(swing * help, fastest);
 
     // ---------- Letting go ----------
+
+    /// <summary>
+    /// Throws what your right hand holds without the trigger, when the grip has let go of it (see ThrowHands). False when it
+    /// isn't one of these things, or not here. Then nothing has happened.
+    /// </summary>
+    internal static bool ThrowNow(Pickupable item, Vector3 speed, float now)
+    {
+        PlayerTool tool = item.GetComponent<PlayerTool>();
+        if (!Guard.On || !IsThrowable(tool) || !MayThrow(tool))
+        {
+            return false;
+        }
+        _holding = false;
+        _tool = null;
+        Throw(Player.main.guiHand, tool, speed, false, now);
+        _ignoreUseUntil = 0f; // Nobody has pulled the trigger, so no animation is on its way.
+        return true;
+    }
 
     private static void Throw(GUIHand hand, PlayerTool tool, Vector3 speed, bool due, float now)
     {

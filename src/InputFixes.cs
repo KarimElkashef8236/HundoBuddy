@@ -136,12 +136,11 @@ internal static class InputFixes
 
     /// <summary>
     /// SubmersedVR forwards every button name to SteamVR. Nitrox's buttons have no SteamVR action
-    /// and fire through the input system instead, so they need to be skipped. So does the right trigger while it is
-    /// part of a fist, see FistTrigger. What is ignored counts as not pressed.
+    /// and fire through the input system instead, so they need to be skipped. What is ignored counts as not pressed.
     /// </summary>
     public static void ShouldIgnore_Postfix(GameInput.Button action, ref bool __result)
     {
-        if ((int)action >= FirstNitroxButton || (action == GameInput.Button.RightHand && ShipHands.HidesRightTrigger))
+        if ((int)action >= FirstNitroxButton)
         {
             __result = true;
         }
